@@ -90,7 +90,10 @@ export function sessionStore(
     thinking: row.thinking,
     firstMessage: row.first_message,
     title: row.title,
-    status: row.status,
+    status:
+      row.status === "stopped" && row.archived_at === null
+        ? "sleeping"
+        : row.status,
     generation: row.generation,
     createdAt: iso(row.created_at),
     interruptedAt: isoOrNull(row.interrupted_at),
@@ -238,7 +241,7 @@ export function sessionStore(
         s.firstMessage,
         s.thinking,
         s.title,
-        s.status,
+        storedStatus(s.status),
         s.generation,
         ms(s.createdAt),
         msOrNull(s.interruptedAt),
@@ -257,7 +260,7 @@ export function sessionStore(
       updateSession.run(
         s.runner,
         JSON.stringify(s.workspace),
-        s.status,
+        storedStatus(s.status),
         s.generation,
         msOrNull(s.interruptedAt),
         s.error,
@@ -647,4 +650,11 @@ function queuedOf(row: OutboxRow): Queued {
       };
     }
   }
+}
+
+// SQLite can't widen the status check without rebuilding the sessions table,
+// which every Session's rows hang off, so a sleeping Session is kept as a
+// stopped one that isn't archived (ADR 0088).
+function storedStatus(status: SessionStatus): SessionStatus {
+  return status === "sleeping" ? "stopped" : status;
 }

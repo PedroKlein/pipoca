@@ -6,7 +6,13 @@ test("a Session is busy until it settles", () => {
     expect(isBusy(busy)).toBe(true);
   }
 
-  for (const settled of ["idle", "interrupted", "failed", "stopped"] as const) {
+  for (const settled of [
+    "idle",
+    "interrupted",
+    "failed",
+    "stopped",
+    "sleeping",
+  ] as const) {
     expect(isBusy(settled)).toBe(false);
   }
 });

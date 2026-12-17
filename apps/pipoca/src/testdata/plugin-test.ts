@@ -513,6 +513,20 @@ export async function pluginTest(
       ),
     );
 
+    // The test's runner polls only when the test says so, so it would never
+    // load a Session again once the server put it to sleep.
+    await json(
+      request(
+        `/api/environments/${environment.id}`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ sleepMinutes: 0 }),
+        },
+        cookie,
+      ),
+    );
+
     const joined = await json<{ token: string }>(
       request("/runner/join", runner(environment.key, { name: "runner" })),
     );

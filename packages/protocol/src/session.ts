@@ -274,6 +274,9 @@ const sessionStatus = Type.Enum([
   "interrupted",
   "failed",
   "stopped",
+  // Idle for its Environment's sleep time, so it holds no runner until
+  // something is sent to it (ADR 0088).
+  "sleeping",
 ]);
 
 export type SessionStatus = Wire<typeof sessionStatus>;

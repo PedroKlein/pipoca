@@ -3056,6 +3056,93 @@ test("archives a session: unloads it, hides it, refuses messages and replays it"
   ]);
 });
 
+test("puts an idle session to sleep, freeing its runner, and wakes it with its chat on the next message", async () => {
+  faux.setResponses([
+    fauxAssistantMessage([fauxText("first")]),
+    (context) =>
+      fauxAssistantMessage([
+        fauxText(
+          JSON.stringify(context.messages).includes('"one"')
+            ? "remembers one"
+            : "forgot",
+        ),
+      ]),
+  ]);
+
+  const session = await createSession("laptop");
+  await follow(session.id, status("idle"));
+
+  await server.api(`/api/sessions/${session.id}/commands`, {
+    body: { type: "message", text: "one" },
+  });
+
+  await follow(session.id, (events) => roles(events).includes("assistant"));
+  await sessionWhere(session.id, (s) => s.status === "idle");
+
+  await server.clock.advance(31 * 60_000);
+
+  await sessionWhere(session.id, (s) => s.status === "sleeping");
+  await agentLogged("unloading session", 1);
+
+  const sent = await server.api(`/api/sessions/${session.id}/commands`, {
+    body: { type: "message", text: "two" },
+  });
+
+  expect(sent.status).toBe(202);
+
+  const replay = await follow(
+    session.id,
+    (events) => roles(events).filter((r) => r === "assistant").length === 2,
+  );
+
+  expect(
+    replay.some((e) => e.type === "entry" && e.entry.includes("remembers one")),
+  ).toBe(true);
+});
+
+test("keeps sessions awake in an Environment whose sleep time is 0", async () => {
+  const session = await createSession("laptop");
+  await follow(session.id, status("idle"));
+
+  const changed = await server.api(
+    `/api/environments/${session.environmentId}`,
+    { method: "PATCH", body: { sleepMinutes: 0 } },
+  );
+
+  expect(((await changed.json()) as Environment).sleepMinutes).toBe(0);
+
+  await server.clock.advance(31 * 60_000);
+  await server.clock.advance(24 * 60 * 60_000);
+
+  const after = (await (
+    await server.api(`/api/sessions/${session.id}`)
+  ).json()) as Session;
+
+  expect(after.status).toBe("idle");
+});
+
+test("keeps a session with an open terminal awake", async () => {
+  const session = await createSession("laptop");
+  await follow(session.id, status("idle"));
+
+  const shell = await openTerminal(session.id, "kept");
+  shell.socket.send(encoder.encode("echo ready\n"));
+  await shell.output("ready");
+  shell.socket.close();
+  await shell.closed;
+
+  await follow(session.id, (events) =>
+    events.some((e) => e.type === "live" && e.event.type === "terminals"),
+  );
+
+  await server.clock.advance(31 * 60_000);
+  await server.clock.advance(60_000);
+
+  const after = await (await server.api(`/api/sessions/${session.id}`)).json();
+
+  expect((after as Session).status).toBe("idle");
+});
+
 test("keeps the end of a turn that was running when its session was archived", async () => {
   faux.setResponses([
     async (_context, options) => {

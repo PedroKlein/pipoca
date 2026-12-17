@@ -100,6 +100,7 @@ export function runState(session: Session | undefined): RunState {
 
   switch (session.status) {
     case "idle":
+    case "sleeping":
       return "idle";
     case "interrupted":
     case "failed":

@@ -26,6 +26,7 @@ export function memoryEnvironments(): EnvironmentStore {
         isolation: "process",
         image: null,
         setupScript: "",
+        sleepMinutes: 30,
         variables: {},
         secrets: {},
         hasKey: false,

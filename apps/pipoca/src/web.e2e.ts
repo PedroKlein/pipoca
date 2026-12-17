@@ -2577,6 +2577,24 @@ test("starts and stops runner pods from a template's Kubernetes section", async 
   );
 });
 
+test("sets how long an Environment's idle Sessions stay loaded", async () => {
+  await page.goto(server.url.href);
+  await openSettings("Environments");
+  await openEnvironment("e2e");
+
+  const editor = page.locator("#environments-page form");
+  const minutes = editor.getByLabel("Minutes before an idle Session sleeps");
+
+  expect(await minutes.inputValue()).toBe("30");
+
+  await minutes.fill("0");
+  await editor.getByRole("button", { name: "Save" }).click();
+  await editor.getByText("Saved").waitFor();
+  await page.reload();
+
+  expect(await minutes.inputValue()).toBe("0");
+});
+
 test("deletes an Environment from its page", async () => {
   const environment = (await (
     await fetch(new URL("/api/environments", server.url), {
