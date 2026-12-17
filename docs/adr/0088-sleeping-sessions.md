@@ -1,0 +1,49 @@
+# 0088: Sleeping Sessions
+
+- Status: accepted
+- Date: 2026-12-17
+- Amends: [ADR 0013](0013-archive-and-workspace-lifecycle.md)
+
+## Context
+
+[ADR 0013](0013-archive-and-workspace-lifecycle.md) decided that an idle Session unloads only when it is archived. So every Session someone left open keeps its Pi process loaded and takes a slot on its runner for as long as it exists.
+
+On Kubernetes this costs a pod per Session. Pods take one Session each by default, and a pod exits only after `idleSeconds` with no Session loaded, so a pod that holds an idle Session never exits. In December 2026 the Kyma server had seven pods running for days, all holding idle Sessions. On a laptop or VM it costs memory: one idle Pi process per Session.
+
+Most of what's needed to give the slot back already exists:
+
+- The server tells a runner to unload an attempt in its reply to the work poll ([ADR 0013](0013-archive-and-workspace-lifecycle.md)).
+- A Session reloads from the server's copy of its transcript on any runner ([ADR 0006](0006-provider-protocol.md)), and one whose workspace can be made again moves to another runner once its runner's lease lapses ([ADR 0032](0032-environments-and-runners.md)).
+- On pods, the files plugin saves unfinished work in each checkout as a git bundle on the server at the end of every turn and when the Session shuts down, and the next pod puts it back ([ADR 0078](0078-artifacts-and-session-files.md#unfinished-work-on-kubernetes-pods)).
+
+GitHub Codespaces does the same for its dev containers: a codespace stops after 30 minutes without activity by default, keeps its files, and starts again when someone opens it ([idle timeout](https://docs.github.com/en/codespaces/setting-your-user-preferences/setting-your-timeout-period-for-github-codespaces)).
+
+## Decision
+
+### When a Session sleeps
+
+- A Session sleeps once it has been `idle` for the Environment's sleep time and nothing holds it awake.
+- Waiting on a person holds it awake: a question, a permission prompt or a plugin waiting for an answer. So does an open terminal or a running preview.
+- The sleep time is an Environment setting. It defaults to 30 minutes, and 0 turns sleep off for that Environment. A laptop or VM owner who wants their Sessions loaded can keep them that way.
+- Sleeping uses the existing unload. The server puts the attempt on the runner's unload list. Pi shuts down as it does for an archive, so session-shutdown hooks run, including the files plugin's last snapshot on pods.
+- The Session's status becomes `sleeping`, a new status. A sleeping Session takes no slot on any runner, so a pod left with no Sessions exits after `idleSeconds` and isn't replaced.
+
+### Waking up
+
+- A message, a command, a terminal or a plugin request to a sleeping Session queues it, the same way Restart does. What was sent waits for the new attempt.
+- Placement doesn't change. A Session goes back to its runner while that runner is online. A pod's Session moves to a new pod, since its old pod is gone and its workspace can be made again there. A folder or worktree Session waits for the runner that has its folder.
+- A Session resumes on the model it last used, even when that model's provider lists its models only from the network.
+- The UI shows `sleeping` as quiet, like `idle`, not as a problem. While a Session wakes, the composer shows "Waking up" until it is idle or running again.
+
+### Queued Sessions that can't start
+
+- A queued Session says why it waits when no runner can take it, such as "waiting for a runner that reaches github.concur.com" or "waiting for mac-1".
+- A runner pool doesn't start new runners for a Session that none of the Environment's runners could take ([#878](https://github.com/PedroKlein/pipoca/pull/878)).
+
+## Consequences
+
+- An idle Session on Kubernetes costs nothing after the sleep time. The first message after that waits for a pod to start and the Session to reload, usually under a minute.
+- A sleeping Session's gitignored files on a pod, such as `node_modules` and build output, are gone and get rebuilt. Snapshots over the files plugin's limit are skipped and the Session says so, as before.
+- Background processes a tool started without a terminal stop when the Session sleeps. A long-running dev server should run in a terminal, which keeps the Session awake.
+- Sessions on laptops and VMs free their memory but keep their folders, so they wake on the same machine.
+- The sessions table's status check gains `sleeping`, through a migration ([ADR 0070](0070-schema-migrations.md)).
