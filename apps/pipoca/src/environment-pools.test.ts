@@ -68,10 +68,12 @@ async function poll(
     running = [],
     capacity,
     session,
+    reach,
     environment = "laptops",
   }: {
     readonly environment?: string;
     readonly session?: string;
+    readonly reach?: WorkPoll["reach"];
     readonly folders?: readonly string[];
     readonly models?: WorkPoll["models"];
     readonly running?: readonly Attempt[];
@@ -87,6 +89,7 @@ async function poll(
     models,
     ...(capacity !== undefined && { capacity }),
     ...(session !== undefined && { session }),
+    ...(reach !== undefined && { reach }),
   };
 
   return json(
@@ -841,6 +844,26 @@ test("reports a clone Session whose runner went offline once its lease lapses", 
 
   expect(beforeLease).toEqual([]);
   expect(await unplaced()).toEqual([clone]);
+});
+
+test("leaves out a Session on a private host that no runner of the Environment reaches", async () => {
+  const host = "github.acme.internal";
+
+  await server.api("/api/settings/private-hosts", {
+    method: "PUT",
+    body: { hosts: [{ host, ca: null, teamWatch: false }] },
+  });
+
+  await poll("vm", { reach: [{ host, port: 443, reached: true }] });
+
+  await startSession({
+    kind: "clone",
+    repository: `https://${host}/acme/payments.git`,
+  });
+
+  await poll("vm", { reach: [{ host, port: 443, reached: false }] });
+
+  expect(await unplaced()).toEqual([]);
 });
 
 test("gives no work to a runner revoked while it waited for some", async () => {
