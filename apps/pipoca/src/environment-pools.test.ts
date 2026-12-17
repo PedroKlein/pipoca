@@ -868,6 +868,32 @@ test("leaves out a Session on a private host that no runner of the Environment r
   expect(await unplaced()).toEqual([]);
 });
 
+test("says what a queued Session waits for", async () => {
+  const host = "github.acme.internal";
+
+  await server.api("/api/settings/private-hosts", {
+    method: "PUT",
+    body: { hosts: [{ host, ca: null, teamWatch: false }] },
+  });
+
+  await poll("vm", { reach: [{ host, port: 443, reached: true }] });
+
+  const clone = await startSession({
+    kind: "clone",
+    repository: `https://${host}/acme/payments.git`,
+  });
+
+  const folder = await startSession("/srv/a");
+
+  await poll("vm", { reach: [{ host, port: 443, reached: false }] });
+
+  const waitsFor = async (id: string): Promise<string | null> =>
+    (await json<Session>(server.api(`/api/sessions/${id}`))).waitsFor;
+
+  expect(await waitsFor(clone)).toBe(`a runner that reaches ${host}`);
+  expect(await waitsFor(folder)).toBeNull();
+});
+
 test("wakes a sleeping clone Session whose runner went away on a runner the pool starts", async () => {
   startsRunners = true;
   const runner = await runners.token("mac-1", "laptops");

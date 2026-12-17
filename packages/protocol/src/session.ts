@@ -376,6 +376,9 @@ export const session = Type.Object({
   online: Type.Boolean(),
   // Pi asked a question and waits for a person to answer it (ADR 0025).
   waiting: Type.Boolean(),
+  // What a queued Session waits for when no runner can take it, such as "a
+  // runner that reaches github.acme.internal" (ADR 0088).
+  waitsFor: nullable(Type.String()),
 });
 
 export type Session = Wire<typeof session>;

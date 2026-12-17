@@ -31,6 +31,7 @@ const session = (change: Partial<Session>): Session => ({
   access: { kind: "team" },
   online: true,
   waiting: false,
+  waitsFor: null,
   ...change,
 });
 
