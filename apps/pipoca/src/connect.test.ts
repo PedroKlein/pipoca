@@ -425,7 +425,13 @@ test("service install runs up at login as a solo server with systemd, and uninst
   };
 
   try {
-    const unitPath = join(root, ".config", "systemd", "user", "pipoca.service");
+    const unitPath = join(
+      root,
+      ".config",
+      "systemd",
+      "user",
+      "pipoca-up.service",
+    );
 
     expect(await run("install", "up", "--port", "7421")).toBe(0);
 
@@ -444,9 +450,9 @@ test("service install runs up at login as a solo server with systemd, and uninst
     }).toEqual({
       execStart: `ExecStart=${process.execPath} --config=${bunfig} ${main} server --solo --folder ${root} --port 7421`,
       calls: [
-        "--user disable --now pipoca.service",
+        "--user disable --now pipoca-up.service",
         "--user daemon-reload",
-        "--user enable --now pipoca.service",
+        "--user enable --now pipoca-up.service",
       ],
       removed: true,
     });
@@ -492,7 +498,14 @@ test("service install agent keeps the join key in a unit only its user reads", a
   };
 
   try {
-    const unitPath = join(root, ".config", "systemd", "user", "pipoca.service");
+    const unitPath = join(
+      root,
+      ".config",
+      "systemd",
+      "user",
+      "pipoca-agent-pipoca.example.service",
+    );
+
     const withoutKey = await run(undefined);
     const withKey = await run("pck_secret");
     const unit = await readFile(unitPath, "utf8");
@@ -514,6 +527,77 @@ test("service install agent keeps the join key in a unit only its user reads", a
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("a solo server and runners of other servers each keep their own service", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "pipoca-service-")));
+  const bin = join(root, "bin");
+  const units = join(root, ".config", "systemd", "user");
+  await mkdir(bin);
+  await mkdir(units, { recursive: true });
+  await executable(join(bin, "systemctl"), "#!/bin/sh\n");
+
+  // What an older pipoca installed for `service install up`.
+  await writeFile(
+    join(units, "pipoca.service"),
+    "[Service]\nExecStart=/usr/local/bin/pipoca server --solo --folder /code\n",
+  );
+
+  const run = async (
+    ...args: string[]
+  ): Promise<{ code: number | null; output: string }> => {
+    const child = spawn(process.execPath, [main, "service", ...args], {
+      cwd: root,
+      env: {
+        ...process.env,
+        HOME: root,
+        PATH: `${bin}:${process.env["PATH"] ?? ""}`,
+        PIPOCA_KEY: "pck_secret",
+      },
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+
+    let output = "";
+    child.stdout.on("data", (chunk: Buffer) => (output += String(chunk)));
+
+    const [code] = (await once(child, "exit")) as [number | null];
+
+    return { code, output };
+  };
+
+  const names = async (): Promise<string[]> =>
+    (await run("list")).output
+      .trim()
+      .split("\n")
+      .map((line) => line.split("  ")[0] ?? "");
+
+  try {
+    await run("install", "agent", "--server", "https://personal.example");
+    await run("install", "agent", "--server", "https://team.example:8443");
+    const beforeUp = await names();
+
+    await run("install", "up");
+    const afterUp = await names();
+
+    const ambiguous = await run("uninstall");
+    const removed = await run("uninstall", "agent-team.example_8443");
+
+    expect({
+      beforeUp,
+      afterUp,
+      ambiguous: ambiguous.code,
+      removed: removed.output,
+      left: await names(),
+    }).toEqual({
+      beforeUp: ["agent-personal.example", "agent-team.example_8443", "pipoca"],
+      afterUp: ["agent-personal.example", "agent-team.example_8443", "up"],
+      ambiguous: 2,
+      removed: `removed ${join(units, "pipoca-agent-team.example_8443.service")}\n`,
+      left: ["agent-personal.example", "up"],
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 30_000);
 
 test("service uninstall says so when no service is installed", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "pipoca-service-")));

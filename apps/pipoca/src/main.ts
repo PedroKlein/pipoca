@@ -1,15 +1,20 @@
 #!/usr/bin/env bun
 import { existsSync } from "node:fs";
 import { readFile, stat, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
-import { parseArgs } from "node:util";
+import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import { registerBunOAuthFlows } from "@earendil-works/pi-ai/bun-oauth";
 import { main as piMain } from "@earendil-works/pi-coding-agent";
 import { installPackage, listProviders } from "@pipoca/sessionhost";
 import { JoinRefused, runAgent, runSessionProcess } from "@pipoca/runner";
 import { binary, pipoca } from "./binary";
-import { connectFolder, dataFolder, runnerFolder } from "./data-folder";
+import {
+  connectFolder,
+  dataFolder,
+  runnerFolder,
+  safeName,
+} from "./data-folder";
 import { fauxModels } from "./faux";
 import { help, overview, version } from "./help";
 import { installedTurnedOn } from "./config";
@@ -20,7 +25,13 @@ import { parseSecretKey } from "./sqlite/secret-box";
 import { openInBrowser } from "./browser";
 import { connect } from "./connect";
 import { serve } from "./serve";
-import { installService, uninstallService } from "./service";
+import {
+  installedServices,
+  installService,
+  olderService,
+  olderServiceCommand,
+  uninstallService,
+} from "./service";
 import { hostPortOf, type ProfileFiles } from "@pipoca/protocol";
 
 const dataRoot = dataFolder();
@@ -44,6 +55,31 @@ const extensionSourcePrefixes = [
 // Pi imports its OAuth flows through a path a bundler can't follow, so a
 // compiled binary would find none of them.
 registerBunOAuthFlows();
+
+const agentOptions = {
+  name: { type: "string" },
+  capacity: { type: "string" },
+  "exit-when-idle": { type: "string" },
+  session: { type: "string" },
+  "session-binary": { type: "string" },
+  server: { type: "string", default: "http://127.0.0.1:7420" },
+  "data-dir": { type: "string" },
+  folder: { type: "string", multiple: true, default: [] },
+  extension: { type: "string", multiple: true, default: [] },
+  reach: { type: "string", multiple: true, default: [] },
+} as const satisfies ParseArgsOptionsConfig;
+
+const connectOptions = {
+  port: { type: "string", default: "7420" },
+  "local-port": { type: "string", default: "7420" },
+  "remote-pipoca": { type: "string", default: "pipoca" },
+  "remote-database": { type: "string" },
+  name: { type: "string", default: hostName() },
+  "data-dir": { type: "string" },
+  folder: { type: "string", multiple: true, default: [] },
+  "no-open": { type: "boolean", default: false },
+  "print-link": { type: "boolean", default: false },
+} as const satisfies ParseArgsOptionsConfig;
 
 const [command, ...rest] = process.argv.slice(2);
 const helpFlags = ["-h", "--help"];
@@ -229,18 +265,7 @@ switch (command) {
   case "agent": {
     const { values } = parseArgs({
       args: rest,
-      options: {
-        name: { type: "string" },
-        capacity: { type: "string" },
-        "exit-when-idle": { type: "string" },
-        session: { type: "string" },
-        "session-binary": { type: "string" },
-        server: { type: "string", default: "http://127.0.0.1:7420" },
-        "data-dir": { type: "string" },
-        folder: { type: "string", multiple: true, default: [] },
-        extension: { type: "string", multiple: true, default: [] },
-        reach: { type: "string", multiple: true, default: [] },
-      },
+      options: agentOptions,
     });
 
     const reach = values.reach.map(hostPortOf);
@@ -329,17 +354,7 @@ switch (command) {
     const { values, positionals } = parseArgs({
       args: rest,
       allowPositionals: true,
-      options: {
-        port: { type: "string", default: "7420" },
-        "local-port": { type: "string", default: "7420" },
-        "remote-pipoca": { type: "string", default: "pipoca" },
-        "remote-database": { type: "string" },
-        name: { type: "string", default: hostName() },
-        "data-dir": { type: "string" },
-        folder: { type: "string", multiple: true, default: [] },
-        "no-open": { type: "boolean", default: false },
-        "print-link": { type: "boolean", default: false },
-      },
+      options: connectOptions,
     });
 
     const [host] = positionals;
@@ -375,19 +390,47 @@ switch (command) {
     break;
   }
 
-  // Runs `pipoca up`, `pipoca connect` or `pipoca agent` at every login. A
-  // service opens no browser: `up` runs as the solo server it starts, and
-  // `connect` with --no-open. Folders resolve against where it was installed
-  // from, and an agent keeps the key it was installed with.
+  // Runs `pipoca up`, `pipoca connect` or `pipoca agent` at every login, one
+  // service for each server, so a solo server and runners of other servers
+  // share a machine. A service opens no browser: `up` runs as the solo
+  // server it starts, and `connect` with --no-open. Folders resolve against
+  // where it was installed from, and an agent keeps the key it was installed
+  // with.
   case "service": {
     const [action, what, ...options] = rest;
 
+    if (action === "list" && what === undefined) {
+      const services = await installedServices();
+
+      process.stdout.write(
+        services.length === 0
+          ? "no service installed\n"
+          : services.map(({ name, path }) => `${name}  ${path}\n`).join(""),
+      );
+
+      break;
+    }
+
     if (action === "uninstall") {
-      const removed = await uninstallService();
+      const services = await installedServices();
+
+      const name =
+        what ?? (services.length === 1 ? services[0]?.name : undefined);
+
+      if (name === undefined && services.length > 1) {
+        process.stderr.write(
+          `name the service to remove: ${services.map((each) => each.name).join(", ")}\n`,
+        );
+
+        process.exit(2);
+      }
+
+      const removed =
+        name === undefined ? undefined : await uninstallService(name);
 
       process.stdout.write(
         removed === undefined
-          ? "no service installed\n"
+          ? `no service ${name === undefined ? "" : `${name} `}installed\n`
           : `removed ${removed}\n`,
       );
 
@@ -405,6 +448,13 @@ switch (command) {
       process.exit(2);
     }
 
+    const name = serviceName([what, ...options]);
+
+    if (name === undefined) {
+      process.stderr.write(`${help(command) ?? overview()}\n`);
+      process.exit(2);
+    }
+
     const folders = options.includes("--folder")
       ? []
       : ["--folder", process.cwd()];
@@ -415,7 +465,19 @@ switch (command) {
       agent: [...pipoca, "agent", ...folders, ...options],
     }[what];
 
+    // The one service an older pipoca installed for any command gives way
+    // only to the service that runs the same thing.
+    const older = await olderServiceCommand();
+
+    const olderName =
+      older === undefined ? undefined : commandServiceName(older);
+
+    if (olderName === name) {
+      await uninstallService(olderService);
+    }
+
     const path = await installService(
+      name,
       unit,
       what === "agent" && key !== undefined ? { PIPOCA_KEY: key } : {},
     );
@@ -628,6 +690,71 @@ async function askSocket(
 }
 
 // The first label of the host name, in the letters a runner name allows.
+// A service is named for what it runs and for which server: up, connect-<ssh
+// host> or agent-<server host>, and another --data-dir makes another agent
+// of the same server.
+function serviceName(args: readonly string[]): string | undefined {
+  const [what, ...options] = args;
+
+  if (what === "up") {
+    return "up";
+  }
+
+  if (what === "connect") {
+    const [host] = parseArgs({
+      args: options,
+      options: connectOptions,
+      allowPositionals: true,
+      strict: false,
+    }).positionals;
+
+    return host === undefined
+      ? undefined
+      : `connect-${safeName(host.split("@").at(-1) ?? host)}`;
+  }
+
+  if (what !== "agent") {
+    return undefined;
+  }
+
+  const { values } = parseArgs({
+    args: options,
+    options: agentOptions,
+    allowPositionals: true,
+    strict: false,
+  });
+
+  const server =
+    typeof values.server === "string" && URL.canParse(values.server)
+      ? new URL(values.server).host
+      : undefined;
+
+  const dataDir = values["data-dir"];
+
+  return server === undefined
+    ? undefined
+    : `agent-${safeName(server)}${typeof dataDir === "string" ? `-${safeName(basename(dataDir))}` : ""}`;
+}
+
+// The name of the service a unit's command runs, from the pipoca command on.
+function commandServiceName(unit: readonly string[]): string | undefined {
+  const at = unit.findIndex((word) =>
+    ["server", "connect", "agent"].includes(word),
+  );
+
+  const [what, ...options] = unit.slice(at);
+
+  if (at === -1 || what === undefined) {
+    return undefined;
+  }
+
+  if (what === "server") {
+    return options.includes("--solo") ? "up" : undefined;
+  }
+
+  return serviceName([what, ...options]);
+}
+
 function hostName(): string {
   const [label = ""] = hostname().split(".");
 

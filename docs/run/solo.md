@@ -38,7 +38,7 @@ Any Environment can run Sessions on this machine: its **This machine** section t
 cd ~/code && pipoca service install up
 ```
 
-This runs `pipoca up`, with the same options, at every login and again if it stops: a launchd agent on macOS (`~/Library/LaunchAgents/dev.pipoca.plist`, logging to `~/Library/Logs/pipoca.log`) and a systemd user unit on Linux (`~/.config/systemd/user/pipoca.service`). A service opens no browser, so use `pipoca link --open` to sign in. It keeps the `PATH` you installed it from, so it finds `docker` and `ssh`. `pipoca service uninstall` removes it.
+This runs `pipoca up`, with the same options, at every login and again if it stops: a launchd agent on macOS (`~/Library/LaunchAgents/dev.pipoca.up.plist`, logging to `~/Library/Logs/pipoca-up.log`) and a systemd user unit on Linux (`~/.config/systemd/user/pipoca-up.service`). A service opens no browser, so use `pipoca link --open` to sign in. It keeps the `PATH` you installed it from, so it finds `docker` and `ssh`. `pipoca service uninstall up` removes it. The same machine can also run Sessions for other servers, each with a service of its own (see [Join a machine](../admin/environments.md#join-a-machine)).
 
 ## Where your work goes
 
