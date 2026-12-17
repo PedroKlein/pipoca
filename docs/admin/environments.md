@@ -17,7 +17,9 @@ In Settings > Environments, make an Environment, such as one named `laptop`. The
 curl -fsSL https://pipoca.dev/install.sh | PIPOCA_VERSION=0.1.4 PIPOCA_KEY=pck_… sh -s -- service install agent --server https://pipoca.example.com
 ```
 
-It installs the server's own version of `pipoca`, since a runner of another version can't join, and starts the agent as a service that runs at login and starts again when it stops (see [`pipoca service`](../reference/cli.md#pipoca-service)). On a Linux VM, turn lingering on so it keeps running while you're logged out: `loginctl enable-linger "$USER"`, then `journalctl --user -u pipoca -f` shows its log.
+It installs the server's own version of `pipoca`, since a runner of another version can't join, and starts the agent as a service that runs at login and starts again when it stops (see [`pipoca service`](../reference/cli.md#pipoca-service)). On a Linux VM, turn lingering on so it keeps running while you're logged out: `loginctl enable-linger "$USER"`, then `journalctl --user -u pipoca-agent-<server host> -f` shows its log (`pipoca service list` names it).
+
+A machine can join several servers, such as a personal one and a team one, and still run a server of its own with `pipoca up`. Each server gets its own service, its own data folder (`~/.pipoca/servers/<server host>`) and its own runner token, so installing one leaves the others running. When another version of `pipoca` is already installed, such as the one your own server runs, the command keeps it and puts the server's version in `~/.pipoca/versions/<version>`. Sessions of all of them run as your user and can read each other's folders. Use [container isolation](#containers) on an Environment when its Sessions shouldn't see the other servers' data, and don't share a folder that holds `~/.pipoca`, such as your home folder, with it ([ADR 0087](../adr/0087-several-servers-on-one-machine.md)).
 
 Sessions on the machine use its own `git` and `npm`, which Pi installs Profile packages with, so install both first (`sudo apt-get install -y git nodejs npm` on Ubuntu). The install script warns when either is missing.
 

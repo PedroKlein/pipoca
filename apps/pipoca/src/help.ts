@@ -86,11 +86,14 @@ sign-in link. Only your own system user can ask.`,
     usage: `pipoca service install up [up's options]
 pipoca service install connect <user@host> [connect's options]
 PIPOCA_KEY=<Environment key> pipoca service install agent [agent's options]
-pipoca service uninstall`,
+pipoca service list
+pipoca service uninstall [name]`,
     about: `Installs a launchd agent on macOS or a systemd user unit on Linux that
 runs the command at login and starts it again when it stops. It opens no
 browser; get a link with pipoca link. Folders default to the folder you
-install it from. One service per user: installing another replaces it.`,
+install it from. Each server gets a service of its own, named up,
+connect-<host> or agent-<server host>, so your own server and runners of
+other servers run side by side. Installing one of the same name replaces it.`,
     options: [],
     examples: [
       "cd ~/code && pipoca service install up",

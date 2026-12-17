@@ -51,7 +51,7 @@ The service is a systemd user unit, which stops when you log out unless lingerin
 
 ```sh
 loginctl enable-linger "$USER"
-journalctl --user -u pipoca -f
+journalctl --user -u pipoca-up -f
 ```
 
 `curl -s 127.0.0.1:7420/healthz` on the VM returns the running version and the Pi version it bundles, or a 503 when the database can't be read.

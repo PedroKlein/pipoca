@@ -55,14 +55,28 @@ Prints a link that signs you in to the server `pipoca up` started on this machin
 
 ## `pipoca service`
 
-Starts `pipoca up`, `pipoca connect` or `pipoca agent` at every login. It installs a launchd agent on macOS (`~/Library/LaunchAgents/dev.pipoca.plist`) or a systemd user unit on Linux (`~/.config/systemd/user/pipoca.service`) that runs the command at login and starts it again when it stops. It opens no browser; get a link with `pipoca link`. Folders default to the folder you install it from. One service per user: installing another replaces it.
+Starts `pipoca up`, `pipoca connect` or `pipoca agent` at every login. It installs a launchd agent on macOS (`~/Library/LaunchAgents/dev.pipoca.<name>.plist`, logging to `~/Library/Logs/pipoca-<name>.log`) or a systemd user unit on Linux (`~/.config/systemd/user/pipoca-<name>.service`) that runs the command at login and starts it again when it stops. It opens no browser; get a link with `pipoca link`. Folders default to the folder you install it from.
+
+Each service is named for what it runs and for which server, so your own server and runners of other servers run side by side ([ADR 0087](../adr/0087-several-servers-on-one-machine.md)):
+
+| Command                                      | Service name                               |
+| -------------------------------------------- | ------------------------------------------ |
+| `service install up`                         | `up`                                       |
+| `service install connect me@my-vm`           | `connect-my-vm`                            |
+| `service install agent --server <url>`       | `agent-<server host>`                      |
+| `service install agent ... --data-dir <dir>` | `agent-<server host>-<last folder of dir>` |
+
+Installing a service of the same name again replaces it. A service an older `pipoca` installed shows as `pipoca`, and installing the service that runs the same command replaces it.
 
 ```text
 pipoca service install up [up's options]
 pipoca service install connect <user@host> [connect's options]
 PIPOCA_KEY=<Environment key> pipoca service install agent [agent's options]
-pipoca service uninstall
+pipoca service list
+pipoca service uninstall [name]
 ```
+
+`uninstall` needs the name when more than one service is installed.
 
 An agent's service keeps its key in the unit, which only your user can read. A systemd user unit stops when you log out unless lingering is on (`loginctl enable-linger "$USER"`).
 

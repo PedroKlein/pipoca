@@ -4,7 +4,8 @@
 #   curl -fsSL https://pipoca.dev/install.sh | sh
 #
 # PIPOCA_VERSION picks a release (default: the latest), PIPOCA_BIN_DIR where
-# pipoca goes (default: ~/.local/bin) and PIPOCA_RELEASES a mirror of
+# pipoca goes (default: ~/.local/bin; ~/.pipoca/versions/<version> when
+# PIPOCA_VERSION differs from a pipoca already there) and PIPOCA_RELEASES a mirror of
 # https://github.com/PedroKlein/pipoca/releases/download. Arguments after
 # `sh -s --` run as a pipoca command once it is installed.
 #
@@ -47,10 +48,19 @@ main() {
   [ -n "$want" ] && [ "$want" = "$got" ] || fail "$asset doesn't match the release's SHA256SUMS"
 
   chmod +x "$tmp/$asset"
-  mkdir -p "$bin_dir"
+  target="$bin_dir/pipoca"
+
+  # A server pins its own version for the runners that join it. Another
+  # pipoca already here, such as one running your own server, stays as it is.
+  if [ -n "${PIPOCA_VERSION:-}" ] && [ -x "$target" ] && [ "$("$target" --version 2> /dev/null || true)" != "$version" ]; then
+    target="$HOME/.pipoca/versions/$version/pipoca"
+    echo "Keeping the other pipoca in $bin_dir"
+  fi
+
+  mkdir -p "${target%/*}"
   # A running pipoca keeps its file busy, so the new one moves into place.
-  mv "$tmp/$asset" "$bin_dir/pipoca"
-  echo "Installed $bin_dir/pipoca"
+  mv "$tmp/$asset" "$target"
+  echo "Installed $target"
 
   case ":$PATH:" in
     *":$bin_dir:"*) ;;
@@ -63,7 +73,7 @@ main() {
   done
 
   if [ "$#" -gt 0 ]; then
-    exec "$bin_dir/pipoca" "$@"
+    exec "$target" "$@"
   fi
 }
 

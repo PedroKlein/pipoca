@@ -1,7 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -18,10 +25,12 @@ afterEach(async () => {
 async function install(
   sums: string,
   path?: string,
+  existing?: string,
 ): Promise<{
   readonly code: number;
   readonly output: string;
   readonly installed: boolean;
+  readonly existing: string | undefined;
 }> {
   const releases = Bun.serve({
     port: 0,
@@ -47,6 +56,11 @@ async function install(
   );
 
   const bin = join(home, "bin");
+
+  if (existing !== undefined) {
+    await mkdir(bin);
+    await writeFile(join(bin, "pipoca"), existing, { mode: 0o755 });
+  }
 
   const run = Bun.spawn(
     ["sh", "-s", "--", "agent", "--server", "https://pipoca.example"],
@@ -75,6 +89,10 @@ async function install(
     code,
     output: stdout + stderr,
     installed: existsSync(join(bin, "pipoca")),
+    existing:
+      existing === undefined
+        ? undefined
+        : await readFile(join(bin, "pipoca"), "utf8"),
   };
 }
 
@@ -132,4 +150,36 @@ test("says when this machine lacks git or npm, which Sessions need", async () =>
   expect(result).toMatchObject({ code: 0, installed: true });
   expect(result.output).toContain("Sessions on this machine need git");
   expect(result.output).toContain("Sessions on this machine need npm");
+});
+
+test("keeps another version of pipoca and runs the pinned one beside it", async () => {
+  const other = `#!/bin/sh\necho 0.9.0\n`;
+
+  const result = await install(
+    `${sha256(release)}  ${asset}\n`,
+    undefined,
+    other,
+  );
+
+  expect(result).toMatchObject({ code: 0, existing: other });
+
+  expect(result.output).toContain(
+    join(".pipoca", "versions", "1.2.3", "pipoca"),
+  );
+
+  expect(result.output).toContain(
+    "pipoca ran: agent --server https://pipoca.example",
+  );
+});
+
+test("replaces a pipoca of the pinned version itself", async () => {
+  const same = `#!/bin/sh\necho 1.2.3\n`;
+
+  const result = await install(
+    `${sha256(release)}  ${asset}\n`,
+    undefined,
+    same,
+  );
+
+  expect(result).toMatchObject({ code: 0, existing: release });
 });

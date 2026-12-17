@@ -118,6 +118,8 @@ These depend on the Kubernetes provider or the public extension SDK, which [visi
 - Resolved: every Environment is one person's, made from an admin's template or by joining a machine, and its runners serve only that person; admins see others' Environments and Sessions as metadata only ([ADR 0049](adr/0049-personal-environments-and-templates.md)).
 - Resolved: admins list private hosts the server can't reach, machines name the private hosts they relay to, and the kernel sends the server's calls to one through an Environment of the person or team the call is for; Sessions whose Workspace is on a private host start only in an Environment that reaches it ([ADR 0080](adr/0080-private-hosts-reached-through-environments.md)).
 - Should a Session's own traffic to a private host go through the server's relay, so pods could work on its repositories, and may a plugin's Session part ask for an Environment that reaches its host ([ADR 0080](adr/0080-private-hosts-reached-through-environments.md#later))?
+- Resolved: one machine runs its own server and runners of other servers side by side, one runner process and one named login service per server; container isolation keeps their Sessions apart when an Environment chooses it ([ADR 0087](adr/0087-several-servers-on-one-machine.md)).
+- Should the desktop app's server connections also run Sessions on the Mac ([ADR 0087](adr/0087-several-servers-on-one-machine.md#consequences))?
 - Do model aliases move from Environments to templates ([ADR 0049](adr/0049-personal-environments-and-templates.md))?
 - May Project coordinators and worker Threads use different default Environments?
 

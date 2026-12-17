@@ -20,7 +20,7 @@ export function runnerFolder(root: string, server: string): string {
     return own;
   }
 
-  return join(root, "servers", folderName(host));
+  return join(root, "servers", safeName(host));
 }
 
 // What `pipoca connect` runs on this machine for the server on an SSH host,
@@ -28,10 +28,10 @@ export function runnerFolder(root: string, server: string): string {
 export function connectFolder(root: string, sshHost: string): string {
   const host = sshHost.split("@").at(-1) ?? sshHost;
 
-  return join(root, "servers", folderName(host));
+  return join(root, "servers", safeName(host));
 }
 
-function folderName(host: string): string {
+export function safeName(host: string): string {
   return host.replace(/[^A-Za-z0-9.-]/g, "_");
 }
 
