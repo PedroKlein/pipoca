@@ -25,13 +25,14 @@ let server: TestServer;
 let runners: ReturnType<typeof runnerCredentials>;
 
 let machines: Runners | undefined;
+let startsRunners = false;
 
 const machinesPart = defineServer(
   definePlugin({ id: "machines", title: "Machines", description: "" }),
   ({ provide }) => {
     machines = provide.runners({
       kind: { label: "Machines", icon: "cloud" },
-      starts: () => false,
+      starts: () => startsRunners,
     });
   },
 );
@@ -57,6 +58,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  startsRunners = false;
   await server.close();
 });
 
@@ -864,6 +866,34 @@ test("leaves out a Session on a private host that no runner of the Environment r
   await poll("vm", { reach: [{ host, port: 443, reached: false }] });
 
   expect(await unplaced()).toEqual([]);
+});
+
+test("wakes a sleeping clone Session whose runner went away on a runner the pool starts", async () => {
+  startsRunners = true;
+  const runner = await runners.token("mac-1", "laptops");
+
+  const clone = await startSession({
+    kind: "clone",
+    repository: "https://example.com/app.git",
+  });
+
+  const work = await json<Work>(asRunner(runner, "/runner/work", emptyPoll));
+  const attempt = work.start[0];
+
+  await asRunner(attempt?.token, `/runner/sessions/${clone}/events`, {
+    generation: attempt?.generation,
+    events: [{ type: "status", status: "idle" }],
+  });
+
+  await server.clock.advance(31 * 60_000);
+  await server.clock.advance(60_000);
+
+  const sent = await server.api(`/api/sessions/${clone}/commands`, {
+    body: { type: "message", text: "again" },
+  });
+
+  expect(sent.status).toBe(202);
+  expect(await unplaced()).toEqual([clone]);
 });
 
 test("gives no work to a runner revoked while it waited for some", async () => {

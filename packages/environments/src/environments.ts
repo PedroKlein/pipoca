@@ -408,6 +408,16 @@ export class Environments {
     return this.#polls.online(provider, runner);
   }
 
+  // Whether a plugin starts the Environment's runners when Sessions wait.
+  onDemand(provider: string): boolean {
+    const environment = this.all().find((each) => each.provider === provider);
+
+    return (
+      environment !== undefined &&
+      this.#startsRunners(environment) !== undefined
+    );
+  }
+
   leaseLapsed(provider: string, runner: string): boolean {
     return this.#polls.leaseLapsed(provider, runner);
   }

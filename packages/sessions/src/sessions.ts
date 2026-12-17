@@ -44,7 +44,12 @@ import {
 } from "@pipoca/profiles";
 import type { SessionEnvironment, WorkPoll } from "@pipoca/protocol";
 import { canSee, canSteer, type Owned } from "@pipoca/people";
-import { type Clock, type Log, systemClock } from "@pipoca/protocol";
+import {
+  type Clock,
+  type Log,
+  systemClock,
+  type Timer,
+} from "@pipoca/protocol";
 import {
   type Delivery,
   type Outgoing,
@@ -92,6 +97,7 @@ interface SessionEnvironments {
   }[];
   readonly online: (provider: string, runner: string) => boolean;
   readonly leaseLapsed: (provider: string, runner: string) => boolean;
+  readonly onDemand: (provider: string) => boolean;
   readonly mayTake: (
     provider: string,
     session: StoredSession,
@@ -253,6 +259,8 @@ interface SessionsOptions {
   // A user's name, which Pi reads team messages with (ADR 0065).
   readonly names?: (person: string) => string | undefined;
   readonly log?: Log;
+  // Puts idle Sessions to sleep once it is given (ADR 0088).
+  readonly timer?: Timer;
 }
 
 export interface PluginProfile {
@@ -283,6 +291,9 @@ const attempting: readonly SessionStatus[] = ["starting", "idle", "running"];
 // A message to a Session whose runner hasn't connected yet waits for it, as
 // the first message does.
 const unhosted: readonly SessionStatus[] = ["queued", "starting"];
+
+const sleepAfterMs = 30 * 60_000;
+const sleepCheckMs = 60_000;
 
 export class Sessions {
   readonly #store: SessionStore;
@@ -315,6 +326,10 @@ export class Sessions {
     string,
     { readonly generation: number; readonly events: Map<string, LiveEvent> }
   >();
+
+  // When each idle Session last went idle, as this server saw it.
+  readonly #idleSince = new Map<string, number>();
+  #stopSleeping: () => void = () => undefined;
 
   // What plugins hold open for a person on the server, by Session and key.
   readonly #needs = new Map<string, Map<string, { readonly for?: string }>>();
@@ -350,6 +365,79 @@ export class Sessions {
       this.#clock,
       options.log ?? (() => undefined),
     );
+
+    const { timer } = options;
+
+    if (timer !== undefined) {
+      const check = (): void => {
+        this.#stopSleeping = timer.after(sleepCheckMs, async () => {
+          this.#sleepIdle();
+          check();
+
+          return Promise.resolve();
+        });
+      };
+
+      check();
+    }
+  }
+
+  close(): void {
+    this.#stopSleeping();
+  }
+
+  // An idle Session sleeps once it has been idle long enough and nothing
+  // holds it awake: a person it waits on, an open terminal, a running page
+  // or Pi's own terminal view (ADR 0088).
+  #sleepIdle(): void {
+    const now = this.#clock.now();
+
+    for (const { provider } of this.#environments.all()) {
+      for (const session of this.#store.byEnvironment(provider, ["idle"])) {
+        const since = this.#idleSince.get(session.id);
+
+        if (since === undefined) {
+          this.#idleSince.set(session.id, now);
+        } else if (now - since >= sleepAfterMs && !this.#awake(session)) {
+          this.#sleep(session);
+        }
+      }
+    }
+  }
+
+  #awake(session: StoredSession): boolean {
+    return (
+      this.#waiting(session) ||
+      this.#openSurfaces(session).some(
+        (event) =>
+          (event.type === "terminals" && event.terminals.length > 0) ||
+          (event.type === "pages" && event.pages.length > 0) ||
+          (event.type === "pi_view" && event.attached) ||
+          (event.type === "queue" &&
+            event.steering.length + event.followUp.length > 0),
+      )
+    );
+  }
+
+  #sleep(session: StoredSession): void {
+    const sleeping: StoredSession = { ...session, status: "sleeping" };
+
+    this.#idleSince.delete(session.id);
+    this.#hosts.get(session.id)?.end();
+    this.#hosts.delete(session.id);
+    this.#hostedGeneration.delete(session.id);
+    this.#update(sleeping);
+    this.#environments.wake(session.provider);
+  }
+
+  // What is sent to a sleeping Session waits for the attempt that wakes it.
+  #wake(session: StoredSession): StoredSession {
+    const queued: StoredSession = { ...session, status: "queued" };
+
+    this.#update(queued);
+    this.#environments.wake(session.provider);
+
+    return queued;
   }
 
   // The one way a Session starts, for the UI and plugins alike (ADR 0015).
@@ -1336,6 +1424,13 @@ export class Sessions {
 
         session = { ...session, status: event.status };
         this.#update(session);
+
+        if (event.status === "idle") {
+          this.#idleSince.set(id, this.#clock.now());
+        } else {
+          this.#idleSince.delete(id);
+        }
+
         if (turnStarted) {
           this.#events({ type: "TurnStarted", session: this.#view(session) });
         }
@@ -1444,13 +1539,17 @@ export class Sessions {
     quote?: Quote,
     seq?: number,
   ): Result<undefined, "not_found" | "archived" | "offline"> {
-    const session = this.#store.get(id);
+    let session = this.#store.get(id);
     if (!session) {
       return { ok: false, reason: "not_found" };
     }
 
     if (session.archivedAt !== null) {
       return { ok: false, reason: "archived" };
+    }
+
+    if (session.status === "sleeping") {
+      session = this.#wake(session);
     }
 
     const host = this.#hosts.get(id);
@@ -1568,6 +1667,12 @@ export class Sessions {
       });
 
       return "kept";
+    }
+
+    if (session.status === "sleeping") {
+      this.#wake(session);
+
+      return "waits";
     }
 
     const host = this.#hosts.get(session.id);
@@ -2081,13 +2186,20 @@ export class Sessions {
 
   // A Session no runner claimed yet is online while its Environment is, and
   // one that ran is online while its runner is still in that Environment.
+  // A sleeping or queued Session that can move goes to a runner its
+  // Environment starts for it.
   #online(session: StoredSession): boolean {
-    return this.#environments
-      .runners(session.provider)
-      .some(
-        ({ name, online }) =>
-          online && (session.runner === null || session.runner === name),
-      );
+    return (
+      this.#environments
+        .runners(session.provider)
+        .some(
+          ({ name, online }) =>
+            online && (session.runner === null || session.runner === name),
+        ) ||
+      ((session.status === "sleeping" || session.status === "queued") &&
+        (session.runner === null || movable(session.workspace)) &&
+        this.#environments.onDemand(session.provider))
+    );
   }
 
   #view(session: StoredSession): Session {

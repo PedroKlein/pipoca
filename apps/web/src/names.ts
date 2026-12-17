@@ -72,6 +72,7 @@ export function sessionBadge(session: Session): SessionBadge | undefined {
     case "interrupted":
       return { state: "offline", label: "Interrupted" };
     case "idle":
+    case "sleeping":
     case "stopped":
       return undefined;
   }
