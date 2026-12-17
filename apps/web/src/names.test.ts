@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Session } from "@pipoca/protocol";
-import { ago, sessionBadge, shortName, workspaceName } from "./names";
+import { ago, describe, sessionBadge, shortName, workspaceName } from "./names";
 
 const session = (change: Partial<Session>): Session => ({
   id: "s",
@@ -31,7 +31,28 @@ const session = (change: Partial<Session>): Session => ({
   access: { kind: "team" },
   online: true,
   waiting: false,
+  waitsFor: null,
   ...change,
+});
+
+test("a queued session says what it waits for", () => {
+  const queued = session({
+    status: "queued",
+    waitsFor: "a runner that reaches github.acme.internal",
+  });
+
+  expect(describe(queued)).toBe(
+    "queued, waiting for a runner that reaches github.acme.internal",
+  );
+
+  expect(sessionBadge(queued)).toEqual({
+    state: "offline",
+    label: "Waiting for a runner",
+  });
+});
+
+test("a sleeping session shows no badge", () => {
+  expect(sessionBadge(session({ status: "sleeping" }))).toBeUndefined();
 });
 
 test("a session at rest shows no badge", () => {

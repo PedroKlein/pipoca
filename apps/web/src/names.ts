@@ -20,6 +20,10 @@ export function describe(session: Session): string {
       : `archived, ${removalText[session.workspaceRemoval]}`;
   }
 
+  if (session.waitsFor !== null) {
+    return `queued, waiting for ${session.waitsFor}`;
+  }
+
   return session.online
     ? session.status
     : `${session.status}, provider offline`;
@@ -59,6 +63,10 @@ export function sessionBadge(session: Session): SessionBadge | undefined {
 
   if (session.waiting) {
     return { state: "waiting", label: "Needs you" };
+  }
+
+  if (session.waitsFor !== null) {
+    return { state: "offline", label: "Waiting for a runner" };
   }
 
   switch (session.status) {

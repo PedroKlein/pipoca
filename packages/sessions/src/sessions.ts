@@ -60,7 +60,7 @@ import {
 
 export type StoredSession = Omit<
   Session,
-  "online" | "waiting" | "ownedBy" | "access"
+  "online" | "waiting" | "waitsFor" | "ownedBy" | "access"
 >;
 
 // Where Sessions run, which the server's Environments are (ADR 0032).
@@ -99,6 +99,10 @@ interface SessionEnvironments {
   readonly online: (provider: string, runner: string) => boolean;
   readonly leaseLapsed: (provider: string, runner: string) => boolean;
   readonly onDemand: (provider: string) => boolean;
+  readonly unreached: (
+    provider: string,
+    workspace: Workspace | WorkspaceRequest,
+  ) => readonly string[];
   readonly mayTake: (
     provider: string,
     session: StoredSession,
@@ -2219,7 +2223,23 @@ export class Sessions {
       access: this.#store.access(session.id) ?? { kind: "team" },
       online: this.#online(session),
       waiting: this.#waiting(session),
+      waitsFor: this.#waitsFor(session),
     };
+  }
+
+  #waitsFor(session: StoredSession): string | null {
+    if (session.status !== "queued") {
+      return null;
+    }
+
+    const unreached = this.#environments.unreached(
+      session.provider,
+      session.workspace,
+    );
+
+    return unreached.length > 0
+      ? `a runner that reaches ${unreached.join(", ")}`
+      : null;
   }
 
   #waiting(session: StoredSession): boolean {
