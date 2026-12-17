@@ -71,7 +71,7 @@ A fork can go to another Environment; the new machine gets only what the Session
 
 ## Sleep
 
-A Session that has been idle for 30 minutes goes to sleep: Pi stops on its machine and the Session no longer holds a place there, so a Kubernetes pod with nothing else to run stops too ([ADR 0088](../adr/0088-sleeping-sessions.md)). A question or permission waiting on you, an open terminal, a running page or Pi's terminal view keeps it awake.
+A Session that has been idle for its Environment's sleep time, 30 minutes unless its owner changed it, goes to sleep: Pi stops on its machine and the Session no longer holds a place there, so a Kubernetes pod with nothing else to run stops too ([ADR 0088](../adr/0088-sleeping-sessions.md)). A question or permission waiting on you, an open terminal, a running page or Pi's terminal view keeps it awake.
 
 Writing to a sleeping Session wakes it. It shows **Starting** while a runner loads it again from its transcript, then Pi reads your message. A Session on your own folder wakes on the same machine. A clone on a pod wakes on a new pod with its unfinished work put back. Gitignored files, such as `node_modules`, are rebuilt.
 

@@ -239,6 +239,7 @@ export class Environments {
       isolation: update.isolation ?? environment.isolation,
       image: update.image === undefined ? environment.image : update.image,
       setupScript: update.setupScript ?? environment.setupScript,
+      sleepMinutes: update.sleepMinutes ?? environment.sleepMinutes,
       variables: update.variables ?? environment.variables,
       secrets,
     });

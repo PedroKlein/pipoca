@@ -70,6 +70,7 @@ interface SessionEnvironments {
     readonly provider: string;
     readonly ownerId: string;
     readonly templateId: string | null;
+    readonly sleepMinutes: number;
   }[];
   readonly sessionEnvironment: (id: string) => SessionEnvironment;
   readonly beginPoll: (
@@ -292,7 +293,6 @@ const attempting: readonly SessionStatus[] = ["starting", "idle", "running"];
 // the first message does.
 const unhosted: readonly SessionStatus[] = ["queued", "starting"];
 
-const sleepAfterMs = 30 * 60_000;
 const sleepCheckMs = 60_000;
 
 export class Sessions {
@@ -392,13 +392,20 @@ export class Sessions {
   #sleepIdle(): void {
     const now = this.#clock.now();
 
-    for (const { provider } of this.#environments.all()) {
+    for (const { provider, sleepMinutes } of this.#environments.all()) {
+      if (sleepMinutes === 0) {
+        continue;
+      }
+
       for (const session of this.#store.byEnvironment(provider, ["idle"])) {
         const since = this.#idleSince.get(session.id);
 
         if (since === undefined) {
           this.#idleSince.set(session.id, now);
-        } else if (now - since >= sleepAfterMs && !this.#awake(session)) {
+        } else if (
+          now - since >= sleepMinutes * 60_000 &&
+          !this.#awake(session)
+        ) {
           this.#sleep(session);
         }
       }

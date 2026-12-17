@@ -42,6 +42,7 @@ An agent joins the pool of the Environment whose key it holds, under its `--name
 - The agent keeps its token in `runner.json` in its `--data-dir`, readable only by its user, so a restart against the same server with the same key comes back as the same runner without joining. It joins again when that token is gone or refused.
 - A runner token that no agent has polled with for 30 days (`server.runnerTokenDays`) stops working. An agent started with the key just joins again; one started with `PIPOCA_TOKEN` alone needs a new token.
 - A runner that a plugin starts, such as a Kubernetes pod, gets a token in `PIPOCA_TOKEN` instead, and `--exit-when-idle <seconds>` stops it once it has run no Session for that long.
+- **Sleep after** on an Environment's page is how many minutes a Session there stays idle before it sleeps: Pi stops on the machine and the Session frees its place, so a pod with nothing left to run stops. Writing to the Session wakes it. The default is 30, and 0 keeps Sessions loaded until they are archived ([ADR 0088](../adr/0088-sleeping-sessions.md)).
 
 A machine keeps each server's data apart ([ADR 0063](../adr/0063-settings-and-first-run-setup.md#one-data-folder-per-server-on-a-machine)). An agent for the machine's own server keeps its Sessions, Profiles and workspaces in `~/.pipoca/agent`, and one for another server in `~/.pipoca/servers/<host>`, as does `pipoca connect`. A runner that already ran in `~/.pipoca/agent` for that server stays there, since its worktrees hold absolute paths into it.
 

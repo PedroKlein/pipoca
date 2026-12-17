@@ -3100,6 +3100,27 @@ test("puts an idle session to sleep, freeing its runner, and wakes it with its c
   ).toBe(true);
 });
 
+test("keeps sessions awake in an Environment whose sleep time is 0", async () => {
+  const session = await createSession("laptop");
+  await follow(session.id, status("idle"));
+
+  const changed = await server.api(
+    `/api/environments/${session.environmentId}`,
+    { method: "PATCH", body: { sleepMinutes: 0 } },
+  );
+
+  expect(((await changed.json()) as Environment).sleepMinutes).toBe(0);
+
+  await server.clock.advance(31 * 60_000);
+  await server.clock.advance(24 * 60 * 60_000);
+
+  const after = (await (
+    await server.api(`/api/sessions/${session.id}`)
+  ).json()) as Session;
+
+  expect(after.status).toBe("idle");
+});
+
 test("keeps a session with an open terminal awake", async () => {
   const session = await createSession("laptop");
   await follow(session.id, status("idle"));

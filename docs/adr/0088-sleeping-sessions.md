@@ -33,7 +33,7 @@ GitHub Codespaces does the same for its dev containers: a codespace stops after 
 - A message, a command, a terminal or a plugin request to a sleeping Session queues it, the same way Restart does. What was sent waits for the new attempt.
 - Placement doesn't change. A Session goes back to its runner while that runner is online. A pod's Session moves to a new pod, since its old pod is gone and its workspace can be made again there. A folder or worktree Session waits for the runner that has its folder.
 - A Session resumes on the model it last used, even when that model's provider lists its models only from the network.
-- The UI shows `sleeping` as quiet, like `idle`, not as a problem. While a Session wakes, the composer shows "Waking up" until it is idle or running again.
+- The UI shows `sleeping` as quiet, like `idle`, not as a problem. While a Session wakes, it shows **Starting**, as any Session does while a runner loads it.
 
 ### Queued Sessions that can't start
 
@@ -46,4 +46,5 @@ GitHub Codespaces does the same for its dev containers: a codespace stops after 
 - A sleeping Session's gitignored files on a pod, such as `node_modules` and build output, are gone and get rebuilt. Snapshots over the files plugin's limit are skipped and the Session says so, as before.
 - Background processes a tool started without a terminal stop when the Session sleeps. A long-running dev server should run in a terminal, which keeps the Session awake.
 - Sessions on laptops and VMs free their memory but keep their folders, so they wake on the same machine.
-- The sessions table's status check gains `sleeping`, through a migration ([ADR 0070](0070-schema-migrations.md)).
+- SQLite can't widen the sessions table's status check without rebuilding the table, and every Session's rows in other tables hang off it. So the store keeps a sleeping Session as a `stopped` one that isn't archived, which no other Session can be.
+- Environments gain `sleep_minutes`, through a migration ([ADR 0070](0070-schema-migrations.md)).
