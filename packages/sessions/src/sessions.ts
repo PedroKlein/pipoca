@@ -1122,7 +1122,9 @@ export class Sessions {
   // starts runners on demand (ADR 0032): those beyond the room its runners
   // have, and those held by a runner that went away. A Session that only an
   // online runner can take waits for it, since a new runner never gets it,
-  // and one that can move waits for its runner's lease to lapse.
+  // and one that can move waits for its runner's lease to lapse. One on a
+  // private host waits for a runner that reaches it, since a new runner like
+  // the ones that didn't wouldn't take it either.
   unplaced(environmentId: string): readonly Session[] {
     const environment = this.#environments
       .all()
@@ -1161,6 +1163,7 @@ export class Sessions {
 
     const unclaimed = (session: StoredSession): boolean =>
       !online.some(({ name }) => name === session.runner) &&
+      this.#environments.reaches(provider, session.workspace) &&
       !takesSlot(session) &&
       (session.runner === null
         ? this.#environments.placesOnNewRunner(provider, session)
