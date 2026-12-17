@@ -37,7 +37,7 @@
 
 ### Session lifecycle
 
-- Resolved for v1: an idle Session unloads only when it is archived, and unarchiving reloads it from its transcript ([ADR 0013](adr/0013-archive-and-workspace-lifecycle.md)).
+- Resolved: an idle Session sleeps after its Environment's sleep time, 30 minutes by default, and frees its runner slot; the next message wakes it on a runner that can take it. Archiving still unloads it for good ([ADR 0013](adr/0013-archive-and-workspace-lifecycle.md), [ADR 0088](adr/0088-sleeping-sessions.md)).
 - Does the first version keep active Session processes warm indefinitely?
 - Which state must be persisted before a Runtime can release a Session?
 - Resolved: Sessions keep running while their provider is offline; an attempt is interrupted only when its process dies, and the agent reloads it idle on restart ([ADR 0006](adr/0006-provider-protocol.md)).
