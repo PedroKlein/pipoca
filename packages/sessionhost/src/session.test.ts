@@ -727,6 +727,66 @@ test("starts a Session that names no model on one its provider lists only from t
   }
 }, 20_000);
 
+test("resumes a session on a model its provider lists only from the network", async () => {
+  const extension = await fetchingProviderExtension(root);
+
+  const options = sessionOptions(root, {
+    extensionPaths: [extension],
+    model: { provider: "vault", id: "vault-large" },
+  });
+
+  const host = {
+    ui: {} as SessionHost["ui"],
+    tools: [],
+    extensions: [],
+    onError: () => undefined,
+    logins: {
+      models: memoryLogins([["vault", { type: "api_key", key: "vault-key" }]]),
+      mcp: noMcpLogins,
+    },
+  };
+
+  delete process.env["PI_OFFLINE"];
+
+  try {
+    const started = await startSession(options, host);
+    const model = started.model;
+    if (model === undefined) {
+      throw new Error("the new session has no model");
+    }
+
+    started.sessionManager.appendMessage({
+      role: "user",
+      content: "hello",
+      timestamp: Date.now(),
+    });
+
+    started.sessionManager.appendMessage({
+      ...fauxAssistantMessage([fauxText("hi")]),
+      provider: model.provider,
+      model: model.id,
+    });
+
+    await stopSession(started);
+
+    const resumed = await startSession(
+      {
+        ...options,
+        agentDir: join(root, "restarted", "agent"),
+        modelsPath: join(root, "restarted", "models.json"),
+      },
+      host,
+    );
+
+    await stopSession(resumed);
+
+    expect(resumed.messages.length).toBeGreaterThan(0);
+    expect(modelName(resumed)).toBe("vault/vault-large");
+  } finally {
+    process.env["PI_OFFLINE"] = "1";
+  }
+}, 20_000);
+
 test("records an interrupted result for a tool call cut off by a crash", async () => {
   const crashing = spawn(
     process.execPath,
