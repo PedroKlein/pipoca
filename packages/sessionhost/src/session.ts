@@ -218,11 +218,16 @@ async function sessionFrom(
 
   // Pi restores the model and reasoning level a resumed session last used, so
   // the chosen ones only set the first.
-  const fresh = sessionManager.buildSessionContext().messages.length === 0;
+  const context = sessionManager.buildSessionContext();
+  const fresh = context.messages.length === 0;
 
   const chosen = fresh
     ? await firstModel(services.modelRuntime, options, agent)
     : undefined;
+
+  if (!fresh && context.model !== null) {
+    await listed(services.modelRuntime, context.model);
+  }
 
   const thinking = agent?.thinking ?? chosen?.thinking ?? options.thinking;
 
@@ -609,6 +614,25 @@ function agentTools(
       pi.on("session_tree", limit);
     },
   };
+}
+
+// A provider that lists its models only from the network, like SAP AI Core,
+// has none when a restarted runner resumes the Session, and Pi would resume
+// it on another model.
+async function listed(
+  runtime: ModelRuntime,
+  {
+    provider,
+    modelId,
+  }: { readonly provider: string; readonly modelId: string },
+): Promise<void> {
+  if (runtime.getModel(provider, modelId) !== undefined) {
+    return;
+  }
+
+  await runtime
+    .refresh({ providers: [provider], signal: AbortSignal.timeout(refreshMs) })
+    .catch(() => undefined);
 }
 
 export async function availableModel(
