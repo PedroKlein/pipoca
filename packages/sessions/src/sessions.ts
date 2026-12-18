@@ -60,7 +60,7 @@ import {
 
 export type StoredSession = Omit<
   Session,
-  "online" | "waiting" | "waitsFor" | "ownedBy" | "access"
+  "online" | "waiting" | "waitsFor" | "unsent" | "ownedBy" | "access"
 >;
 
 // Where Sessions run, which the server's Environments are (ADR 0032).
@@ -319,7 +319,6 @@ export class Sessions {
     { readonly send: HostSend; readonly end: () => void }
   >();
   readonly #requestIds = new Map<string, Set<string>>();
-  readonly #held = new Map<string, Command[]>();
   // A restart that waits for the Session's turn to end, such as after a
   // repository was added. A server restart forgets it, and the Session
   // clones the repository at its next start.
@@ -928,7 +927,7 @@ export class Sessions {
     session: StoredSession,
     command: Command,
     quote: Quote | undefined,
-  ): readonly Command[] {
+  ): readonly Extract<Command, { type: "context" }>[] {
     const person = personOf(command.actor);
 
     if (
@@ -1559,11 +1558,26 @@ export class Sessions {
       return { ok: false, reason: "archived" };
     }
 
+    const host = this.#hosts.get(id);
+
+    // What waits for the Session's host can be taken back like Pi's queue.
+    if (command.type === "unqueue" && host === undefined) {
+      if (this.#store.outbox.takeBack(id, command.text)) {
+        this.#emit(id, {
+          type: "live",
+          event: { type: "editor_text", text: command.text },
+        });
+
+        this.#emit(id, { type: "session", session: this.#view(session) });
+      }
+
+      return { ok: true, value: undefined };
+    }
+
     if (session.status === "sleeping") {
       session = this.#wake(session);
     }
 
-    const host = this.#hosts.get(id);
     if (!this.#online(session)) {
       return { ok: false, reason: "offline" };
     }
@@ -1588,17 +1602,32 @@ export class Sessions {
       return { ok: true, value: undefined };
     }
 
-    const told = [
-      ...this.#teamContext(session, command, quote),
-      this.#answeredBy(session, command),
-    ];
+    const context = this.#teamContext(session, command, quote);
+    const told = [...context, this.#answeredBy(session, command)];
 
     if (!this.#voice(session, command, quote)) {
       return { ok: true, value: undefined };
     }
 
     if (held) {
-      this.#held.set(id, [...(this.#held.get(id) ?? []), ...told]);
+      for (const { text, hidden, actor } of context) {
+        this.#outbox.enqueue(id, {
+          kind: "context",
+          text,
+          ...(hidden === true && { hidden }),
+          actor,
+        });
+      }
+
+      this.#outbox.enqueue(id, {
+        kind: "message",
+        text: command.text,
+        ...(command.images && { images: command.images }),
+        told: true,
+        actor: command.actor,
+      });
+
+      this.#emit(id, { type: "session", session: this.#view(session) });
     } else if (
       !told.every(
         (each, at) =>
@@ -1693,8 +1722,8 @@ export class Sessions {
     }
 
     // Its side effects, such as a team's record of it, happened the first
-    // time.
-    if (message.sent) {
+    // time, or when a person sent it.
+    if (message.sent || (message.kind === "message" && message.told === true)) {
       return host.send(commandOf(message), message.seq) ? "sent" : "waits";
     }
 
@@ -1797,12 +1826,8 @@ export class Sessions {
     this.#hosts.set(id, host);
     this.#hostedGeneration.set(id, generation);
 
-    for (const command of this.#held.get(id) ?? []) {
-      send(command);
-    }
-
-    this.#held.delete(id);
     this.#outbox.attached(id, acked);
+    this.#emit(id, { type: "session", session: this.#view(current.value) });
 
     return {
       ok: true,
@@ -2184,7 +2209,6 @@ export class Sessions {
         session.status,
       )
     ) {
-      this.#held.delete(session.id);
       this.#hostedGeneration.delete(session.id);
     }
 
@@ -2224,6 +2248,13 @@ export class Sessions {
       online: this.#online(session),
       waiting: this.#waiting(session),
       waitsFor: this.#waitsFor(session),
+      unsent: this.#store.outbox
+        .unsent(session.id)
+        .flatMap((message) =>
+          message.kind === "message" && personOf(message.actor) !== undefined
+            ? [message.text]
+            : [],
+        ),
     };
   }
 
@@ -2291,10 +2322,16 @@ function commandOf(message: Queued): Command {
         actor,
         type: "message",
         text: message.text,
+        ...(message.images && { images: [...message.images] }),
         delivery: "followUp",
       };
     case "context":
-      return { actor, type: "context", text: message.text };
+      return {
+        actor,
+        type: "context",
+        text: message.text,
+        ...(message.hidden === true && { hidden: true }),
+      };
     case "notice":
       return {
         actor,

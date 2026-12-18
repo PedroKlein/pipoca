@@ -1,4 +1,4 @@
-export type { OutboxStore, Queued } from "./outbox";
+export type { OutboxStore, Queued, Unsent } from "./outbox";
 export {
   type PluginProfile,
   Sessions,

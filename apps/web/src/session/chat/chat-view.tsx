@@ -19,6 +19,7 @@ import { Answer } from "./markdown";
 import { claimed } from "./tool-card";
 import { turnItems } from "./turn";
 import { voiced } from "./voices";
+import { WakeRow } from "./wake-row";
 
 // A long chat opens on its latest turns and draws older ones as you scroll
 // up, as in Claude Code, so a big Session opens at once and at its end.
@@ -188,6 +189,13 @@ export function ChatView({
             session,
             onReply,
           }),
+        )}
+        {(feed.session?.status === "queued" ||
+          feed.session?.status === "starting") && (
+          <WakeRow
+            session={feed.session}
+            resumes={feed.items.some((item) => item.role === "assistant")}
+          />
         )}
         {feed.thinking !== undefined && (
           <li

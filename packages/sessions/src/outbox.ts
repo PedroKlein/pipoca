@@ -1,7 +1,26 @@
-import type { Actor, Clock, Log, ToolResult } from "@pipoca/protocol";
+import type {
+  Actor,
+  Clock,
+  ImageAttachment,
+  Log,
+  ToolResult,
+} from "@pipoca/protocol";
 
 export type Outgoing =
-  | { readonly kind: "message" | "context"; readonly text: string }
+  | {
+      readonly kind: "context";
+      readonly text: string;
+      // Pi reads it without the chat showing it, such as the team's talk.
+      readonly hidden?: boolean;
+    }
+  | {
+      readonly kind: "message";
+      readonly text: string;
+      readonly images?: readonly ImageAttachment[];
+      // A person sent it while the Session had no host, and it was already
+      // told to the team and remembered, so it goes to the host as it is.
+      readonly told?: boolean;
+    }
   | {
       readonly kind: "notice";
       readonly text: string;
@@ -48,6 +67,11 @@ export interface OutboxStore {
   // The host took everything up to seq, at `at`.
   readonly acked: (sessionId: string, seq: number, at: number) => void;
   readonly removeAll: (sessionId: string) => readonly Queued[];
+  // What waits for the Session's host, in send order.
+  readonly unsent: (sessionId: string) => readonly Queued[];
+  // Removes the first message a person sent with this text that no host
+  // took yet. False when there is none.
+  readonly takeBack: (sessionId: string, text: string) => boolean;
   readonly sessions: () => readonly string[];
 }
 

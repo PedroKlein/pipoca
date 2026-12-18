@@ -379,6 +379,9 @@ export const session = Type.Object({
   // What a queued Session waits for when no runner can take it, such as "a
   // runner that reaches github.acme.internal" (ADR 0088).
   waitsFor: nullable(Type.String()),
+  // What people sent that waits for the Session's runner, such as while a
+  // sleeping Session wakes, in send order (ADR 0088).
+  unsent: Type.Array(Type.String()),
 });
 
 export type Session = Wire<typeof session>;

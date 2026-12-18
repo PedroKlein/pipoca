@@ -24,7 +24,6 @@ export function useSend({
   modelMenuRef,
   keepsFiles,
   uploading,
-  starting,
 }: {
   // Told to Pi under the message, such as a Project folder file to read.
   readonly attachments: readonly Attachment[];
@@ -44,8 +43,6 @@ export function useSend({
   readonly keepsFiles: boolean;
   // Files are still uploading, so Pi wouldn't have them yet.
   readonly uploading: boolean;
-  // Pi isn't up yet, so the message waits in the box.
-  readonly starting: boolean;
 }): {
   readonly images: readonly Attached[];
   readonly setImages: (
@@ -102,7 +99,6 @@ export function useSend({
     if (
       !box ||
       uploading ||
-      starting ||
       (message === "" && images.length === 0 && attachments.length === 0)
     ) {
       return;

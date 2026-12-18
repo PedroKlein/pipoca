@@ -24,9 +24,9 @@ export function describe(session: Session): string {
     return `queued, waiting for ${session.waitsFor}`;
   }
 
-  return session.online
-    ? session.status
-    : `${session.status}, provider offline`;
+  const status = session.status === "sleeping" ? "asleep" : session.status;
+
+  return session.online ? status : `${status}, provider offline`;
 }
 
 export function workspaceName(workspace: Workspace): string {
@@ -52,6 +52,7 @@ interface SessionBadge {
 }
 
 // A Session at rest shows no badge, so the ones that need a look stand out.
+// An asleep one says so, as its next message takes a moment to wake it.
 export function sessionBadge(session: Session): SessionBadge | undefined {
   if (session.archivedAt !== null) {
     return undefined;
@@ -79,8 +80,9 @@ export function sessionBadge(session: Session): SessionBadge | undefined {
       return { state: "failed", label: "Failed" };
     case "interrupted":
       return { state: "offline", label: "Interrupted" };
-    case "idle":
     case "sleeping":
+      return { state: "offline", label: "Asleep" };
+    case "idle":
     case "stopped":
       return undefined;
   }

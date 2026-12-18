@@ -30,10 +30,11 @@ GitHub Codespaces does the same for its dev containers: a codespace stops after 
 
 ### Waking up
 
-- A message, a command, a terminal or a plugin request to a sleeping Session queues it, the same way Restart does. What was sent waits for the new attempt.
+- A message, a command, a terminal or a plugin request to a sleeping Session queues it, the same way Restart does. What was sent waits for the new attempt in the Session's outbox, in the database, so a server restart during the wake loses nothing.
 - Placement doesn't change. A Session goes back to its runner while that runner is online. A pod's Session moves to a new pod, since its old pod is gone and its workspace can be made again there. A folder or worktree Session waits for the runner that has its folder.
 - A Session resumes on the model it last used, even when that model's provider lists its models only from the network.
-- The UI shows `sleeping` as quiet, like `idle`, not as a problem. While a Session wakes, it shows **Starting**, as any Session does while a runner loads it.
+- The UI shows a sleeping Session as **Asleep**, in grey rather than as a problem, and its message box says the next message wakes it.
+- While a Session wakes, the chat says how far it got: waiting for a runner, or loading the Session, and when that takes longer than usual. Messages sent meanwhile show as **Waiting for Pi** in send order, and can be taken back until Pi has them. More can be sent while Pi starts. A wake that fails shows why, with **Retry**.
 
 ### Queued Sessions that can't start
 

@@ -9949,11 +9949,9 @@ test("offers a fork once the team said more than Pi reads", async () => {
   await page.locator("#prompt-text").fill("We settled on 5 retries.");
 
   // No runner serves these pods, so Pi never starts to take the message.
-  await page.getByPlaceholder("Pi is starting…").waitFor();
-
-  expect(
-    await page.getByRole("button", { name: "Send", exact: true }).isDisabled(),
-  ).toBe(true);
+  await page
+    .getByPlaceholder("Pi is starting. Your messages wait for it.")
+    .waitFor();
 
   await offer.getByRole("button", { name: "Fork" }).click();
 
@@ -9977,6 +9975,89 @@ test("offers a fork once the team said more than Pi reads", async () => {
   ).json()) as Session;
 
   expect(forked.ownedBy).toBe("team");
+});
+
+test("shows what is sent while Pi starts, and how far the start got, until it is taken back", async () => {
+  await page.goto(server.url.href);
+
+  const signedIn = (await page.context().cookies()).find(
+    ({ name }) => name === "pipoca-session",
+  );
+
+  const signedInCookie = `${signedIn?.name ?? ""}=${signedIn?.value ?? ""}`;
+
+  const post = async (
+    path: string,
+    body: unknown,
+    token?: string,
+  ): Promise<unknown> =>
+    (
+      await fetch(new URL(path, server.url), {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(token === undefined
+            ? { cookie: signedInCookie }
+            : {
+                [versionHeader]: String(protocolVersion),
+                authorization: `Bearer ${token}`,
+              }),
+        },
+        body: JSON.stringify(body),
+      })
+    ).json();
+
+  const { key, ...environment } = (await post("/api/environments", {
+    name: "wake-pods",
+  })) as Environment & { key: string };
+
+  const joined = (await post("/runner/join", { name: "wake-1" }, key)) as {
+    token: string;
+  };
+
+  const folder = join(root, "wake");
+
+  await mkdir(folder, { recursive: true });
+
+  const session = (await post("/api/sessions", {
+    environment: environment.id,
+    workspace: { kind: "folder", path: folder },
+  })) as Session;
+
+  // The runner takes the Session but never loads it, so Pi never starts.
+  await post(
+    "/runner/work",
+    { running: [], folders: [folder], models: [] },
+    joined.token,
+  );
+
+  await page.goto(new URL(`/#${session.id}`, server.url).href);
+
+  const wake = page.locator('[data-role="wake"]');
+
+  await wake.getByText("Starting Pi", { exact: true }).waitFor();
+  await wake.getByText(/^loading the Session · \d+s$/).waitFor();
+
+  const box = page.getByPlaceholder(
+    "Pi is starting. Your messages wait for it.",
+  );
+
+  await box.fill("First");
+  await box.press("Enter");
+  await box.fill("Second");
+  await box.press("Enter");
+
+  await page.getByText("Waiting for PiFirst").waitFor();
+  await page.getByText("Waiting for PiSecond").waitFor();
+
+  await page.getByRole("button", { name: 'Take back "First"' }).click();
+
+  await page.waitForFunction(
+    `document.querySelector("#prompt-text")?.value === "First"`,
+  );
+
+  expect(await page.getByText("Waiting for PiFirst").count()).toBe(0);
+  expect(await page.getByText("Waiting for PiSecond").count()).toBe(1);
 });
 
 test("names a teammate with @ in team work, who finds it on Activity", async () => {

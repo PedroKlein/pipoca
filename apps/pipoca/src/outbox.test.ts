@@ -211,6 +211,77 @@ test("keeps what a plugin sends a Session through a restart of the server", asyn
   ]);
 });
 
+test("keeps what a person sends before its runner takes commands through a restart of the server, and shows it until the runner takes it", async () => {
+  const { token, session } = await laptop();
+  const assigned = await claim(token);
+  const image = { mimeType: "image/png", data: "iVBORw0KGgo=" } as const;
+
+  const sent = await server.api(`/api/sessions/${session.id}/commands`, {
+    body: { type: "message", text: "Hello", images: [image], requestId: "r1" },
+  });
+
+  expect(sent.status).toBe(202);
+
+  expect(
+    (await json<Session>(server.api(`/api/sessions/${session.id}`))).unsent,
+  ).toEqual(["Hello"]);
+
+  const cookie = await server.signedIn();
+  await server.close();
+  server = start(cookie);
+
+  expect(
+    (await json<Session>(server.api(`/api/sessions/${session.id}`))).unsent,
+  ).toEqual(["Hello"]);
+
+  await fetch(new URL("/runner/work", server.url), {
+    method: "POST",
+    headers: runnerHeaders(token),
+    body: JSON.stringify({
+      running: [{ sessionId: session.id, generation: assigned.generation }],
+      folders: [],
+      models: [],
+    }),
+  });
+
+  expect(await received(token, assigned, 1)).toEqual([
+    {
+      actor: expect.stringMatching(/^user:/) as unknown as Command["actor"],
+      type: "message",
+      text: "Hello",
+      images: [image],
+      delivery: "followUp",
+    },
+  ]);
+
+  expect(
+    (await json<Session>(server.api(`/api/sessions/${session.id}`))).unsent,
+  ).toEqual([]);
+});
+
+test("takes back what a person sent before its runner takes commands", async () => {
+  const { token, session } = await laptop();
+  const assigned = await claim(token);
+
+  for (const text of ["Oops", "Kept"]) {
+    await server.api(`/api/sessions/${session.id}/commands`, {
+      body: { type: "message", text },
+    });
+  }
+
+  await server.api(`/api/sessions/${session.id}/commands`, {
+    body: { type: "unqueue", delivery: "followUp", text: "Oops" },
+  });
+
+  expect(
+    (await json<Session>(server.api(`/api/sessions/${session.id}`))).unsent,
+  ).toEqual(["Kept"]);
+
+  const [first] = await received(token, assigned, 1);
+
+  expect(first).toMatchObject({ type: "message", text: "Kept" });
+});
+
 test("drops what waits for a Session once it is archived", async () => {
   const { token, session } = await laptop();
 
