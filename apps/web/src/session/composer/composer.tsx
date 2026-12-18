@@ -89,11 +89,22 @@ export function Composer({
   const generation = feed.session?.generation;
   const hosted = feed.session?.status === "idle" || running;
 
-  // Until its runner has Pi up there is nothing to take a message for Pi.
+  const toPi = !talk || target === "pi";
+  const asleep = feed.session?.status === "sleeping" && toPi;
+
+  // What is sent before Pi is up waits for it, in order.
   const starting =
     (feed.session?.status === "queued" ||
       feed.session?.status === "starting") &&
-    (!talk || target === "pi");
+    toPi;
+
+  let placeholder: string = placeholders[talk ? target : "pi"];
+
+  if (asleep) {
+    placeholder = "Pi is asleep. Your message wakes it.";
+  } else if (starting) {
+    placeholder = "Pi is starting. Your messages wait for it.";
+  }
 
   useEffect(() => {
     if (columns === undefined || !hosted) {
@@ -135,7 +146,6 @@ export function Composer({
     sessionId,
     keepsFiles: fileParts.length > 0,
     uploading,
-    starting,
     feed,
     talk,
     target,
@@ -174,6 +184,7 @@ export function Composer({
 
       <Queued
         sessionId={sessionId}
+        unsent={feed.session?.unsent ?? []}
         steering={steering}
         followUp={followUp}
         report={report}
@@ -294,11 +305,7 @@ export function Composer({
                 id={textId}
                 name="text"
                 rows={1}
-                placeholder={
-                  starting
-                    ? "Pi is starting…"
-                    : placeholders[talk ? target : "pi"]
-                }
+                placeholder={placeholder}
 
                 {...suggestions.box}
                 onInput={(event) => {
@@ -336,7 +343,7 @@ export function Composer({
               <SendButtons
                 sessionId={sessionId}
                 running={running}
-                disabled={uploading || starting}
+                disabled={uploading}
                 report={report}
               />
             </div>

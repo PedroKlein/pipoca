@@ -32,6 +32,7 @@ const session = (change: Partial<Session>): Session => ({
   online: true,
   waiting: false,
   waitsFor: null,
+  unsent: [],
   ...change,
 });
 
@@ -51,8 +52,13 @@ test("a queued session says what it waits for", () => {
   });
 });
 
-test("a sleeping session shows no badge", () => {
-  expect(sessionBadge(session({ status: "sleeping" }))).toBeUndefined();
+test("a sleeping session says it is asleep", () => {
+  expect(sessionBadge(session({ status: "sleeping" }))).toEqual({
+    state: "offline",
+    label: "Asleep",
+  });
+
+  expect(describe(session({ status: "sleeping" }))).toBe("asleep");
 });
 
 test("a session at rest shows no badge", () => {

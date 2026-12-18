@@ -32,6 +32,7 @@ const session = (change: Partial<Session>): Session => ({
   online: true,
   waiting: false,
   waitsFor: null,
+  unsent: [],
   ...change,
 });
 
