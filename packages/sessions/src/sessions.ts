@@ -44,7 +44,12 @@ import {
 } from "@pipoca/profiles";
 import type { SessionEnvironment, WorkPoll } from "@pipoca/protocol";
 import { canSee, canSteer, type Owned } from "@pipoca/people";
-import { type Clock, type Log, systemClock } from "@pipoca/protocol";
+import {
+  type Clock,
+  type Log,
+  systemClock,
+  type Timer,
+} from "@pipoca/protocol";
 import {
   type Delivery,
   type Outgoing,
@@ -55,7 +60,7 @@ import {
 
 export type StoredSession = Omit<
   Session,
-  "online" | "waiting" | "ownedBy" | "access"
+  "online" | "waiting" | "waitsFor" | "unsent" | "ownedBy" | "access"
 >;
 
 // Where Sessions run, which the server's Environments are (ADR 0032).
@@ -65,6 +70,7 @@ interface SessionEnvironments {
     readonly provider: string;
     readonly ownerId: string;
     readonly templateId: string | null;
+    readonly sleepMinutes: number;
   }[];
   readonly sessionEnvironment: (id: string) => SessionEnvironment;
   readonly beginPoll: (
@@ -92,6 +98,11 @@ interface SessionEnvironments {
   }[];
   readonly online: (provider: string, runner: string) => boolean;
   readonly leaseLapsed: (provider: string, runner: string) => boolean;
+  readonly onDemand: (provider: string) => boolean;
+  readonly unreached: (
+    provider: string,
+    workspace: Workspace | WorkspaceRequest,
+  ) => readonly string[];
   readonly mayTake: (
     provider: string,
     session: StoredSession,
@@ -253,6 +264,8 @@ interface SessionsOptions {
   // A user's name, which Pi reads team messages with (ADR 0065).
   readonly names?: (person: string) => string | undefined;
   readonly log?: Log;
+  // Puts idle Sessions to sleep once it is given (ADR 0088).
+  readonly timer?: Timer;
 }
 
 export interface PluginProfile {
@@ -284,6 +297,8 @@ const attempting: readonly SessionStatus[] = ["starting", "idle", "running"];
 // the first message does.
 const unhosted: readonly SessionStatus[] = ["queued", "starting"];
 
+const sleepCheckMs = 60_000;
+
 export class Sessions {
   readonly #store: SessionStore;
   readonly #clock: Clock;
@@ -304,7 +319,6 @@ export class Sessions {
     { readonly send: HostSend; readonly end: () => void }
   >();
   readonly #requestIds = new Map<string, Set<string>>();
-  readonly #held = new Map<string, Command[]>();
   // A restart that waits for the Session's turn to end, such as after a
   // repository was added. A server restart forgets it, and the Session
   // clones the repository at its next start.
@@ -315,6 +329,10 @@ export class Sessions {
     string,
     { readonly generation: number; readonly events: Map<string, LiveEvent> }
   >();
+
+  // When each idle Session last went idle, as this server saw it.
+  readonly #idleSince = new Map<string, number>();
+  #stopSleeping: () => void = () => undefined;
 
   // What plugins hold open for a person on the server, by Session and key.
   readonly #needs = new Map<string, Map<string, { readonly for?: string }>>();
@@ -350,6 +368,86 @@ export class Sessions {
       this.#clock,
       options.log ?? (() => undefined),
     );
+
+    const { timer } = options;
+
+    if (timer !== undefined) {
+      const check = (): void => {
+        this.#stopSleeping = timer.after(sleepCheckMs, async () => {
+          this.#sleepIdle();
+          check();
+
+          return Promise.resolve();
+        });
+      };
+
+      check();
+    }
+  }
+
+  close(): void {
+    this.#stopSleeping();
+  }
+
+  // An idle Session sleeps once it has been idle long enough and nothing
+  // holds it awake: a person it waits on, an open terminal, a running page
+  // or Pi's own terminal view (ADR 0088).
+  #sleepIdle(): void {
+    const now = this.#clock.now();
+
+    for (const { provider, sleepMinutes } of this.#environments.all()) {
+      if (sleepMinutes === 0) {
+        continue;
+      }
+
+      for (const session of this.#store.byEnvironment(provider, ["idle"])) {
+        const since = this.#idleSince.get(session.id);
+
+        if (since === undefined) {
+          this.#idleSince.set(session.id, now);
+        } else if (
+          now - since >= sleepMinutes * 60_000 &&
+          !this.#awake(session)
+        ) {
+          this.#sleep(session);
+        }
+      }
+    }
+  }
+
+  #awake(session: StoredSession): boolean {
+    return (
+      this.#waiting(session) ||
+      this.#openSurfaces(session).some(
+        (event) =>
+          (event.type === "terminals" && event.terminals.length > 0) ||
+          (event.type === "pages" && event.pages.length > 0) ||
+          (event.type === "pi_view" && event.attached) ||
+          (event.type === "queue" &&
+            event.steering.length + event.followUp.length > 0),
+      )
+    );
+  }
+
+  #sleep(session: StoredSession): void {
+    const sleeping: StoredSession = { ...session, status: "sleeping" };
+
+    this.#idleSince.delete(session.id);
+    this.#hosts.get(session.id)?.end();
+    this.#hosts.delete(session.id);
+    this.#hostedGeneration.delete(session.id);
+    this.#update(sleeping);
+    this.#environments.wake(session.provider);
+  }
+
+  // What is sent to a sleeping Session waits for the attempt that wakes it.
+  #wake(session: StoredSession): StoredSession {
+    const queued: StoredSession = { ...session, status: "queued" };
+
+    this.#update(queued);
+    this.#environments.wake(session.provider);
+
+    return queued;
   }
 
   // The one way a Session starts, for the UI and plugins alike (ADR 0015).
@@ -829,7 +927,7 @@ export class Sessions {
     session: StoredSession,
     command: Command,
     quote: Quote | undefined,
-  ): readonly Command[] {
+  ): readonly Extract<Command, { type: "context" }>[] {
     const person = personOf(command.actor);
 
     if (
@@ -1122,7 +1220,9 @@ export class Sessions {
   // starts runners on demand (ADR 0032): those beyond the room its runners
   // have, and those held by a runner that went away. A Session that only an
   // online runner can take waits for it, since a new runner never gets it,
-  // and one that can move waits for its runner's lease to lapse.
+  // and one that can move waits for its runner's lease to lapse. One on a
+  // private host waits for a runner that reaches it, since a new runner like
+  // the ones that didn't wouldn't take it either.
   unplaced(environmentId: string): readonly Session[] {
     const environment = this.#environments
       .all()
@@ -1161,6 +1261,7 @@ export class Sessions {
 
     const unclaimed = (session: StoredSession): boolean =>
       !online.some(({ name }) => name === session.runner) &&
+      this.#environments.reaches(provider, session.workspace) &&
       !takesSlot(session) &&
       (session.runner === null
         ? this.#environments.placesOnNewRunner(provider, session)
@@ -1333,6 +1434,13 @@ export class Sessions {
 
         session = { ...session, status: event.status };
         this.#update(session);
+
+        if (event.status === "idle") {
+          this.#idleSince.set(id, this.#clock.now());
+        } else {
+          this.#idleSince.delete(id);
+        }
+
         if (turnStarted) {
           this.#events({ type: "TurnStarted", session: this.#view(session) });
         }
@@ -1441,7 +1549,7 @@ export class Sessions {
     quote?: Quote,
     seq?: number,
   ): Result<undefined, "not_found" | "archived" | "offline"> {
-    const session = this.#store.get(id);
+    let session = this.#store.get(id);
     if (!session) {
       return { ok: false, reason: "not_found" };
     }
@@ -1451,6 +1559,25 @@ export class Sessions {
     }
 
     const host = this.#hosts.get(id);
+
+    // What waits for the Session's host can be taken back like Pi's queue.
+    if (command.type === "unqueue" && host === undefined) {
+      if (this.#store.outbox.takeBack(id, command.text)) {
+        this.#emit(id, {
+          type: "live",
+          event: { type: "editor_text", text: command.text },
+        });
+
+        this.#emit(id, { type: "session", session: this.#view(session) });
+      }
+
+      return { ok: true, value: undefined };
+    }
+
+    if (session.status === "sleeping") {
+      session = this.#wake(session);
+    }
+
     if (!this.#online(session)) {
       return { ok: false, reason: "offline" };
     }
@@ -1475,17 +1602,32 @@ export class Sessions {
       return { ok: true, value: undefined };
     }
 
-    const told = [
-      ...this.#teamContext(session, command, quote),
-      this.#answeredBy(session, command),
-    ];
+    const context = this.#teamContext(session, command, quote);
+    const told = [...context, this.#answeredBy(session, command)];
 
     if (!this.#voice(session, command, quote)) {
       return { ok: true, value: undefined };
     }
 
     if (held) {
-      this.#held.set(id, [...(this.#held.get(id) ?? []), ...told]);
+      for (const { text, hidden, actor } of context) {
+        this.#outbox.enqueue(id, {
+          kind: "context",
+          text,
+          ...(hidden === true && { hidden }),
+          actor,
+        });
+      }
+
+      this.#outbox.enqueue(id, {
+        kind: "message",
+        text: command.text,
+        ...(command.images && { images: command.images }),
+        told: true,
+        actor: command.actor,
+      });
+
+      this.#emit(id, { type: "session", session: this.#view(session) });
     } else if (
       !told.every(
         (each, at) =>
@@ -1567,6 +1709,12 @@ export class Sessions {
       return "kept";
     }
 
+    if (session.status === "sleeping") {
+      this.#wake(session);
+
+      return "waits";
+    }
+
     const host = this.#hosts.get(session.id);
 
     if (host === undefined || !this.#online(session)) {
@@ -1574,8 +1722,8 @@ export class Sessions {
     }
 
     // Its side effects, such as a team's record of it, happened the first
-    // time.
-    if (message.sent) {
+    // time, or when a person sent it.
+    if (message.sent || (message.kind === "message" && message.told === true)) {
       return host.send(commandOf(message), message.seq) ? "sent" : "waits";
     }
 
@@ -1678,12 +1826,8 @@ export class Sessions {
     this.#hosts.set(id, host);
     this.#hostedGeneration.set(id, generation);
 
-    for (const command of this.#held.get(id) ?? []) {
-      send(command);
-    }
-
-    this.#held.delete(id);
     this.#outbox.attached(id, acked);
+    this.#emit(id, { type: "session", session: this.#view(current.value) });
 
     return {
       ok: true,
@@ -2065,7 +2209,6 @@ export class Sessions {
         session.status,
       )
     ) {
-      this.#held.delete(session.id);
       this.#hostedGeneration.delete(session.id);
     }
 
@@ -2078,13 +2221,20 @@ export class Sessions {
 
   // A Session no runner claimed yet is online while its Environment is, and
   // one that ran is online while its runner is still in that Environment.
+  // A sleeping or queued Session that can move goes to a runner its
+  // Environment starts for it.
   #online(session: StoredSession): boolean {
-    return this.#environments
-      .runners(session.provider)
-      .some(
-        ({ name, online }) =>
-          online && (session.runner === null || session.runner === name),
-      );
+    return (
+      this.#environments
+        .runners(session.provider)
+        .some(
+          ({ name, online }) =>
+            online && (session.runner === null || session.runner === name),
+        ) ||
+      ((session.status === "sleeping" || session.status === "queued") &&
+        (session.runner === null || movable(session.workspace)) &&
+        this.#environments.onDemand(session.provider))
+    );
   }
 
   #view(session: StoredSession): Session {
@@ -2097,7 +2247,30 @@ export class Sessions {
       access: this.#store.access(session.id) ?? { kind: "team" },
       online: this.#online(session),
       waiting: this.#waiting(session),
+      waitsFor: this.#waitsFor(session),
+      unsent: this.#store.outbox
+        .unsent(session.id)
+        .flatMap((message) =>
+          message.kind === "message" && personOf(message.actor) !== undefined
+            ? [message.text]
+            : [],
+        ),
     };
+  }
+
+  #waitsFor(session: StoredSession): string | null {
+    if (session.status !== "queued") {
+      return null;
+    }
+
+    const unreached = this.#environments.unreached(
+      session.provider,
+      session.workspace,
+    );
+
+    return unreached.length > 0
+      ? `a runner that reaches ${unreached.join(", ")}`
+      : null;
   }
 
   #waiting(session: StoredSession): boolean {
@@ -2149,10 +2322,16 @@ function commandOf(message: Queued): Command {
         actor,
         type: "message",
         text: message.text,
+        ...(message.images && { images: [...message.images] }),
         delivery: "followUp",
       };
     case "context":
-      return { actor, type: "context", text: message.text };
+      return {
+        actor,
+        type: "context",
+        text: message.text,
+        ...(message.hidden === true && { hidden: true }),
+      };
     case "notice":
       return {
         actor,

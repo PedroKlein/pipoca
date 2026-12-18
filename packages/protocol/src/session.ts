@@ -274,6 +274,9 @@ const sessionStatus = Type.Enum([
   "interrupted",
   "failed",
   "stopped",
+  // Idle for its Environment's sleep time, so it holds no runner until
+  // something is sent to it (ADR 0088).
+  "sleeping",
 ]);
 
 export type SessionStatus = Wire<typeof sessionStatus>;
@@ -373,6 +376,12 @@ export const session = Type.Object({
   online: Type.Boolean(),
   // Pi asked a question and waits for a person to answer it (ADR 0025).
   waiting: Type.Boolean(),
+  // What a queued Session waits for when no runner can take it, such as "a
+  // runner that reaches github.acme.internal" (ADR 0088).
+  waitsFor: nullable(Type.String()),
+  // What people sent that waits for the Session's runner, such as while a
+  // sleeping Session wakes, in send order (ADR 0088).
+  unsent: Type.Array(Type.String()),
 });
 
 export type Session = Wire<typeof session>;

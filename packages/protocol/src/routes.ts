@@ -709,6 +709,7 @@ export const routes = {
           "image",
           "setupScript",
           "variables",
+          "sleepMinutes",
         ]).properties,
       }),
       annotations: { destructiveHint: true },

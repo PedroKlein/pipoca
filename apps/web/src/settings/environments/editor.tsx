@@ -105,6 +105,9 @@ export function Editor({
         }),
         ...(edited("image") && { image: image === "" ? null : image }),
         ...(edited("setupScript") && { setupScript: text("setupScript") }),
+        ...(edited("sleepMinutes") && {
+          sleepMinutes: Number(text("sleepMinutes")),
+        }),
         ...(variables !== undefined && { variables }),
         secrets,
       });
@@ -259,6 +262,21 @@ export function Editor({
             </Section>
           </div>
         )}
+        <Section
+          title="Sleep after"
+          description="Minutes a Session stays idle before it stops on its machine and frees its place there. Writing to it wakes it. 0 keeps Sessions loaded."
+        >
+          <TextInput
+            name="sleepMinutes"
+            type="number"
+            min={0}
+            max={10080}
+            required
+            aria-label="Minutes before an idle Session sleeps"
+            defaultValue={String(environment.sleepMinutes)}
+            className="w-32"
+          />
+        </Section>
         <Section title="Variables and secrets">
           <KeyValues
             label="Variables. A lock keeps one secret."

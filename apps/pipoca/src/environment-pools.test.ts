@@ -25,13 +25,14 @@ let server: TestServer;
 let runners: ReturnType<typeof runnerCredentials>;
 
 let machines: Runners | undefined;
+let startsRunners = false;
 
 const machinesPart = defineServer(
   definePlugin({ id: "machines", title: "Machines", description: "" }),
   ({ provide }) => {
     machines = provide.runners({
       kind: { label: "Machines", icon: "cloud" },
-      starts: () => false,
+      starts: () => startsRunners,
     });
   },
 );
@@ -57,6 +58,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  startsRunners = false;
   await server.close();
 });
 
@@ -68,10 +70,12 @@ async function poll(
     running = [],
     capacity,
     session,
+    reach,
     environment = "laptops",
   }: {
     readonly environment?: string;
     readonly session?: string;
+    readonly reach?: WorkPoll["reach"];
     readonly folders?: readonly string[];
     readonly models?: WorkPoll["models"];
     readonly running?: readonly Attempt[];
@@ -87,6 +91,7 @@ async function poll(
     models,
     ...(capacity !== undefined && { capacity }),
     ...(session !== undefined && { session }),
+    ...(reach !== undefined && { reach }),
   };
 
   return json(
@@ -840,6 +845,80 @@ test("reports a clone Session whose runner went offline once its lease lapses", 
   await server.clock.advance(leaseMs);
 
   expect(beforeLease).toEqual([]);
+  expect(await unplaced()).toEqual([clone]);
+});
+
+test("leaves out a Session on a private host that no runner of the Environment reaches", async () => {
+  const host = "github.acme.internal";
+
+  await server.api("/api/settings/private-hosts", {
+    method: "PUT",
+    body: { hosts: [{ host, ca: null, teamWatch: false }] },
+  });
+
+  await poll("vm", { reach: [{ host, port: 443, reached: true }] });
+
+  await startSession({
+    kind: "clone",
+    repository: `https://${host}/acme/payments.git`,
+  });
+
+  await poll("vm", { reach: [{ host, port: 443, reached: false }] });
+
+  expect(await unplaced()).toEqual([]);
+});
+
+test("says what a queued Session waits for", async () => {
+  const host = "github.acme.internal";
+
+  await server.api("/api/settings/private-hosts", {
+    method: "PUT",
+    body: { hosts: [{ host, ca: null, teamWatch: false }] },
+  });
+
+  await poll("vm", { reach: [{ host, port: 443, reached: true }] });
+
+  const clone = await startSession({
+    kind: "clone",
+    repository: `https://${host}/acme/payments.git`,
+  });
+
+  const folder = await startSession("/srv/a");
+
+  await poll("vm", { reach: [{ host, port: 443, reached: false }] });
+
+  const waitsFor = async (id: string): Promise<string | null> =>
+    (await json<Session>(server.api(`/api/sessions/${id}`))).waitsFor;
+
+  expect(await waitsFor(clone)).toBe(`a runner that reaches ${host}`);
+  expect(await waitsFor(folder)).toBeNull();
+});
+
+test("wakes a sleeping clone Session whose runner went away on a runner the pool starts", async () => {
+  startsRunners = true;
+  const runner = await runners.token("mac-1", "laptops");
+
+  const clone = await startSession({
+    kind: "clone",
+    repository: "https://example.com/app.git",
+  });
+
+  const work = await json<Work>(asRunner(runner, "/runner/work", emptyPoll));
+  const attempt = work.start[0];
+
+  await asRunner(attempt?.token, `/runner/sessions/${clone}/events`, {
+    generation: attempt?.generation,
+    events: [{ type: "status", status: "idle" }],
+  });
+
+  await server.clock.advance(31 * 60_000);
+  await server.clock.advance(60_000);
+
+  const sent = await server.api(`/api/sessions/${clone}/commands`, {
+    body: { type: "message", text: "again" },
+  });
+
+  expect(sent.status).toBe(202);
   expect(await unplaced()).toEqual([clone]);
 });
 

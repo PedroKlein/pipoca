@@ -134,6 +134,10 @@ export const createEnvironment = Type.Object({
 });
 
 // A null secret removes it.
+// How long a Session stays idle before it sleeps and frees its runner, and
+// 0 for never (ADR 0088). A week at most.
+const sleepMinutes = Type.Integer({ minimum: 0, maximum: 10_080 });
+
 export const environmentUpdate = Type.Object({
   name: Type.Optional(said),
   isolation: Type.Optional(isolation),
@@ -149,6 +153,7 @@ export const environmentUpdate = Type.Object({
   setupScript: Type.Optional(Type.String()),
   variables: Type.Optional(variables(variableValue)),
   secrets: Type.Optional(variables(nullable(variableValue))),
+  sleepMinutes: Type.Optional(sleepMinutes),
 });
 
 export type EnvironmentUpdate = Wire<typeof environmentUpdate>;
@@ -215,6 +220,7 @@ export const environment = Type.Object({
   // Runs once on each machine, or in each image, before its first Session
   // (ADR 0032).
   setupScript: Type.String(),
+  sleepMinutes,
   variables: textMap,
   // Secret values never leave the server except in a Session's assignment.
   secrets: strings,
@@ -311,7 +317,11 @@ const environmentTemplate = Type.Object({
 
 export type EnvironmentTemplate = Wire<typeof environmentTemplate>;
 
-const { secrets: _, ...templateSettings } = environmentUpdate.properties;
+const {
+  secrets: _,
+  sleepMinutes: __,
+  ...templateSettings
+} = environmentUpdate.properties;
 
 // A template as admins write it into pipoca.json. A template holds no
 // secrets: they belong to each person's Environment.

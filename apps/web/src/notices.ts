@@ -44,6 +44,7 @@ export function noticeText(session: Session): string {
     case "starting":
     case "running":
     case "idle":
+    case "sleeping":
       return `Pi finished in ${place}`;
   }
 }

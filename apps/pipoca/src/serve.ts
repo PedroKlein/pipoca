@@ -376,6 +376,7 @@ export function serve(options: ServeOptions): {
     teamMessagesRead: team.messagesRead,
     names: (person) => people.userById(person)?.name,
     log: options.log,
+    timer: options.timer ?? systemTimer,
     docs: sessionDocs(
       folder === undefined
         ? []
@@ -815,6 +816,7 @@ export function serve(options: ServeOptions): {
       clearTimeout(syncing);
       clearInterval(checkingUpdates);
       clearInterval(flushingOutbox);
+      sessions.close();
       agentStop.abort();
       pluginsStop.abort();
       await providers.stop();

@@ -295,6 +295,7 @@ function finishedTitle(status: SessionStatus): string {
     case "starting":
     case "running":
     case "idle":
+    case "sleeping":
       return "Pi finished";
   }
 }

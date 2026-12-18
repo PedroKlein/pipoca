@@ -2,6 +2,7 @@ import type { DatabaseSync, SQLInputValue, StatementSync } from "node:sqlite";
 import type {
   Actor,
   Clock,
+  ImageAttachment,
   SessionAccess,
   SessionStatus,
   StartAgent,
@@ -21,6 +22,7 @@ import type {
   SessionStore,
   StoredSession,
   StoredVoice,
+  Unsent,
 } from "@pipoca/sessions";
 import { transaction } from "./database";
 import { iso, isoOrNull, ms, msOrNull, userOf } from "./rows";
@@ -90,7 +92,10 @@ export function sessionStore(
     thinking: row.thinking,
     firstMessage: row.first_message,
     title: row.title,
-    status: row.status,
+    status:
+      row.status === "stopped" && row.archived_at === null
+        ? "sleeping"
+        : row.status,
     generation: row.generation,
     createdAt: iso(row.created_at),
     interruptedAt: isoOrNull(row.interrupted_at),
@@ -238,7 +243,7 @@ export function sessionStore(
         s.firstMessage,
         s.thinking,
         s.title,
-        s.status,
+        storedStatus(s.status),
         s.generation,
         ms(s.createdAt),
         msOrNull(s.interruptedAt),
@@ -257,7 +262,7 @@ export function sessionStore(
       updateSession.run(
         s.runner,
         JSON.stringify(s.workspace),
-        s.status,
+        storedStatus(s.status),
         s.generation,
         msOrNull(s.interruptedAt),
         s.error,
@@ -541,20 +546,19 @@ function outboxStore(db: DatabaseSync): OutboxStore {
     "select distinct session_id from session_outbox where acked_at is null",
   );
 
+  const selectUnsent = db.prepare(
+    "select * from session_outbox where session_id = ? and acked_at is null and sent_at is null order by seq",
+  );
+
+  const deleteUnsent = db.prepare(
+    "delete from session_outbox where seq = (select seq from session_outbox where session_id = ? and acked_at is null and sent_at is null and kind = 'message' and actor like 'user:%' and text = ? order by seq limit 1)",
+  );
+
   return {
     add: (message, keysSince) => {
       forget.run(message.sessionId, keysSince);
 
-      const toolResult =
-        message.kind === "tool_result"
-          ? {
-              generation: message.generation,
-              payload: JSON.stringify({
-                call: message.call,
-                result: message.result,
-              }),
-            }
-          : { generation: null, payload: null };
+      const { generation, payload } = payloadOf(message);
 
       return (
         insert.run(
@@ -568,8 +572,8 @@ function outboxStore(db: DatabaseSync): OutboxStore {
             (message.kind === "notice" && message.turn)
             ? 1
             : 0,
-          toolResult.generation,
-          toolResult.payload,
+          generation,
+          payload,
           message.dedupe,
           message.createdAt,
         ).changes > 0
@@ -603,7 +607,40 @@ function outboxStore(db: DatabaseSync): OutboxStore {
       (selectSessions.all() as { session_id: string }[]).map(
         ({ session_id }) => session_id,
       ),
+    unsent: (sessionId) =>
+      (selectUnsent.all(sessionId) as unknown as OutboxRow[]).map(queuedOf),
+    takeBack: (sessionId, text) =>
+      deleteUnsent.run(sessionId, text).changes > 0,
   };
+}
+
+function payloadOf(message: Unsent): {
+  generation: number | null;
+  payload: string | null;
+} {
+  switch (message.kind) {
+    case "tool_result":
+      return {
+        generation: message.generation,
+        payload: JSON.stringify({ call: message.call, result: message.result }),
+      };
+    case "message":
+      return {
+        generation: null,
+        payload:
+          message.told === true
+            ? JSON.stringify({ told: true, images: message.images ?? [] })
+            : null,
+      };
+    case "context":
+      return {
+        generation: null,
+        payload:
+          message.hidden === true ? JSON.stringify({ hidden: true }) : null,
+      };
+    case "notice":
+      return { generation: null, payload: null };
+  }
 }
 
 function queuedOf(row: OutboxRow): Queued {
@@ -618,9 +655,30 @@ function queuedOf(row: OutboxRow): Queued {
   };
 
   switch (row.kind) {
-    case "message":
+    case "message": {
+      const told =
+        row.payload === null
+          ? undefined
+          : (JSON.parse(row.payload) as {
+              told: boolean;
+              images: readonly ImageAttachment[];
+            });
+
+      return {
+        ...base,
+        kind: row.kind,
+        text: row.text ?? "",
+        ...(told && { told: told.told, images: told.images }),
+      };
+    }
+
     case "context":
-      return { ...base, kind: row.kind, text: row.text ?? "" };
+      return {
+        ...base,
+        kind: row.kind,
+        text: row.text ?? "",
+        ...(row.payload !== null && { hidden: true }),
+      };
     case "notice":
       return {
         ...base,
@@ -647,4 +705,11 @@ function queuedOf(row: OutboxRow): Queued {
       };
     }
   }
+}
+
+// SQLite can't widen the status check without rebuilding the sessions table,
+// which every Session's rows hang off, so a sleeping Session is kept as a
+// stopped one that isn't archived (ADR 0088).
+function storedStatus(status: SessionStatus): SessionStatus {
+  return status === "sleeping" ? "stopped" : status;
 }

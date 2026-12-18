@@ -93,6 +93,7 @@ export function fieldsOf(
 ): Record<string, string> {
   return {
     name: environment.name,
+    sleepMinutes: String(environment.sleepMinutes),
     ...(template === undefined && {
       isolation: environment.isolation,
       image: environment.image ?? "",

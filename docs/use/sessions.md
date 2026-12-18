@@ -69,6 +69,14 @@ To come back to something later, such as CI that is still running, Pi schedules 
 
 A fork can go to another Environment; the new machine gets only what the Session pushed. A clone Session's fork checks out its branch from the remote, so push that branch first; otherwise the fork fails with "Push the Session's branch first".
 
+## Sleep
+
+A Session that has been idle for its Environment's sleep time, 30 minutes unless its owner changed it, goes to sleep: Pi stops on its machine and the Session no longer holds a place there, so a Kubernetes pod with nothing else to run stops too ([ADR 0088](../adr/0088-sleeping-sessions.md)). A question or permission waiting on you, an open terminal, a running page or Pi's terminal view keeps it awake.
+
+A sleeping Session shows **Asleep**. Writing to it wakes it: the chat shows **Waking up Pi** and how far it got while a runner loads it again from its transcript, then Pi reads your message. Until then your message shows as **Waiting for Pi**, and you can send more or take one back. A Session on your own folder wakes on the same machine. A clone on a pod wakes on a new pod with its unfinished work put back. Gitignored files, such as `node_modules`, are rebuilt.
+
+A queued Session that no runner can take says what it waits for, such as **Waiting for a runner** that reaches a private host its repository is on ([ADR 0080](../adr/0080-private-hosts-reached-through-environments.md)).
+
 ## Archive
 
 **Archive** hides a Session from the list and stops it on its machine. Its transcript stays readable under **Show archived**, and **Unarchive** picks it up again.

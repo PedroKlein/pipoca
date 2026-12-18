@@ -239,6 +239,7 @@ export class Environments {
       isolation: update.isolation ?? environment.isolation,
       image: update.image === undefined ? environment.image : update.image,
       setupScript: update.setupScript ?? environment.setupScript,
+      sleepMinutes: update.sleepMinutes ?? environment.sleepMinutes,
       variables: update.variables ?? environment.variables,
       secrets,
     });
@@ -408,6 +409,16 @@ export class Environments {
     return this.#polls.online(provider, runner);
   }
 
+  // Whether a plugin starts the Environment's runners when Sessions wait.
+  onDemand(provider: string): boolean {
+    const environment = this.all().find((each) => each.provider === provider);
+
+    return (
+      environment !== undefined &&
+      this.#startsRunners(environment) !== undefined
+    );
+  }
+
   leaseLapsed(provider: string, runner: string): boolean {
     return this.#polls.leaseLapsed(provider, runner);
   }
@@ -424,22 +435,38 @@ export class Environments {
   // Whether one of the Environment's runners reached every private host the
   // Workspace's repositories are on (ADR 0080).
   reaches(provider: string, workspace: Workspace | WorkspaceRequest): boolean {
-    return this.#reachedBy(this.#polls.runners(provider), workspace);
+    return this.unreached(provider, workspace).length === 0;
+  }
+
+  // The Workspace's private hosts that none of the Environment's runners
+  // reached.
+  unreached(
+    provider: string,
+    workspace: Workspace | WorkspaceRequest,
+  ): readonly string[] {
+    return this.#unreachedBy(this.#polls.runners(provider), workspace);
   }
 
   #reachedBy(
     runners: readonly PolledRunner[],
     workspace: Workspace | WorkspaceRequest,
   ): boolean {
-    return repositoryHostsOf(workspace)
-      .filter((host) => this.#privateHost(host))
-      .every((host) =>
-        runners.some(({ inventory }) =>
+    return this.#unreachedBy(runners, workspace).length === 0;
+  }
+
+  #unreachedBy(
+    runners: readonly PolledRunner[],
+    workspace: Workspace | WorkspaceRequest,
+  ): readonly string[] {
+    return repositoryHostsOf(workspace).filter(
+      (host) =>
+        this.#privateHost(host) &&
+        !runners.some(({ inventory }) =>
           (inventory.reach ?? []).some(
             (each) => each.reached && each.host === host,
           ),
         ),
-      );
+    );
   }
 
   // A runner started for one Session takes only that Session, and that

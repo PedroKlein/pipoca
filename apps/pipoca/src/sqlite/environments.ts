@@ -18,6 +18,7 @@ interface EnvironmentRow {
   isolation: string | null;
   image: string | null;
   setup_script: string | null;
+  sleep_minutes: number;
   variables: string;
   secrets_sealed: string | null;
   key_hash: string | null;
@@ -40,6 +41,7 @@ export function environmentStore(
     isolation: row.isolation === "container" ? "container" : "process",
     image: row.image,
     setupScript: row.setup_script ?? "",
+    sleepMinutes: row.sleep_minutes,
     variables: JSON.parse(row.variables) as Record<string, string>,
     secrets:
       row.secrets_sealed === null
@@ -57,7 +59,7 @@ export function environmentStore(
   );
 
   const updateEnvironment = db.prepare(
-    "update environments set name = ?, isolation = ?, image = ?, setup_script = ?, variables = ?, secrets_sealed = ? where id = ?",
+    "update environments set name = ?, isolation = ?, image = ?, setup_script = ?, sleep_minutes = ?, variables = ?, secrets_sealed = ? where id = ?",
   );
 
   const deleteEnvironment = db.prepare("delete from environments where id = ?");
@@ -155,6 +157,7 @@ export function environmentStore(
         own ? environment.isolation : null,
         own ? environment.image : null,
         own ? environment.setupScript : null,
+        environment.sleepMinutes,
         JSON.stringify(environment.variables),
         Object.keys(environment.secrets).length === 0
           ? null
