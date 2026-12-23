@@ -25,6 +25,7 @@ import { SessionActions } from "./session-actions";
 import { sessionChannel } from "./session-channel";
 import { SessionNotFound } from "./session-not-found";
 import {
+  ArchivedNotice,
   ConnectionNotice,
   PagesNotice,
   PiViewNotice,
@@ -304,6 +305,9 @@ export function SessionView({
                   }}
                 />
                 {session && startsOver && <StartOver session={session} />}
+                {session && archived && !watching && (
+                  <ArchivedNotice session={session} report={reportError} />
+                )}
                 <div onInput={typed} className="contents">
                   <Composer
                     sessionId={sessionId}
