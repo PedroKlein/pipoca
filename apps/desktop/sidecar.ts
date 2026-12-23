@@ -1,3 +1,4 @@
+import { cp } from "node:fs/promises";
 import { join } from "node:path";
 
 // Tauri bundles an external binary named for the platform it runs on.
@@ -28,6 +29,13 @@ const built = Bun.spawnSync(
     cwd: join(import.meta.dir, "..", "pipoca"),
     stdio: ["ignore", "inherit", "inherit"],
   },
+);
+
+// The connections page can only load what is next to it.
+await cp(
+  join(import.meta.dir, "..", "..", "packages", "ui", "web", "fonts"),
+  join(import.meta.dir, "src", "fonts"),
+  { recursive: true },
 );
 
 process.exit(built.exitCode);

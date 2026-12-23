@@ -4,6 +4,7 @@ use std::{
     collections::HashMap,
     fs::{self, File, OpenOptions},
     io::{Read, Seek, SeekFrom},
+    net::TcpListener,
     os::unix::process::CommandExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -44,9 +45,19 @@ struct Connection {
     rename_all_fields = "camelCase"
 )]
 enum Place {
-    ThisMac { folders: Vec<String> },
-    Ssh { host: String, local_port: u16 },
-    Server { url: Url },
+    ThisMac {
+        folders: Vec<String>,
+        // Other than its usual one, which another program had.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        port: Option<u16>,
+    },
+    Ssh {
+        host: String,
+        local_port: u16,
+    },
+    Server {
+        url: Url,
+    },
 }
 
 // A connection whose server was already running has no child of the app's.
@@ -63,6 +74,7 @@ struct Desktop {
     launcher: Mutex<Option<Url>>,
     path: Option<String>,
     signing_in: Mutex<HashMap<String, sign_in::Pending>>,
+    first: Mutex<Option<String>>,
 }
 
 #[derive(Serialize)]
@@ -73,6 +85,8 @@ struct Listing {
     signing_in: Vec<String>,
     home: String,
     update: Option<String>,
+    // What to open without asking, once per launch.
+    first: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -97,6 +111,7 @@ fn list(app: AppHandle, desktop: State<Desktop>) -> Listing {
             .collect(),
         home: home(),
         update: update::available(&app),
+        first: desktop.first.lock().unwrap().take(),
     }
 }
 
@@ -144,6 +159,27 @@ fn stop(app: AppHandle, id: String) {
     }
 
     refresh_tray(&app);
+}
+
+#[tauri::command]
+fn show_log(desktop: State<Desktop>, id: String) -> Result<(), String> {
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+
+    Command::new(opener)
+        .arg(log_path(&desktop, &id))
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+// SSH connections tunnel to the ports right after 7420.
+#[tauri::command]
+fn free_port() -> Option<u16> {
+    (7520..7620).find(|port| TcpListener::bind(("127.0.0.1", *port)).is_ok())
 }
 
 fn start(app: &AppHandle, id: &str, show: bool) -> Result<(), String> {
@@ -350,8 +386,13 @@ fn signed_in_at(app: &AppHandle, id: &str, link: &Url, show: bool) {
 // A server connection runs nothing on this machine.
 fn arguments(place: &Place) -> Option<Vec<String>> {
     Some(match place {
-        Place::ThisMac { folders } => {
+        Place::ThisMac { folders, port } => {
             let mut args = vec!["up".to_owned(), "--print-link".to_owned()];
+
+            if let Some(port) = port {
+                args.extend(["--port".to_owned(), port.to_string()]);
+            }
+
             let folders = if folders.is_empty() {
                 vec![home()]
             } else {
@@ -525,7 +566,10 @@ fn load(file: &Path) -> Vec<Connection> {
                     "This computer"
                 }
                 .to_owned(),
-                place: Place::ThisMac { folders: vec![] },
+                place: Place::ThisMac {
+                    folders: vec![],
+                    port: None,
+                },
                 at_login: false,
             }]
         })
@@ -548,6 +592,15 @@ fn main() {
         .setup(|app| {
             let file = app.path().app_config_dir()?.join("connections.json");
             let connections = load(&file);
+            let at_login = std::env::args().any(|arg| arg == AT_LOGIN);
+
+            // With only this machine to open, there is nothing to pick.
+            let first = match connections.as_slice() {
+                [only] if !at_login && matches!(only.place, Place::ThisMac { .. }) => {
+                    Some(only.id.clone())
+                }
+                _ => None,
+            };
 
             app.manage(Desktop {
                 file,
@@ -557,6 +610,7 @@ fn main() {
                 launcher: Mutex::new(None),
                 path: login_path(),
                 signing_in: Mutex::new(HashMap::new()),
+                first: Mutex::new(first),
             });
             app.manage(update::Updates::default());
 
@@ -582,7 +636,7 @@ fn main() {
                 })
                 .build(app)?;
 
-            if std::env::args().any(|arg| arg == AT_LOGIN) {
+            if at_login {
                 for connection in connections.iter().filter(|c| c.at_login) {
                     let _ = start(app.handle(), &connection.id, false);
                 }
@@ -605,6 +659,8 @@ fn main() {
             save,
             open,
             stop,
+            show_log,
+            free_port,
             update::update
         ])
         .build(tauri::generate_context!())

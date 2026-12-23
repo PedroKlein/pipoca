@@ -5,31 +5,59 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Pipoca</title>
     <style>
+      @font-face {
+        font-family: "Hanken Grotesk";
+        font-weight: 400;
+        src: url("fonts/hanken-grotesk-latin-400-normal.woff2") format("woff2");
+      }
+
+      @font-face {
+        font-family: "Hanken Grotesk";
+        font-weight: 500;
+        src: url("fonts/hanken-grotesk-latin-500-normal.woff2") format("woff2");
+      }
+
+      @font-face {
+        font-family: "Newsreader";
+        font-weight: 300;
+        src: url("fonts/newsreader-latin-300-normal.woff2") format("woff2");
+      }
+
       :root {
         color-scheme: light dark;
-        --bg: #fafaf9;
-        --panel: #ffffff;
-        --text: #1c1917;
-        --muted: #78716c;
-        --line: #e7e5e4;
-        --accent: #d97706;
-        --failed: #b91c1c;
+        --bg: #faf7f0;
+        --panel: #fffdf8;
+        --hover: #ebe6da;
+        --text: #1a1712;
+        --strong: #0f0d0a;
+        --muted: #6b6457;
+        --line: #e3ddd0;
+        --accent: #1a1712;
+        --on-accent: #faf7f0;
+        --done: #17784b;
+        --failed: #c42f2b;
+        --butter: #f3c552;
         font:
-          14px/1.5 -apple-system,
-          BlinkMacSystemFont,
+          14px/1.5 "Hanken Grotesk",
+          system-ui,
+          -apple-system,
           "Segoe UI",
           sans-serif;
       }
 
       @media (prefers-color-scheme: dark) {
         :root {
-          --bg: #1c1917;
-          --panel: #292524;
-          --text: #f5f5f4;
-          --muted: #a8a29e;
-          --line: #44403c;
-          --accent: #f59e0b;
-          --failed: #f87171;
+          --bg: #14120e;
+          --panel: #221f1a;
+          --hover: #2a2721;
+          --text: #ebe5d9;
+          --strong: #fff8e7;
+          --muted: #a29a8c;
+          --line: #322e27;
+          --accent: #fff8e7;
+          --on-accent: #1a1712;
+          --done: #4cc38a;
+          --failed: #ff6e6e;
         }
       }
 
@@ -50,8 +78,56 @@
       }
 
       h1 {
-        font-size: 20px;
+        font:
+          300 28px/34px "Newsreader",
+          Georgia,
+          serif;
+        letter-spacing: -0.01em;
+        color: var(--strong);
         margin: 0 0 4px;
+      }
+
+      #opening {
+        box-sizing: border-box;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+        padding: 24px;
+        text-align: center;
+      }
+
+      #opening svg {
+        width: 64px;
+        fill: var(--butter);
+      }
+
+      #opening svg path {
+        fill: var(--strong);
+      }
+
+      #opening h1,
+      #opening p {
+        margin: 0;
+      }
+
+      #opening p {
+        max-width: 420px;
+        overflow-wrap: anywhere;
+      }
+
+      #opening .actions {
+        display: flex;
+        gap: 8px;
+      }
+
+      button.link {
+        border: 0;
+        color: var(--muted);
+        text-decoration: underline;
+        text-underline-offset: 3px;
       }
 
       p {
@@ -64,7 +140,7 @@
         margin: 0 0 24px;
         padding: 0;
         border: 1px solid var(--line);
-        border-radius: 10px;
+        border-radius: 14px;
         background: var(--panel);
       }
 
@@ -107,7 +183,7 @@
       }
 
       .dot.on {
-        background: var(--accent);
+        background: var(--done);
       }
 
       button {
@@ -115,15 +191,19 @@
         color: inherit;
         background: none;
         border: 1px solid var(--line);
-        border-radius: 6px;
-        padding: 4px 10px;
+        border-radius: 9px;
+        padding: 5px 12px;
         cursor: pointer;
+      }
+
+      button:hover:not(.primary, .link) {
+        background: var(--hover);
       }
 
       button.primary {
         background: var(--accent);
         border-color: var(--accent);
-        color: #fff;
+        color: var(--on-accent);
       }
 
       #update {
@@ -133,7 +213,7 @@
         margin: 0 0 24px;
         padding: 12px 16px;
         border: 1px solid var(--accent);
-        border-radius: 10px;
+        border-radius: 14px;
         background: var(--panel);
         color: var(--text);
       }
@@ -162,13 +242,33 @@
         color: inherit;
         background: var(--panel);
         border: 1px solid var(--line);
-        border-radius: 6px;
-        padding: 4px 10px;
+        border-radius: 9px;
+        padding: 5px 12px;
       }
     </style>
   </head>
   <body>
-    <main>
+    <section id="opening" hidden>
+      <svg viewBox="10 15 100 100" aria-hidden="true">
+        <circle cx="44" cy="42" r="21" />
+        <circle cx="77" cy="42" r="21" />
+        <circle cx="31" cy="68" r="19" />
+        <circle cx="89" cy="68" r="19" />
+        <circle cx="60" cy="66" r="28" />
+        <circle cx="60" cy="86" r="20" />
+        <path d="M49 99 C52 110 68 110 71 99 C66 95 54 95 49 99 Z" />
+      </svg>
+      <h1 role="status"></h1>
+      <p></p>
+      <div class="actions" hidden>
+        <button type="button" class="primary"></button>
+        <button type="button" id="show-log">Show the log</button>
+      </div>
+      <button type="button" class="link" id="others">
+        Other ways to connect
+      </button>
+    </section>
+    <main hidden>
       <h1>Pipoca</h1>
       <p>Pick where your Sessions run.</p>
       <div id="update" role="status" hidden>
@@ -191,6 +291,85 @@
       const { invoke } = window.__TAURI__.core;
       const { listen } = window.__TAURI__.event;
       const notes = new Map();
+
+      const opening = document.getElementById("opening");
+      const picker = document.querySelector("main");
+      const again = opening.querySelector(".actions .primary");
+
+      // This Mac while it starts, or once it couldn't.
+      let mine;
+
+      function show(connection, title, text, action) {
+        mine = connection;
+        opening.hidden = connection === undefined;
+        picker.hidden = connection !== undefined;
+        opening.querySelector("h1").textContent = title;
+        opening.querySelector("p").textContent = text;
+        opening.querySelector(".actions").hidden = action === undefined;
+        again.textContent = action?.label ?? "";
+        again.onclick = action?.run ?? null;
+      }
+
+      const spoken = ({ name }) => name.replace(/^This/, "this");
+
+      function openMine(connection) {
+        show(
+          connection,
+          `Starting Pipoca on ${spoken(connection)}`,
+          "This takes a few seconds the first time.",
+        );
+
+        invoke("open", { id: connection.id }).catch((error) =>
+          couldNotOpen(connection, String(error)),
+        );
+      }
+
+      function couldNotOpen(connection, error) {
+        const taken = /^Another program is using port (\d+)\./.exec(error);
+
+        if (taken === null) {
+          show(connection, "Pipoca couldn’t start", error, {
+            label: "Try again",
+            run: () => openMine(connection),
+          });
+
+          return;
+        }
+
+        show(
+          connection,
+          "Pipoca couldn’t start",
+          `Another program is using port ${taken[1]} on ${spoken(connection)}. Pipoca can use a different one.`,
+          {
+            label: "Use another port",
+            run: async () => {
+              const moved = { ...connection, port: await invoke("free_port") };
+              const { connections } = await invoke("list");
+
+              await invoke("save", {
+                connections: connections.map((each) =>
+                  each.id === moved.id ? moved : each,
+                ),
+              });
+
+              openMine(moved);
+            },
+          },
+        );
+      }
+
+      document.getElementById("show-log").addEventListener("click", () => {
+        invoke("show_log", { id: mine.id }).catch((error) => {
+          opening.querySelector("p").textContent = String(error);
+        });
+      });
+
+      // Otherwise the window would go to it once it's up.
+      document.getElementById("others").addEventListener("click", async () => {
+        await invoke("stop", { id: mine.id });
+        show(undefined, "", "");
+        await render();
+      });
 
       async function render() {
         const { connections, running, signingIn, home, update } =
@@ -267,6 +446,13 @@
         open.textContent = "Open";
         open.addEventListener("click", () => {
           notes.delete(connection.id);
+
+          if (connection.kind === "thisMac" && !on) {
+            openMine(connection);
+
+            return;
+          }
+
           invoke("open", { id: connection.id }).then(
             render,
             failedTo(connection),
@@ -366,6 +552,12 @@
         });
 
       listen("stopped", ({ payload }) => {
+        if (payload.id === mine?.id) {
+          couldNotOpen(mine, payload.error);
+
+          return;
+        }
+
         notes.set(payload.id, {
           text: `${payload.error}\nThe whole log is in ${payload.log}`,
           failed: true,
@@ -382,7 +574,18 @@
         render();
       });
 
-      render();
+      invoke("list").then(({ connections, first }) => {
+        const only = connections.find(({ id }) => id === first);
+
+        if (only !== undefined) {
+          openMine(only);
+
+          return;
+        }
+
+        picker.hidden = false;
+        render();
+      });
     </script>
   </body>
 </html>

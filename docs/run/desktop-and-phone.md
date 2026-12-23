@@ -7,7 +7,9 @@ sidebar:
 
 ## The desktop app
 
-The app for macOS and Linux ([ADR 0055](../adr/0055-desktop-app.md)) does what `pipoca up` and `pipoca connect` do, without a terminal. Its window lists connections:
+The app for macOS and Linux ([ADR 0055](../adr/0055-desktop-app.md)) does what `pipoca up` and `pipoca connect` do, without a terminal. It opens straight on this computer until you add another place to connect to. When it can't start, it says why, shows the log, and offers another port if a program has 7420.
+
+**Other ways to connect**, or **Connections…** in the tray menu, lists connections:
 
 - **This Mac** (This computer on Linux) runs `pipoca up` with the app's own copy of `pipoca` and signs the window in.
 - **An SSH machine** runs `pipoca connect` to it, each on its own local port. See [On a VM](vm.md).

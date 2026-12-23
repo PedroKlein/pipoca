@@ -20,7 +20,9 @@
     "apps/desktop": {
       "name": "@pipoca/desktop",
       "devDependencies": {
+        "@pipoca/testing": "workspace:*",
         "@tauri-apps/cli": "2.12.4",
+        "happy-dom": "20.14.6",
       },
     },
     "apps/pipoca": {
