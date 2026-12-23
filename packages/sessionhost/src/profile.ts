@@ -96,12 +96,19 @@ export async function syncFolder(
 
   for (const [path, content] of files) {
     await mkdir(dirname(join(dir, path)), { recursive: true });
-    await replace(join(dir, path), Buffer.from(content, "base64"));
+    const bytes = Buffer.from(content, "base64");
+
+    // An import from a browser has no file modes, so a script says it is one.
+    await replace(
+      join(dir, path),
+      bytes,
+      bytes.subarray(0, 2).toString() === "#!" ? 0o755 : 0o644,
+    );
   }
 
   await replace(
     join(dir, copyFile),
-    JSON.stringify({ hash: folder.hash, files: paths }),
+    JSON.stringify({ hash: folder.hash, files: paths, scripts: true }),
   );
 
   log("folder files written", { dir, files: paths.length });
@@ -295,7 +302,7 @@ function settingsOf(profile: ProfileFiles): Readonly<Record<string, unknown>> {
 
 async function copyOf(
   dir: string,
-): Promise<{ hash: string; files: readonly string[] } | undefined> {
+): Promise<{ hash: string | undefined; files: readonly string[] } | undefined> {
   try {
     const copy = JSON.parse(
       await readFile(join(dir, copyFile), "utf8"),
@@ -308,7 +315,11 @@ async function copyOf(
       "files" in copy &&
       Array.isArray(copy.files) &&
       copy.files.every((path) => typeof path === "string")
-      ? { hash: copy.hash, files: copy.files }
+      ? {
+          // A copy from before scripts were runnable is written again.
+          hash: "scripts" in copy ? copy.hash : undefined,
+          files: copy.files,
+        }
       : undefined;
   } catch {
     return undefined;
@@ -345,9 +356,13 @@ function safePath(path: string): string {
 
 // The new file replaces the old one in one rename, so a reader never sees it
 // half written.
-async function replace(path: string, content: string | Buffer): Promise<void> {
+async function replace(
+  path: string,
+  content: string | Buffer,
+  mode = 0o644,
+): Promise<void> {
   const temporary = `${path}.${String(process.pid)}.tmp`;
-  await writeFile(temporary, content);
+  await writeFile(temporary, content, { mode });
   await rename(temporary, path);
 }
 
