@@ -20,6 +20,7 @@ export function useSend({
   replying,
   onReplied,
   report,
+  onSend,
   textRef,
   modelMenuRef,
   keepsFiles,
@@ -37,6 +38,7 @@ export function useSend({
   readonly replying: Replying | undefined;
   readonly onReplied: (() => void) | undefined;
   readonly report: (error: unknown) => void;
+  readonly onSend: () => void;
   readonly textRef: RefObject<HTMLTextAreaElement | null>;
   readonly modelMenuRef: RefObject<HTMLButtonElement | null>;
   // A plugin keeps files that aren't images, until the message is sent.
@@ -103,6 +105,8 @@ export function useSend({
     ) {
       return;
     }
+
+    onSend();
 
     const local =
       images.length === 0 && attachments.length === 0

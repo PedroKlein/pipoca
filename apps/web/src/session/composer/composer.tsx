@@ -54,6 +54,7 @@ export function Composer({
   unavailableModels,
   hidden,
   report,
+  onSend,
   team = false,
   talk = false,
   replying,
@@ -68,6 +69,7 @@ export function Composer({
   readonly unavailableModels: Environment["unavailableModels"];
   readonly hidden: boolean;
   readonly report: (error: unknown) => void;
+  readonly onSend: () => void;
   readonly team?: boolean;
   // Team work others see also talks to people (ADR 0065).
   readonly talk?: boolean;
@@ -153,6 +155,7 @@ export function Composer({
     replying,
     onReplied,
     report,
+    onSend,
     textRef: text,
     modelMenuRef: modelMenu,
   });

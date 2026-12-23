@@ -780,6 +780,54 @@ test("says a Session can't be opened, with no plugin errors, for a wrong link an
   }
 }, 30_000);
 
+test("shows what a send failed with beside the message box, and says when the connection is lost", async () => {
+  await page.goto(server.url.href);
+  await page.getByRole("button", { name: "New session" }).click();
+  const form = page.locator("form#create");
+
+  await pickWorkspace(form, root);
+  await form.getByRole("button", { name: "Start session" }).click();
+  await page.locator("#status", { hasText: "idle" }).waitFor();
+
+  const commands = "**/api/sessions/*/commands";
+  const events = "**/api/sessions/*/events";
+  const box = page.locator("#prompt-text");
+
+  const problem = page
+    .getByRole("alert")
+    .filter({ hasText: "Pipoca can't be reached." });
+
+  try {
+    await page.route(commands, async (route) => route.abort());
+    await box.fill("don't lose me");
+    await box.press("Enter");
+    await problem.waitFor();
+
+    expect(await box.inputValue()).toBe("don't lose me");
+
+    expect(await page.locator("#chat").getByText("Pipoca can't").count()).toBe(
+      0,
+    );
+
+    await page.unroute(commands);
+    faux.setResponses([fauxAssistantMessage([fauxText("got it")])]);
+    await box.press("Enter");
+    await page.locator("#chat").getByText("got it").waitFor();
+    expect(await problem.count()).toBe(0);
+
+    await page.route(events, async (route) => route.abort());
+    await page.reload();
+    await page.getByText("Connection lost").waitFor();
+
+    await page.unroute(events);
+    await page.locator("#chat").getByText("got it").waitFor();
+    expect(await page.getByText("Connection lost").count()).toBe(0);
+  } finally {
+    await page.unroute(commands);
+    await page.unroute(events);
+  }
+}, 30_000);
+
 test("opens a long chat at its latest turns and draws older ones on scrolling up", async () => {
   const count = 33;
 
