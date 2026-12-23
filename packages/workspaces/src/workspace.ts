@@ -572,7 +572,17 @@ async function lossOf(
     return present ? "the folder it was checked out from is gone" : null;
   }
 
-  if (present && (await git(dir, "status", "--porcelain")) !== "") {
+  // A person's git config can leave new files and submodules out of status.
+  if (
+    present &&
+    (await git(
+      dir,
+      "status",
+      "--porcelain",
+      "--untracked-files=normal",
+      "--ignore-submodules=none",
+    )) !== ""
+  ) {
     return "uncommitted changes";
   }
 

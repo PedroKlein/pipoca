@@ -1183,6 +1183,13 @@ test("keeps a worktree with work git would lose unless forced", async () => {
       make: async (dir: string) => writeFile(join(dir, "new.txt"), "new\n"),
     },
     {
+      reason: "uncommitted changes",
+      make: async (dir: string) => {
+        await git(dir, "config", "status.showUntrackedFiles", "no");
+        await writeFile(join(dir, "new.txt"), "new\n");
+      },
+    },
+    {
       reason: "unpushed commits",
       make: async (dir: string) => commit(dir, "local.txt"),
     },
