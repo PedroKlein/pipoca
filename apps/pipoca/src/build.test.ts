@@ -1,7 +1,14 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -254,6 +261,67 @@ export default async function () {
     expect(await readFile(marker, "utf8")).toBe("ran");
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+}, 30_000);
+
+// Pi reads its export page and themes beside its binary, and its system prompt
+// points at docs there.
+test("a compiled binary brings the files Pi reads beside it", async () => {
+  const home = await mkdtemp(join(tmpdir(), "pipoca-home-"));
+  const transcript = join(home, "session.jsonl");
+  const page = join(home, "page.html");
+
+  const lines = [
+    {
+      type: "session",
+      version: 3,
+      id: "01a2a4c7-62a0-776e-9517-d71eec5b5a01",
+      timestamp: "2026-12-23T00:00:00.000Z",
+      cwd: home,
+    },
+    {
+      type: "message",
+      id: "a",
+      parentId: null,
+      timestamp: "2026-12-23T00:00:00.000Z",
+      message: { role: "user", content: "hello", timestamp: 0 },
+    },
+  ];
+
+  await writeFile(
+    transcript,
+    lines.map((line) => JSON.stringify(line)).join("\n"),
+  );
+
+  try {
+    // Two at once, as Sessions that start together.
+    await Promise.all(
+      [page, `${page}.again`].map(async (out) =>
+        run(binary, ["--export", transcript, out], {
+          cwd: home,
+          env: { ...process.env, HOME: home },
+        }),
+      ),
+    );
+
+    expect(await readFile(page, "utf8")).toContain("<!DOCTYPE html>");
+
+    const [folder = "", ...others] = await readdir(join(home, ".pipoca", "pi"));
+    const files = await readdir(join(home, ".pipoca", "pi", folder));
+
+    expect(others).toEqual([]);
+
+    expect(files.toSorted((a, b) => a.localeCompare(b))).toEqual([
+      "assets",
+      "CHANGELOG.md",
+      "docs",
+      "examples",
+      "export-html",
+      "README.md",
+      "theme",
+    ]);
+  } finally {
+    await rm(home, { recursive: true, force: true });
   }
 }, 30_000);
 
