@@ -1,5 +1,8 @@
 {{- if .Values.ingress.enabled }}
-{{- $host := .Values.ingress.host | default (urlParse (required "ingress.host or url is required" .Values.url)).hostname }}
+{{- $host := .Values.ingress.host }}
+{{- if not $host }}
+{{- $host = (urlParse (required "ingress.host or url is required" .Values.url)).hostname }}
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
