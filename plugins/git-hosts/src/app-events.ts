@@ -78,7 +78,7 @@ export function appEvents(
   hosts: Hosts,
   users: Collection<TechnicalUserItem>,
   installations: (name: string) => readonly string[],
-  // Whether the event answered a question, and so isn't one.
+  // Whether the event asked or answered a question, and so isn't one.
   answered: (event: {
     readonly name: string;
     readonly fields: Fields;

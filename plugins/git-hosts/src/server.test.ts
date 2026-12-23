@@ -2779,11 +2779,11 @@ test("posts a run's question on the issue its work came from as the App it acts 
 
   await commentOnIssue(t, "stranger", "NONE", "approve");
 
-  expect(authors(t)).toEqual(["pipoca-bot[bot]", "stranger"]);
+  expect(authors(t)).toEqual(["stranger"]);
 
   await commentOnIssue(t, "ana-gh", "MEMBER", "reject, not yet");
 
-  expect(authors(t)).toEqual(["pipoca-bot[bot]", "stranger"]);
+  expect(authors(t)).toEqual(["stranger"]);
 
   const told = await until(
     () => session.delivered(),
@@ -2859,7 +2859,7 @@ test("a question's own comment, posted as its person, doesn't answer another que
   );
 
   expect(first.delivered()).toEqual([]);
-  expect(authors(t)).toEqual(["pedro-gh"]);
+  expect(authors(t)).toEqual([]);
 });
 
 test("a Session that proposes reads with the App's read-only token, and gets other tokens only to make its workspace", async () => {
