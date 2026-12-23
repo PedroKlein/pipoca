@@ -867,6 +867,35 @@ test("shows what a send failed with beside the message box, and says when the co
   }
 }, 30_000);
 
+test("keeps an unsent message when you leave the Session or reload, until it is sent", async () => {
+  await page.goto(server.url.href);
+  await page.getByRole("button", { name: "New session" }).click();
+  const form = page.locator("form#create");
+
+  await pickWorkspace(form, root);
+  await form.getByRole("button", { name: "Start session" }).click();
+  await page.locator("#status", { hasText: "idle" }).waitFor();
+
+  const box = page.locator("#prompt-text");
+  const at = page.url();
+
+  await box.fill("not sent yet");
+  await page.goto(new URL("/#settings", server.url).href);
+  await box.waitFor({ state: "detached" });
+  await page.goto(at);
+  await until(async () => (await box.inputValue()) === "not sent yet");
+
+  await page.reload();
+  await until(async () => (await box.inputValue()) === "not sent yet");
+
+  faux.setResponses([fauxAssistantMessage([fauxText("sent now")])]);
+  await box.press("Enter");
+  await page.locator("#chat").getByText("sent now").waitFor();
+  await page.reload();
+  await page.locator("#chat").getByText("sent now").waitFor();
+  expect(await box.inputValue()).toBe("");
+}, 30_000);
+
 test("opens a long chat at its latest turns and draws older ones on scrolling up", async () => {
   const count = 33;
 
