@@ -260,11 +260,13 @@ export function Picker({
         }}
         {...(!chip && { tabIndex: -1 })}
         className={cn(
-          "inline-flex max-w-64 cursor-pointer items-center gap-1.5 transition-colors duration-150 hover:bg-hover aria-expanded:bg-hover",
-          !chip && "sr-only",
-          quiet
-            ? "h-7 rounded-md px-2 text-caption text-fg-dim hover:text-fg aria-expanded:text-fg"
-            : "h-8 rounded-full border border-line bg-elevated px-3 text-label text-fg shadow-xs hover:border-line-strong aria-expanded:border-line-focus",
+          chip
+            ? "inline-flex max-w-64 cursor-pointer items-center gap-1.5 transition-colors duration-150 hover:bg-hover aria-expanded:bg-hover"
+            : "sr-only",
+          chip &&
+            (quiet
+              ? "h-7 rounded-md px-2 text-caption text-fg-dim hover:text-fg aria-expanded:text-fg"
+              : "h-8 rounded-full border border-line bg-elevated px-3 text-label text-fg shadow-xs hover:border-line-strong aria-expanded:border-line-focus"),
         )}
       >
         <span className="truncate">{children}</span>

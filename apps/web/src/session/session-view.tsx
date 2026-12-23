@@ -44,6 +44,7 @@ export function SessionView({
   title: shownTitle,
   crumb,
   actions,
+  menu = [],
 }: {
   readonly sessionId: string;
   readonly onMenu?: () => void;
@@ -225,6 +226,7 @@ export function SessionView({
                       onMove={() => {
                         setMoving(true);
                       }}
+                      extra={menu}
                     />
                   )
                 }
