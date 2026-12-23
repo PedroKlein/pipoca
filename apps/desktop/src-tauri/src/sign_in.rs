@@ -3,15 +3,13 @@
 // hands back a pipoca:// link with a one-time token that only works with a
 // verifier the app never lets out.
 
-use std::process::Command;
-
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager, Url};
 use tauri_plugin_deep_link::DeepLinkExt;
 
-use crate::{navigate, Desktop, Place};
+use crate::{navigate, outside, Desktop, Place};
 
 pub struct Pending {
     pub id: String,
@@ -89,16 +87,7 @@ fn start(app: &AppHandle, id: &str, url: Url) -> Result<(), String> {
     let mut page = url.clone();
     page.set_fragment(Some(&format!("app/{challenge}")));
 
-    let opener = if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-
-    Command::new(opener)
-        .arg(page.as_str())
-        .spawn()
-        .map_err(|e| format!("couldn't open the browser: {e}"))?;
+    outside::open(page.as_str()).map_err(|e| format!("couldn't open the browser: {e}"))?;
 
     app.state::<Desktop>().signing_in.lock().unwrap().insert(
         challenge,
