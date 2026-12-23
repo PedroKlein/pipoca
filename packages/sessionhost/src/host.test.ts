@@ -2128,7 +2128,6 @@ interface CheckoutChanges {
   readonly fileCount: number;
   readonly stat: string;
   readonly patch: string;
-  readonly truncated: boolean;
 }
 
 function published(
@@ -2178,12 +2177,10 @@ test("publishes what the session changed in its git workspace after a turn", asy
   expect(before).toMatchObject({
     files: [],
     patch: "",
-    truncated: false,
   });
 
   expect(after).toMatchObject({
     files: [{ status: "A", path: "notes.txt" }],
-    truncated: false,
   });
 
   expect(after?.patch).toContain("+new notes");
@@ -2198,7 +2195,7 @@ test("publishes what the session changed in its git workspace after a turn", asy
   expect(stdout).toBe("?? notes.txt\n");
 });
 
-test("sends only the stat when the patch is too large", async () => {
+test("leaves a file too large for the patch out of it", async () => {
   const { models } = await fauxModels(root);
   const repo = await gitRepository();
 
@@ -2225,9 +2222,10 @@ test("sends only the stat when the patch is too large", async () => {
   await hosted.stop();
 
   expect(published(fake.events)[0]?.[0]).toMatchObject({
-    files: [{ status: "A", path: "big.txt" }],
+    files: [
+      { status: "A", path: "big.txt", lines: { added: 5000, removed: 0 } },
+    ],
     patch: "",
-    truncated: true,
   });
 });
 
@@ -2273,7 +2271,7 @@ test("sends the file list and stat when they alone are larger than the patch lim
 
   const [checkout] = published(fake.events)[0] ?? [];
 
-  expect(checkout).toMatchObject({ patch: "", truncated: true });
+  expect(checkout?.patch.length).toBeLessThanOrEqual(256 * 1024);
   expect(checkout?.files).toHaveLength(count);
   expect(checkout?.files.every(({ status }) => status === "A")).toBe(true);
   expect(checkout?.stat).toContain(`${String(count)} files changed`);
@@ -2311,11 +2309,8 @@ test("caps the published file list and stat but reports the real file count", as
 
   const [checkout] = published(fake.events)[0] ?? [];
 
-  expect(checkout).toMatchObject({
-    fileCount: count,
-    patch: "",
-    truncated: true,
-  });
+  expect(checkout?.fileCount).toBe(count);
+  expect(checkout?.patch.length).toBeLessThanOrEqual(256 * 1024);
 
   expect(checkout?.files).toHaveLength(limit);
   expect(checkout?.stat).toContain(`${String(count)} files changed`);

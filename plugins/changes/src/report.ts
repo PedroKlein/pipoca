@@ -1,14 +1,17 @@
+export interface ChangedFile {
+  readonly status: string;
+  readonly path: string;
+  // How many lines a text file changes, when the patch leaves it out.
+  readonly lines?: { readonly added: number; readonly removed: number };
+}
+
 export interface Changes {
   // files and stat are cut short on a large change set, and fileCount counts
-  // every changed file.
-  readonly files: readonly {
-    readonly status: string;
-    readonly path: string;
-  }[];
+  // every changed file. The patch leaves out its largest files over a cap.
+  readonly files: readonly ChangedFile[];
   readonly fileCount: number;
   readonly stat: string;
   readonly patch: string;
-  readonly truncated: boolean;
 }
 
 // What one checkout of the workspace changed. name is the checkout's folder

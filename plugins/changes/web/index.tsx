@@ -18,9 +18,9 @@ import {
 } from "@pipoca/ui";
 import { Fragment, type ReactElement, useMemo, useState } from "react";
 import { changes } from "../plugin";
-import type { CheckoutChanges, PullRequest } from "../src/report";
+import { type DiffFile, type DiffLine, parseDiff } from "../src/diff";
+import type { ChangedFile, CheckoutChanges, PullRequest } from "../src/report";
 import { type DiffComment, reviewMessage } from "./comments";
-import { type DiffFile, type DiffLine, parseDiff } from "./diff";
 
 // What other plugins show beside a pull request the Session opened, such as
 // its checks on the git host (ADR 0051).
@@ -83,14 +83,35 @@ function SessionChanges({
   );
 }
 
+// The patch by file, and the files it leaves out for their size.
+function useDiff({ files, patch }: CheckoutChanges): {
+  readonly diff: readonly DiffFile[];
+  readonly omitted: readonly ChangedFile[];
+  readonly added: number;
+  readonly removed: number;
+} {
+  return useMemo(() => {
+    const diff = parseDiff(patch);
+    const shown = new Set(diff.map(({ path }) => path));
+    const omitted = files.filter(({ path }) => !shown.has(path));
+    const lines = [...diff, ...omitted.flatMap((file) => file.lines ?? [])];
+
+    return {
+      diff,
+      omitted,
+      added: lines.reduce((sum, { added }) => sum + added, 0),
+      removed: lines.reduce((sum, { removed }) => sum + removed, 0),
+    };
+  }, [files, patch]);
+}
+
 function Changed({
-  checkout: { name, fileCount, patch },
+  checkout,
 }: {
   readonly checkout: CheckoutChanges;
 }): ReactElement {
-  const diff = useMemo(() => parseDiff(patch), [patch]);
-  const added = diff.reduce((sum, file) => sum + file.added, 0);
-  const removed = diff.reduce((sum, file) => sum + file.removed, 0);
+  const { name, fileCount } = checkout;
+  const { added, removed } = useDiff(checkout);
 
   return (
     <p className="flex items-center gap-2">
@@ -108,7 +129,7 @@ function Changed({
 }
 
 function Checkout({
-  checkout: { name, fileCount, patch, truncated, branched },
+  checkout,
   session,
   pullRequest,
 }: {
@@ -116,9 +137,8 @@ function Checkout({
   readonly session: MountedSession;
   readonly pullRequest: PullRequest | undefined;
 }): ReactElement {
-  const diff = useMemo(() => parseDiff(patch), [patch]);
-  const added = diff.reduce((sum, file) => sum + file.added, 0);
-  const removed = diff.reduce((sum, file) => sum + file.removed, 0);
+  const { name, files, fileCount, branched } = checkout;
+  const { diff, omitted, added, removed } = useDiff(checkout);
   const [comments, setComments] = useState<readonly DiffComment[]>([]);
   const [sendError, setSendError] = useState<string>();
 
@@ -153,12 +173,10 @@ function Checkout({
       <div className="flex flex-wrap items-start gap-2">
         <h3 className="flex min-h-control flex-1 items-center gap-1.5 text-label text-fg-dim">
           {`${name === "" ? "Changes" : `Changes in ${name}`} (${plural(fileCount, "file")})`}
-          {!truncated && (
-            <span className="font-mono text-mono-sm">
-              <span className="text-done">+{added}</span>{" "}
-              <span className="text-failed">−{removed}</span>
-            </span>
-          )}
+          <span className="font-mono text-mono-sm">
+            <span className="text-done">+{added}</span>{" "}
+            <span className="text-failed">−{removed}</span>
+          </span>
         </h3>
         {branched && (
           <PullRequestActions
@@ -168,13 +186,10 @@ function Checkout({
           />
         )}
       </div>
-      {truncated ? (
-        <p className="text-fg-dim">The patch is too large to show.</p>
-      ) : (
-        diff.map((file) => (
-          <FileDiff key={file.path} file={file} review={review} />
-        ))
-      )}
+      {diff.map((file) => (
+        <FileDiff key={file.path} file={file} review={review} />
+      ))}
+      <Omitted files={omitted} more={fileCount - files.length} />
       {comments.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-label text-fg-dim">
           {`${plural(comments.length, "comment")} on the diff`}
@@ -195,6 +210,42 @@ function Checkout({
         </div>
       )}
     </div>
+  );
+}
+
+function Omitted({
+  files,
+  more,
+}: {
+  readonly files: readonly ChangedFile[];
+  readonly more: number;
+}): ReactElement | null {
+  if (files.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="flex flex-col gap-1">
+      <h4 className="text-label text-fg-dim">Too large to show here</h4>
+      <ul className="rounded-md border border-line bg-code px-3 py-1.5 font-mono text-mono-sm">
+        {files.map(({ path, lines }) => (
+          <li key={path} className="flex justify-between gap-3">
+            <span className="truncate" title={path}>
+              {path}
+            </span>
+            {lines && (
+              <span className="shrink-0">
+                <span className="text-done">+{lines.added}</span>{" "}
+                <span className="text-failed">−{lines.removed}</span>
+              </span>
+            )}
+          </li>
+        ))}
+        {more > 0 && (
+          <li className="text-fg-dim">{`and ${plural(more, "more file")}`}</li>
+        )}
+      </ul>
+    </section>
   );
 }
 
