@@ -1,5 +1,7 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import tailwind from "bun-plugin-tailwind";
 
@@ -10,27 +12,87 @@ const { values } = parseArgs({
   },
 });
 
-// A compiled Pi reads its version from a package.json beside the binary, and
-// a single-file deploy has none.
-const piVersionPlugin: Bun.BunPlugin = {
-  name: "pi-version",
+const pi = dirname(
+  dirname(
+    fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent")),
+  ),
+);
+
+const { version: piVersion } = JSON.parse(
+  await readFile(join(pi, "package.json"), "utf8"),
+) as { version: string };
+
+// Where a compiled Pi looks for each folder of its files, as its own
+// copy-binary-assets script lays them out.
+const piFolders = {
+  ".": ["README.md", "CHANGELOG.md", "docs/**/*.md", "examples/**/*"],
+  "dist/modes/interactive": ["theme/*.json", "assets/*.png"],
+  "dist/core": ["export-html/template.*", "export-html/vendor/*.js"],
+};
+
+async function piFiles(): Promise<Record<string, Uint8Array>> {
+  const files: Record<string, Uint8Array> = {};
+
+  for (const [from, patterns] of Object.entries(piFolders)) {
+    const folder = join(pi, from);
+
+    for (const pattern of patterns) {
+      const paths = await Array.fromAsync(new Bun.Glob(pattern).scan(folder));
+
+      if (paths.length === 0) {
+        throw new Error(`Pi's ${pattern} moved out of ${folder}`);
+      }
+
+      for (const path of paths) {
+        files[path] = await Bun.file(join(folder, path)).bytes();
+      }
+    }
+  }
+
+  return files;
+}
+
+const work = await mkdtemp(join(tmpdir(), "pipoca-build-"));
+const piArchive = join(work, "pi.tar.gz");
+await Bun.Archive.write(piArchive, await piFiles(), { compress: "gzip" });
+
+const piArchivePlugin: Bun.BunPlugin = {
+  name: "pi-archive",
+  setup: (build) => {
+    build.onLoad({ filter: /src[\\/]pi-archive\.ts$/ }, () => ({
+      contents: `
+import archive from ${JSON.stringify(piArchive)} with { type: "file" };
+export const piArchive = archive;
+export const piVersion = ${JSON.stringify(piVersion)};
+`,
+      loader: "ts",
+    }));
+  },
+};
+
+// A compiled Pi reads its version from a package.json beside the binary and
+// its other files from there too, and a single-file deploy has neither.
+const piConfigPlugin: Bun.BunPlugin = {
+  name: "pi-config",
   setup: (build) => {
     build.onLoad(
       { filter: /pi-coding-agent[\\/]dist[\\/]config\.js$/ },
       async ({ path }) => {
         const fallback = 'pkg.version || "0.0.0"';
+        const beside = "return dirname(process.execPath);";
         const source = await readFile(path, "utf8");
 
-        const { version } = JSON.parse(
-          await readFile(join(path, "..", "..", "package.json"), "utf8"),
-        ) as { version: string };
-
-        if (!source.includes(fallback)) {
-          throw new Error(`Pi's version fallback moved in ${path}`);
+        if (!source.includes(fallback) || !source.includes(beside)) {
+          throw new Error(`Pi's version or folder moved in ${path}`);
         }
 
         return {
-          contents: source.replace(fallback, JSON.stringify(version)),
+          contents: source
+            .replace(fallback, JSON.stringify(piVersion))
+            .replace(
+              beside,
+              `return join(homedir(), ".pipoca", "pi", ${JSON.stringify(piVersion)});`,
+            ),
           loader: "js",
         };
       },
@@ -71,11 +133,13 @@ const result = await Bun.build({
       target: values.target as Bun.Build.CompileTarget,
     }),
   },
-  plugins: [tailwind, piVersionPlugin, photonWasmPlugin],
+  plugins: [tailwind, piArchivePlugin, piConfigPlugin, photonWasmPlugin],
   // The web app loads big plugin dependencies, such as Mermaid, only when used.
   splitting: true,
   minify: true,
 });
+
+await rm(work, { recursive: true, force: true });
 
 if (!result.success) {
   for (const log of result.logs) {

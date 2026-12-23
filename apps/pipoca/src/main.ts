@@ -19,6 +19,7 @@ import { fauxModels } from "./faux";
 import { help, overview, version } from "./help";
 import { installedTurnedOn } from "./config";
 import { installedPlugins } from "./installed";
+import { unpackPiFiles } from "./pi-files";
 import { restartExitCode, supervise, supervised } from "./restart";
 import { stderrLog } from "./log";
 import { parseSecretKey } from "./sqlite/secret-box";
@@ -502,6 +503,7 @@ switch (command) {
   }
 
   case "session":
+    await unpackPiFiles(stderrLog("session"));
     await runSessionProcess(binary, stderrLog("session"));
     break;
 
@@ -635,6 +637,7 @@ switch (command) {
   case undefined:
   default:
     if (asPi) {
+      await unpackPiFiles(stderrLog("pi"));
       await piMain(process.argv.slice(2));
       break;
     }
