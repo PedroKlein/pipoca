@@ -73,6 +73,7 @@ interface Written {
 
 let tracking: ServerContext<typeof tracker> | undefined;
 let written: Written[] = [];
+let posting: Promise<void> = Promise.resolve();
 
 const trackerServer = defineServer(tracker, (context) => {
   tracking = context;
@@ -89,6 +90,7 @@ const trackerServer = defineServer(tracker, (context) => {
   context.provide.actions({
     comment: async (input, { session }) => {
       written.push({ kind: "comment", input, session });
+      await posting;
 
       return Promise.resolve({
         text: `Commented on #${String(input.number)}`,
@@ -425,6 +427,42 @@ test("an action marked approve waits for a person, who approves or rejects it on
       t.as("ana").post(`routines/triage/proposals/${no?.id ?? ""}/approve`),
     ),
   ).toMatch(/waits for approval/);
+});
+
+test("a proposal approved twice while it is being written is written once", async () => {
+  await using t = await started();
+
+  await save(t, "triage", {
+    title: "Triage",
+    when: onIssues,
+    do: work,
+    actions: { comment: { max: 1, approve: true } },
+  });
+
+  const session = await t.attach((await fired(t, "triage")).sessionId ?? "");
+  await propose(session, "comment", { number: 7, body: "Yes?" });
+  await turnEnds(t, "triage", session);
+
+  const id = (await latest(t, "triage"))?.proposals?.[0]?.id ?? "";
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  posting = promise.then(() => undefined);
+
+  const first = t.as("ana").post(`routines/triage/proposals/${id}/approve`);
+  await until(() => written.length > 0);
+
+  const second = await failureOf(
+    t.as("ana").post(`routines/triage/proposals/${id}/reject`),
+  );
+
+  resolve(undefined);
+  await first;
+
+  expect(second).toMatch(/waits for approval/);
+  expect(written).toHaveLength(1);
+
+  expect((await latest(t, "triage"))?.proposals).toMatchObject([
+    { state: "applied" },
+  ]);
 });
 
 test("a dry run's proposals are shown and never applied, from Run now or the routines tool", async () => {

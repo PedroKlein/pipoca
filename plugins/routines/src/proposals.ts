@@ -70,6 +70,9 @@ export function proposals(
   opened: (runId: string, url: string) => void,
   ask: (run: ProposingRun, proposal: Proposal) => string | undefined,
 ): Proposals {
+  // Decided, while what it writes is on its way.
+  const deciding = new Set<string>();
+
   const { store, clock, log } = context;
 
   const rows = (runId: string): Row[] =>
@@ -263,28 +266,36 @@ export function proposals(
     decide: async (run, id, approved, by, why = "rejected by a person") => {
       const row = rowOf(id);
 
-      if (row?.run_id !== run.id || row.state !== "waiting") {
+      if (
+        row?.run_id !== run.id ||
+        row.state !== "waiting" ||
+        deciding.has(id)
+      ) {
         throw new Error("no proposal of this run waits for approval");
       }
 
-      store.run(
-        "update routines_proposals set decided_by = ? where id = ?",
-        by,
-        id,
-      );
+      deciding.add(id);
 
-      log("routine proposal decided", { id, approved, by });
+      try {
+        store.run(
+          "update routines_proposals set decided_by = ? where id = ?",
+          by,
+          id,
+        );
 
-      if (approved) {
-        await apply(run, row);
-      } else {
-        set(id, "rejected", why);
-        await release(row);
+        log("routine proposal decided", { id, approved, by });
+
+        if (approved) {
+          await apply(run, row);
+        } else {
+          set(id, "rejected", why);
+          await release(row);
+        }
+      } finally {
+        deciding.delete(id);
       }
 
-      const after = rowOf(id);
-
-      return view(after ?? row);
+      return view(rowOf(id) ?? row);
     },
   };
 }

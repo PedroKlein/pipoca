@@ -1379,6 +1379,7 @@ export function routinesEngine(context: Context): Routines {
     if (
       retries === undefined ||
       run.parent_id !== null ||
+      run.dry === 1 ||
       run.attempt >= retries ||
       pausedOf(owner, run.name) !== null
     ) {

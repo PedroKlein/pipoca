@@ -347,6 +347,24 @@ test("a run whose turn ends with a model error fails and starts again, even when
   expect(await outcomes(t, "nightly")).toEqual(["failed", "failed"]);
 });
 
+test("a dry run that fails doesn't start again, which would write for real", async () => {
+  await using t = await started();
+  await environment(t);
+
+  await save(t, "flaky", {
+    title: "Flaky",
+    when: [{ kind: "webhook" }],
+    do: work,
+    limits: { retries: 2 },
+  });
+
+  fail(t, await t.as("ana").post<Run>("routines/flaky/run", { dryRun: true }));
+
+  await t.clock.advance("1h");
+
+  expect(await outcomes(t, "flaky")).toEqual(["failed"]);
+});
+
 test("a run the agent ends as blocked, or one with no retries set, doesn't start again", async () => {
   await using t = await started();
   await environment(t);
