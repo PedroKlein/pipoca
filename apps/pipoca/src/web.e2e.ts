@@ -4519,6 +4519,24 @@ test("archives a session, shows it only with archived sessions and unarchives it
   await page.getByRole("menuitem", { name: "Archive" }).click();
   await page.locator("#status", { hasText: "archived" }).waitFor();
   await page.locator("#prompt").waitFor({ state: "hidden" });
+
+  const back = page
+    .getByRole("status")
+    .filter({ hasText: "This Session is archived." })
+    .getByRole("button", { name: "Unarchive" });
+
+  await back.waitFor();
+
+  expect(await page.evaluate("document.activeElement?.textContent")).toBe(
+    "Unarchive",
+  );
+
+  await page.keyboard.press("Enter");
+  await page.locator("#prompt").waitFor();
+
+  await page.getByRole("button", { name: "Session actions" }).click();
+  await page.getByRole("menuitem", { name: "Archive" }).click();
+  await back.waitFor();
   await page.reload();
   await page.locator("#status", { hasText: "archived" }).waitFor();
 

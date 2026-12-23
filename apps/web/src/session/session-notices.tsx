@@ -280,3 +280,48 @@ export function ProblemNotice({
     </div>
   );
 }
+
+// In the composer's place once a Session is archived, with the way back.
+export function ArchivedNotice({
+  session,
+  report,
+}: {
+  readonly session: Session;
+  readonly report: (error: unknown) => void;
+}): ReactElement {
+  const back = useRef<HTMLButtonElement>(null);
+
+  // Archiving from the menu takes the menu's focus with it.
+  useEffect(() => {
+    if (document.activeElement === document.body) {
+      back.current?.focus();
+    }
+  }, []);
+
+  return (
+    <div className="mx-auto w-full max-w-chat px-4 pb-4">
+      <Notice
+        role="status"
+        icon="archive"
+        // A plugin archives its own Sessions, such as with their Project.
+        action={
+          session.plugin === null && (
+            <Button
+              ref={back}
+              onClick={() => {
+                request("sessions.update", {
+                  params: { id: session.id },
+                  body: { archived: false },
+                }).catch(report);
+              }}
+            >
+              Unarchive
+            </Button>
+          )
+        }
+      >
+        This Session is archived.
+      </Notice>
+    </div>
+  );
+}
