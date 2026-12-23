@@ -295,25 +295,13 @@ export class People {
     return user;
   }
 
-  // For a sign-in plugin that reads roles from its provider.
-  setAdmin(id: string, admin: boolean): void {
-    this.#store.setAdmin(id, admin);
-  }
-
   // The server always keeps an admin.
   changeRole(id: string, admin: boolean): Person | "not_found" | "last_admin" {
-    const people = this.#store.people();
-    if (!people.some((person) => person.id === id)) {
+    if (!this.#store.people().some((person) => person.id === id)) {
       return "not_found";
     }
 
-    if (
-      !admin &&
-      !people.some(
-        (person) =>
-          person.admin && person.accessOff !== true && person.id !== id,
-      )
-    ) {
+    if (!admin && !this.#hasOtherAdmin(id)) {
       return "last_admin";
     }
 
@@ -336,17 +324,39 @@ export class People {
     this.#store.setAccess(id, on);
 
     if (!on) {
-      this.#store.deleteSignIns(id);
-      this.#seen.delete(id);
-
-      this.#connections.get(id)?.forEach((end) => {
-        end();
-      });
+      this.#endSignIns(id);
     }
 
     return (
       this.#store.people().find((person) => person.id === id) ?? "not_found"
     );
+  }
+
+  // For a sign-in plugin whose provider no longer lets the person in. The
+  // last admin stays, so a mistake in the provider's rules can be undone.
+  refuse(id: string): void {
+    if (this.#hasOtherAdmin(id)) {
+      this.#store.setAdmin(id, false);
+      this.#endSignIns(id);
+    }
+  }
+
+  #hasOtherAdmin(id: string): boolean {
+    return this.#store
+      .people()
+      .some(
+        (person) =>
+          person.admin && person.accessOff !== true && person.id !== id,
+      );
+  }
+
+  #endSignIns(id: string): void {
+    this.#store.deleteSignIns(id);
+    this.#seen.delete(id);
+
+    this.#connections.get(id)?.forEach((end) => {
+      end();
+    });
   }
 
   // Calls end if the person's access is turned off while a connection of

@@ -166,6 +166,11 @@ export const server = defineServer(oidc, (context) => {
     if (!allowed && invite === undefined && linked?.invited !== true) {
       log("sign-in refused: not let in", fields);
 
+      // Someone with an account of their own here only linked the provider.
+      if (linked?.created === true && linkTo === undefined) {
+        people.refuse(linked.userId);
+      }
+
       return page(
         "This server doesn't let your account in. Ask its admin to add you.",
         403,

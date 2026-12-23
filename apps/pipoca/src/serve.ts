@@ -498,7 +498,10 @@ export function serve(options: ServeOptions): {
       users: () => people.users(),
       create: (name, admin) => people.createUser(name, admin),
       setAdmin: (userId, admin) => {
-        people.setAdmin(userId, admin);
+        people.changeRole(userId, admin);
+      },
+      refuse: (userId) => {
+        people.refuse(userId);
       },
       invited: (token, address) => people.inviteFor(token, address),
       acceptInvite: (id) => {

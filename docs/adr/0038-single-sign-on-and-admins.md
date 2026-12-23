@@ -23,7 +23,8 @@ The step 6 checkpoint decided that installing, updating, removing and turning on
 ### Who gets in
 
 - Each provider has its own access rules. Access comes from the provider's groups, in the ID token. A member of the access group gets a Pi Cloud user on their first sign-in, keyed by issuer and subject, never by email. Anyone else is refused (decided 2026-10-25).
-- A member of the admin group is an admin, and gets in too. The plugin reads the groups again on every sign-in, so a change in the provider applies at the next one.
+- A member of the admin group is an admin, and gets in too. The plugin reads the groups again on every sign-in, so a change in the provider applies at the next one. Someone it no longer lets in is then signed out everywhere and loses the admin role (decided 2026-12-23).
+- The server keeps its last admin whatever the groups say, so a mistyped group can be put right.
 - The groups come from the claim the settings name, `groups` by default, since providers differ.
 - For a provider that sends no groups, such as Google, the email lists let people in by their email or its domain, and make admins by email. An email counts only when the token says `email_verified` (decided 2026-10-25). GitHub has no OpenID Connect sign-in, so it would need its own login plugin on the same seam, which waits until someone needs it.
 - A password user, such as the first one from the setup link, can link their provider account from Settings and then sign in with it as themselves. Their admin flag stays their own.
