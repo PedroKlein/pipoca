@@ -1,6 +1,6 @@
 # 0052: The assistant as a Project
 
-- Status: accepted
+- Status: accepted, the home screen amended by [ADR 0089](0089-solo-first-run-and-home.md)
 - Date: 2026-11-01
 
 ## Context

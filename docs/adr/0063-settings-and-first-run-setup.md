@@ -1,6 +1,6 @@
 # 0063: Settings and first-run setup
 
-- Status: accepted
+- Status: accepted, the wizard on solo installs amended by [ADR 0089](0089-solo-first-run-and-home.md)
 - Date: 2026-11-03
 
 ## Context

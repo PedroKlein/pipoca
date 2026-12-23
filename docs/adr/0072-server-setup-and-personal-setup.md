@@ -1,6 +1,6 @@
 # 0072: Server setup and personal setup, built from plugins
 
-- Status: accepted
+- Status: accepted, the wizard on solo installs amended by [ADR 0089](0089-solo-first-run-and-home.md)
 - Date: 2026-11-07
 
 ## Context

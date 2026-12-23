@@ -12,7 +12,7 @@
 - Sessions bind to a Profile and an Environment, neither of which has revisions ([ADR 0031](adr/0031-profiles.md), [ADR 0032](adr/0032-environments-and-runners.md)).
 - Pi personalization must remain available in hosted sessions.
 - The platform should be extensible enough for later automations and collaboration.
-- Setup, new Sessions, new Projects and Settings ask for as little as Claude Code does: one composer with remembered pickers, one Settings page grouped by who it is for, and a first-run setup wizard ([ADR 0040](adr/0040-fewer-forms.md), [ADR 0063](adr/0063-settings-and-first-run-setup.md)).
+- Setup, new Sessions, new Projects and Settings ask for as little as Claude Code does: one composer with remembered pickers, one Settings page grouped by who it is for, and a first-run setup wizard on shared servers ([ADR 0040](adr/0040-fewer-forms.md), [ADR 0063](adr/0063-settings-and-first-run-setup.md), [ADR 0089](adr/0089-solo-first-run-and-home.md)).
 
 ## Decisions needed before an implementation plan
 
