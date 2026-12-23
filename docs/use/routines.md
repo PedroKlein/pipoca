@@ -93,13 +93,13 @@ A trigger can set its own `agent` or `workflow` in place of `do`'s, such as `fix
 
 ### `limits`: guards
 
-| Limit        | What it does                                                                                                                                                                  | Default |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `maxRunning` | How many runs go at once. The others wait as queued.                                                                                                                          | `3`     |
-| `timeLimit`  | Fails a run that has been running this long, such as `"30m"`, and stops its Session.                                                                                          | `"2h"`  |
-| `retries`    | Starts a failed run again after 1 and then 10 minutes. A run with its retries counts as one failure.                                                                          |         |
-| `stopAfter`  | A date such as `"2027-02-01"`. Pauses the routine after that day.                                                                                                             |         |
-| `dailySpend` | Pauses the routine until the next day once its runs spent this much today, in the currency of the usage plugin's prices, and tells its owner. Only team work is priced today. |         |
+| Limit        | What it does                                                                                                                                                                                                                                                   | Default |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `maxRunning` | How many runs go at once. The others wait as queued.                                                                                                                                                                                                           | `3`     |
+| `timeLimit`  | Fails a run that has been running this long, such as `"30m"`, and stops its Session.                                                                                                                                                                           | `"2h"`  |
+| `retries`    | Starts a failed run again after 1 and then 10 minutes. A run with its retries counts as one failure.                                                                                                                                                           |         |
+| `stopAfter`  | A date such as `"2027-02-01"`. Pauses the routine after that day.                                                                                                                                                                                              |         |
+| `dailySpend` | Pauses the routine until the next day once its runs spent this much today, and tells its owner. Team work is priced by the usage plugin's prices, your own by Pi's price list, also when a subscription pays for it. Your own subagents' calls aren't counted. |         |
 
 ### `results`: where a run's result goes
 
