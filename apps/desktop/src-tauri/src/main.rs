@@ -8,7 +8,10 @@ use std::{
     os::unix::process::CommandExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Mutex,
+    },
     thread,
     time::Duration,
 };
@@ -17,11 +20,13 @@ use serde::{Deserialize, Serialize};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
-    AppHandle, Emitter, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindow,
+    webview::{DownloadEvent, NewWindowFeatures, NewWindowResponse},
+    AppHandle, Emitter, Manager, RunEvent, State, Url, Webview, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent, Wry,
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
+mod outside;
 mod sign_in;
 mod update;
 
@@ -163,17 +168,7 @@ fn stop(app: AppHandle, id: String) {
 
 #[tauri::command]
 fn show_log(desktop: State<Desktop>, id: String) -> Result<(), String> {
-    let opener = if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-
-    Command::new(opener)
-        .arg(log_path(&desktop, &id))
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    outside::open(log_path(&desktop, &id)).map_err(|e| e.to_string())
 }
 
 // SSH connections tunnel to the ports right after 7420.
@@ -444,9 +439,11 @@ pub(crate) fn show_launcher(app: &AppHandle) {
 fn build_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let handle = app.clone();
 
-    WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
+
+    with_links(app, window)
+        .on_download(downloaded)
         .title("Pipoca")
-        .inner_size(1200.0, 800.0)
         .min_inner_size(480.0, 400.0)
         .visible(false)
         .initialization_script("window.pipocaDesktop = { signIn: true };")
@@ -460,6 +457,68 @@ fn build_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             thread::spawn(move || sign_in::asked(&handle, &url));
 
             false
+        })
+        .build()
+}
+
+// Without this a web view drops links that open a new tab.
+// Another page of a server opens in a window of the app, which is signed in
+// to it, and everything else in the person's browser.
+fn with_links<'a>(
+    app: &AppHandle,
+    window: WebviewWindowBuilder<'a, Wry, AppHandle>,
+) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
+    let app = app.clone();
+
+    window
+        .inner_size(1200.0, 800.0)
+        .on_new_window(move |url, features| {
+            if outside::is_own_page(&app, &url) {
+                return match page_window(&app, features) {
+                    Ok(window) => NewWindowResponse::Create { window },
+                    Err(_) => NewWindowResponse::Deny,
+                };
+            }
+
+            if matches!(url.scheme(), "http" | "https" | "mailto") {
+                let _ = outside::open(url.as_str());
+            }
+
+            NewWindowResponse::Deny
+        })
+}
+
+// The window shows nothing of a download, so its folder does.
+fn downloaded(webview: Webview, event: DownloadEvent) -> bool {
+    if let DownloadEvent::Finished { success: true, .. } = event {
+        let paths = webview.path();
+
+        if let Ok(folder) = paths.download_dir().or_else(|_| paths.home_dir()) {
+            let _ = outside::open(folder);
+        }
+    }
+
+    true
+}
+
+fn page_window(app: &AppHandle, features: NewWindowFeatures) -> tauri::Result<WebviewWindow> {
+    static OPENED: AtomicUsize = AtomicUsize::new(0);
+
+    let label = format!("page-{}", OPENED.fetch_add(1, Ordering::Relaxed));
+    let blank = WebviewUrl::External(Url::parse("about:blank").expect("a fixed address"));
+
+    let mut window = with_links(app, WebviewWindowBuilder::new(app, label, blank));
+
+    // On Linux the windows share their downloads, so the main one hears all.
+    if cfg!(target_os = "macos") {
+        window = window.on_download(downloaded);
+    }
+
+    window
+        .window_features(features)
+        .title("Pipoca")
+        .on_document_title_changed(|window, title| {
+            let _ = window.set_title(&title);
         })
         .build()
 }
@@ -576,6 +635,9 @@ fn load(file: &Path) -> Vec<Connection> {
 }
 
 fn main() {
+    // Downloads land here for someone without a Downloads folder.
+    let _ = std::env::set_current_dir(home());
+
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = main_window(app) {
@@ -649,7 +711,7 @@ fn main() {
         .on_window_event(|window, event| {
             // Sessions keep running with the window closed, as with a
             // server started from a terminal.
-            if let WindowEvent::CloseRequested { api, .. } = event {
+            if let (WindowEvent::CloseRequested { api, .. }, "main") = (event, window.label()) {
                 api.prevent_close();
                 let _ = window.hide();
             }
