@@ -24,6 +24,7 @@ import type {
 } from "./model";
 import { server } from "./server";
 import { session as sessionPart } from "./session";
+import { minutesPass } from "./testdata/running";
 
 const people = [
   { id: "ana", name: "Ana", admin: true },
@@ -264,7 +265,7 @@ test("a group's defaults and limits fill what its routines leave out", async () 
     actsAs: { plugin: "git-hosts", name: "shop-bot" },
   });
 
-  await t.clock.advance("61m");
+  await minutesPass(t, 61);
 
   expect((await detail(t, "fix")).runs[0]).toMatchObject({
     outcome: "failed",

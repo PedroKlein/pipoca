@@ -108,6 +108,8 @@ const defaultMaxRunning = 3;
 const retryWaitsMs = [60_000, 10 * 60_000] as const;
 // Hand edits of a routine's file come in bursts.
 const settleMs = 200;
+// How often the time runs take is counted.
+const countMs = 60_000;
 
 // The git host plugin whose technical users a run acts as (ADR 0060).
 const technicalUsers = "git-hosts";
@@ -1776,9 +1778,7 @@ export function routinesEngine(context: Context): Routines {
       const limit = timeLimitOf(routine);
 
       if (limit !== undefined) {
-        schedule.at(`limit:${run.id}`, clock.now() + limit.ms, {
-          id: run.id,
-        } satisfies RunId);
+        limitTime(run.id, limit.ms);
       }
 
       log("routine run started", {
@@ -2190,6 +2190,44 @@ export function routinesEngine(context: Context): Routines {
     });
   });
 
+  const limitTime = (id: string, left: number): void => {
+    schedule.at(`limit:${id}`, clock.now() + Math.max(0, left), {
+      id,
+    } satisfies RunId);
+  };
+
+  // Adds what the run ran since the last count to its time. A longer gap
+  // means the machine slept, which doesn't count.
+  const countTime = (run: RunRow): number => {
+    const now = clock.now();
+
+    const ran =
+      run.ran_ms + Math.min(now - (run.running_since ?? now), 2 * countMs);
+
+    store.run(
+      "update routines_runs set ran_ms = ?, running_since = ? where id = ?",
+      ran,
+      now,
+      run.id,
+    );
+
+    return ran;
+  };
+
+  // The server was off until now, which doesn't count either.
+  store.run(
+    "update routines_runs set running_since = ? where outcome = 'running' and running_since is not null",
+    clock.now(),
+  );
+
+  schedule.every("time", countMs, () => {
+    for (const run of runsOf(
+      "outcome = 'running' and running_since is not null and waiting_since is null",
+    )) {
+      countTime(run);
+    }
+  });
+
   schedule.on("limit:", (payload) => {
     const [run] = runsOf(
       "id = ? and outcome = 'running'",
@@ -2207,6 +2245,13 @@ export function routinesEngine(context: Context): Routines {
     const routine = routineOfRun(run);
 
     const limit = routine === undefined ? undefined : timeLimitOf(routine);
+    const ran = countTime(run);
+
+    if (limit !== undefined && ran < limit.ms) {
+      limitTime(run.id, limit.ms - ran);
+
+      return;
+    }
 
     end(run, "failed", `ran past its time limit of ${limit?.text ?? "2h"}`);
 
@@ -2332,14 +2377,16 @@ export function routinesEngine(context: Context): Routines {
   // A run whose turn ends with a question open waits for its answer, and
   // its time limit with it.
   const waitForAnswer = (run: RunRow): void => {
-    const now = clock.now();
+    if (run.waiting_since !== null) {
+      return;
+    }
 
     schedule.cancel(`limit:${run.id}`);
+    countTime(run);
 
     store.run(
-      "update routines_runs set waiting_since = ?, ran_ms = ran_ms + ? where id = ? and waiting_since is null",
-      now,
-      now - (run.running_since ?? now),
+      "update routines_runs set waiting_since = ? where id = ?",
+      clock.now(),
       run.id,
     );
 
@@ -2360,9 +2407,7 @@ export function routinesEngine(context: Context): Routines {
     const limit = routine === undefined ? undefined : timeLimitOf(routine);
 
     if (limit !== undefined) {
-      schedule.at(`limit:${run.id}`, now + Math.max(0, limit.ms - run.ran_ms), {
-        id: run.id,
-      } satisfies RunId);
+      limitTime(run.id, limit.ms - run.ran_ms);
     }
 
     log("routine run resumes", { id: run.id, name: run.name });
