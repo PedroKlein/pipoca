@@ -261,6 +261,51 @@ test("a failed run starts again after 1 and then 10 minutes, and a run with its 
   ]);
 });
 
+test("a run whose turn ends with a model error fails and starts again, even when its transcript arrives late", async () => {
+  await using t = await started();
+  await environment(t);
+
+  await save(t, "nightly", {
+    title: "Nightly",
+    when: [{ kind: "webhook" }],
+    do: work,
+    limits: { retries: 1 },
+  });
+
+  const refused = [
+    {
+      type: "message",
+      message: { role: "user", content: "Look around." },
+    },
+    {
+      type: "message",
+      message: {
+        role: "assistant",
+        content: [],
+        stopReason: "error",
+        errorMessage: "401 the login expired",
+      },
+    },
+  ];
+
+  const first = await runNow(t, "nightly");
+  await (await t.attach(first.sessionId ?? "")).turn(refused);
+
+  expect((await detail(t, "nightly")).runs).toMatchObject([
+    { outcome: "failed", reason: "the model failed: 401 the login expired" },
+  ]);
+
+  await t.clock.advance("1m");
+  const second = await latest(t, "nightly");
+  const session = await t.attach(second?.sessionId ?? "");
+  await session.turn(refused, { uploaded: false });
+  await session.transcript(refused);
+  await t.clock.advance("1s");
+
+  expect(second?.attempt).toBe(1);
+  expect(await outcomes(t, "nightly")).toEqual(["failed", "failed"]);
+});
+
 test("a run the agent ends as blocked, or one with no retries set, doesn't start again", async () => {
   await using t = await started();
   await environment(t);
