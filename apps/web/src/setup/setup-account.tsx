@@ -1,5 +1,4 @@
 import {
-  Badge,
   Button,
   Card,
   ErrorText,
@@ -41,22 +40,17 @@ export function Welcome({
   );
 }
 
-// Plugins aren't loaded before anyone signs in, so only the kernel's own
-// steps are named here.
-const comingSteps = [
+// Plugins add most steps and aren't loaded before anyone signs in, so only
+// the parts of the setup are named here.
+const comingParts = [
   { title: "Your account", summary: "You, as the server's admin" },
   {
-    title: "Where Pi works",
-    summary: "This computer, another machine or a cluster",
+    title: "This server",
+    summary: "Who it is for, its plugins and what everyone shares",
   },
   {
-    title: "What your plugins add",
-    summary: "Such as a model to work with",
-  },
-  {
-    title: "Your Profile",
-    summary: "Bring your ~/.pi/agent or start fresh",
-    optional: true,
+    title: "Your own setup",
+    summary: "A model, where Pi works and your default Profile",
   },
 ];
 
@@ -70,7 +64,7 @@ export function SetupAccount({
   readonly error: string | undefined;
 }): ReactElement {
   return (
-    <SetupShell aside="Step 1">
+    <SetupShell>
       <main className="mx-auto grid w-full max-w-258 animate-rise-in gap-14 px-4 pt-8 pb-16 md:grid-cols-[1.5fr_1fr] md:pt-11">
         <div className="flex flex-col gap-8">
           <Hero title="Welcome to Pipoca">
@@ -110,29 +104,22 @@ export function SetupAccount({
           </form>
         </div>
         <aside className="flex flex-col gap-3 md:pt-6">
-          <h2 className="text-label text-fg-dim">
-            What we'll set up, about 3 minutes
-          </h2>
+          <h2 className="text-label text-fg-dim">What we'll set up</h2>
           <Card>
             <Stepper>
-              {comingSteps.map(({ title, summary, optional }, index) => (
+              {comingParts.map(({ title, summary }, index) => (
                 <Step
                   key={title}
                   number={index + 1}
                   state={index === 0 ? "current" : "next"}
-                  title={
-                    <span className="flex items-center gap-2">
-                      {title}
-                      {optional === true && <Badge>Optional</Badge>}
-                    </span>
-                  }
+                  title={title}
                   description={summary}
                 />
               ))}
             </Stepper>
           </Card>
           <p className="px-1 text-caption text-fg-dim">
-            Everything here can be changed later in Settings.
+            You can leave after your account and finish later from Home.
           </p>
         </aside>
       </main>

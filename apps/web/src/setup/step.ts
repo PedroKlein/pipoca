@@ -11,6 +11,8 @@ export type Phase = "server" | "person";
 export type StepAbout = Omit<SetupStep, "audience" | "after"> & {
   // A kernel step draws its own footer, to say what Continue saves.
   readonly ownFooter?: boolean;
+  // Its reminder stays on home until it is done, but setup goes on without it.
+  readonly canWait?: boolean;
 };
 
 export interface WizardStep {

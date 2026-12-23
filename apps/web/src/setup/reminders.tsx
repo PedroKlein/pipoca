@@ -1,5 +1,5 @@
 import { Button, Icon, Row, Rows } from "@pipoca/ui";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { request } from "../data/client";
 import { seed, useMe, useQuery } from "../data/hooks";
 import { href, navigate } from "../router";
@@ -26,7 +26,8 @@ export function SetupReminders({
     ? steps.find(({ id }) => id === opened?.replace(/^server:/, ""))
     : undefined;
 
-  const dismissed = useQuery("me.setup").data?.dismissed ?? [];
+  const { dismissed = [], serverPending = false } =
+    useQuery("me.setup").data ?? {};
 
   return (
     <section
@@ -35,6 +36,14 @@ export function SetupReminders({
     >
       <h2 className="text-label font-medium text-fg-dim">Finish setting up</h2>
       <Rows>
+        {serverPending && !solo && (
+          <Row
+            title="Set up the server"
+            description="Sign-in, code hosts, shared models and where Sessions run"
+          >
+            <SetUpLink step="server:who">Set up</SetUpLink>
+          </Row>
+        )}
         {steps
           .filter((step) => blocks(step) || !dismissed.includes(step.id))
           .map((step) => (
@@ -76,6 +85,23 @@ function rank(step: WizardStep): number {
   return step.id === "profile" ? 1 : 2;
 }
 
+function SetUpLink({
+  step,
+  children,
+}: {
+  readonly step: string;
+  readonly children: ReactNode;
+}): ReactElement {
+  return (
+    <a
+      href={href("getStarted", { step })}
+      className="inline-flex h-control items-center rounded-md border border-line bg-elevated px-3 text-label font-medium text-fg shadow-xs hover:border-line-strong"
+    >
+      {children}
+    </a>
+  );
+}
+
 function Reminder({
   step,
   onDismiss,
@@ -101,12 +127,9 @@ function Reminder({
       }
     >
       <span className="flex items-center gap-1.5">
-        <a
-          href={href("getStarted", { step: step.id })}
-          className="inline-flex h-control items-center rounded-md border border-line bg-elevated px-3 text-label font-medium text-fg shadow-xs hover:border-line-strong"
-        >
+        <SetUpLink step={step.id}>
           {brings ? "Review" : (step.step.action ?? "Set up")}
-        </a>
+        </SetUpLink>
         {step.step.optional === true && !blocks(step) && (
           <Button
             variant="ghost"

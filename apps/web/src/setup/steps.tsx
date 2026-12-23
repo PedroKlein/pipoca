@@ -88,6 +88,7 @@ const personKernel: Readonly<
     heading: "Where should Pi work?",
     description:
       "Each place becomes an Environment, and you choose between them when you start a Session.",
+    canWait: true,
     done: async () => (await request("environments.list")).some(connected),
     topics: ["environments"],
     ownFooter: true,

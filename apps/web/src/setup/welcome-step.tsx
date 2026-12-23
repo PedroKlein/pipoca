@@ -86,7 +86,8 @@ function StepRow({
   const newcomers = useNewcomers();
 
   const required =
-    step.step.optional !== true || newcomers.required.includes(step.id);
+    newcomers.required.includes(step.id) ||
+    (step.step.optional !== true && step.step.canWait !== true);
 
   const picked =
     done === true || (step.id === "where" && newcomers.template !== null);

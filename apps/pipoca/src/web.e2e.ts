@@ -278,6 +278,9 @@ export const web = defineWeb(vault, {
 const continueButton = (): Locator =>
   page.getByRole("button", { name: "Continue" });
 
+const skipButton = (): Locator =>
+  page.getByRole("button", { name: "Skip for now" });
+
 // A template whose runners a plugin starts, such as in a cluster.
 async function podTemplate(route: Route): Promise<void> {
   await route.fulfill({
@@ -333,6 +336,22 @@ async function setUpServerAndPerson(): Promise<void> {
   await plugins.waitFor();
   await setup.getByText("Step 2 of 10").waitFor();
 
+  // A reload stays on the step, and leaving waits on Home.
+  await page.reload();
+  await setup.getByText("Step 2 of 10").waitFor();
+  await page.getByRole("button", { name: "Finish later" }).click();
+
+  const left = page
+    .getByRole("region", { name: "Finish setting up" })
+    .getByRole("listitem")
+    .filter({ hasText: "Set up the server" });
+
+  await left.waitFor();
+  await page.reload();
+  await left.getByRole("link", { name: "Set up" }).click();
+  await setup.getByText("Step 1 of 10").waitFor();
+  await continueButton().click();
+
   await page.getByRole("list", { name: "Adds a setup step" }).waitFor();
   await continueButton().click();
 
@@ -344,7 +363,7 @@ async function setUpServerAndPerson(): Promise<void> {
     .getByRole("button", { name: /Any OpenID provider/ })
     .waitFor();
 
-  await page.getByRole("button", { name: "Skip for now" }).click();
+  await skipButton().click();
 
   // Code hosts come after sign-in. No host is added for you, and going on
   // with none is an answer.
@@ -352,12 +371,12 @@ async function setUpServerAndPerson(): Promise<void> {
     .getByRole("heading", { name: "Where does the team's code live?" })
     .waitFor();
 
-  expect(await continueButton().isDisabled()).toBe(true);
+  await skipButton().waitFor();
   await page.getByLabel("Go on with no code host for now").check();
   await continueButton().click();
 
   await page.getByRole("heading", { name: "Server default Profile" }).waitFor();
-  expect(await continueButton().isDisabled()).toBe(true);
+  await skipButton().waitFor();
 
   // What team Sessions run with belongs to the team, not to everyone.
   const teamProfiles = page.getByRole("list", { name: "Team Profiles" });
@@ -385,7 +404,7 @@ async function setUpServerAndPerson(): Promise<void> {
   await row("Docs").getByText("Team default").waitFor();
   await row("Release").getByRole("button", { name: "Make default" }).waitFor();
 
-  await page.getByRole("button", { name: "Skip for now" }).click();
+  await skipButton().click();
 
   // No provider is required, and the list has every provider Pi knows plus
   // the ones packages add on the runners, such as the e2e runner's.
@@ -438,7 +457,7 @@ async function setUpServerAndPerson(): Promise<void> {
 
   for (const heading of ["Add a mailbox", "Add a Slack bot"]) {
     await page.getByRole("heading", { name: heading }).waitFor();
-    await page.getByRole("button", { name: "Skip for now" }).click();
+    await skipButton().click();
   }
 
   const finish = page.getByRole("button", {
@@ -464,7 +483,7 @@ async function setUpServerAndPerson(): Promise<void> {
   // without one.
   await page.getByRole("heading", { name: "Connect a code host" }).waitFor();
   await page.getByText("No code host is set up on this server yet").waitFor();
-  expect(await continueButton().isDisabled()).toBe(true);
+  await skipButton().waitFor();
   await page.getByLabel("Go on without a code host").check();
   await continueButton().click();
 
@@ -490,9 +509,7 @@ async function setUpServerAndPerson(): Promise<void> {
     .getByRole("radio", { name: /^Pi's defaults/, checked: true })
     .waitFor();
 
-  expect(await page.getByRole("button", { name: "Skip for now" }).count()).toBe(
-    0,
-  );
+  expect(await skipButton().count()).toBe(0);
 
   await continueButton().click();
 
@@ -1794,7 +1811,7 @@ test("a person with no model pastes a key of their own in setup, and adds a prov
     .click();
 
   await page.getByRole("heading", { name: "Connect a model" }).waitFor();
-  expect(await continueButton().isDisabled()).toBe(true);
+  await skipButton().waitFor();
 
   const providers = page.getByRole("list", { name: "Model providers" });
   await page.getByLabel("Search providers").fill("faux");
@@ -1808,7 +1825,7 @@ test("a person with no model pastes a key of their own in setup, and adds a prov
   await key.getByRole("button", { name: "Save key" }).click();
 
   await row.getByText("Key saved").waitFor();
-  await until(async () => !(await continueButton().isDisabled()));
+  await continueButton().waitFor();
 
   await page.getByRole("button", { name: "Add package" }).click();
   const added = page.getByRole("form", { name: "Add a provider's package" });
