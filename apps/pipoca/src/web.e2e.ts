@@ -469,7 +469,7 @@ async function setUpServerAndPerson(): Promise<void> {
   await continueButton().click();
 
   // The key shared in server setup gives a model, so that step is done.
-  await page.getByRole("heading", { name: "Your models" }).waitFor();
+  await page.getByRole("heading", { name: "Connect a model" }).waitFor();
 
   await page
     .getByRole("list", { name: "Shared by the server" })
@@ -1673,7 +1673,7 @@ test("keeps a setup step on home until it's done, and opens it from there", asyn
 
   phase = "no models";
   await page.goto(server.url.href);
-  await reminders.getByText("Your models").waitFor();
+  await reminders.getByText("Connect a model").waitFor();
 
   expect(await reminders.getByText("Where should Pi work?").count()).toBe(0);
 
@@ -1692,7 +1692,7 @@ test("keeps a setup step on home until it's done, and opens it from there", asyn
   await reminders.getByText("Connect your code").waitFor();
 
   // Pi's defaults, picked in setup, finished the Profile step.
-  expect(await reminders.getByText("Your models").count()).toBe(0);
+  expect(await reminders.getByText("Connect a model").count()).toBe(0);
   expect(await reminders.getByText("Make Pi yours").count()).toBe(0);
 
   await reminders
@@ -1711,7 +1711,7 @@ test("keeps a setup step on home until it's done, and opens it from there", asyn
   });
 }, 20_000);
 
-test("a person with no model pastes a key of their own in Your models, and adds a provider's package to their default Profile", async () => {
+test("a person with no model pastes a key of their own in setup, and adds a provider's package to their default Profile", async () => {
   // The runners report no model logged in, so only a login counts.
   await page.route("**/api/environments", async (route) => {
     const real = (await (await route.fetch()).json()) as Environment[];
@@ -1736,11 +1736,11 @@ test("a person with no model pastes a key of their own in Your models, and adds 
   await page
     .getByRole("region", { name: "Finish setting up" })
     .getByRole("listitem")
-    .filter({ hasText: "Your models" })
+    .filter({ hasText: "Connect a model" })
     .getByRole("link", { name: "Set up" })
     .click();
 
-  await page.getByRole("heading", { name: "Your models" }).waitFor();
+  await page.getByRole("heading", { name: "Connect a model" }).waitFor();
   expect(await continueButton().isDisabled()).toBe(true);
 
   const providers = page.getByRole("list", { name: "Model providers" });
@@ -1786,6 +1786,53 @@ test("a person with no model pastes a key of their own in Your models, and adds 
 
   await page.unroute("**/api/environments");
 });
+
+test("home asks for a model when there is none, and keeps what was typed", async () => {
+  await page.route("**/api/environments", async (route) => {
+    const real = (await (await route.fetch()).json()) as Environment[];
+
+    await route.fulfill({
+      json: real.map((each) => ({ ...each, models: [] })),
+    });
+  });
+
+  await page.goto(server.url.href);
+  await page.evaluate("localStorage.removeItem('pipoca.home')");
+  await page.reload();
+
+  const form = page.locator("main form");
+  const task = form.getByLabel("What should Pi do?");
+  await form.getByRole("button", { name: "Connect a model" }).waitFor();
+
+  expect(
+    await form.getByRole("button", { name: "Start session" }).isDisabled(),
+  ).toBe(true);
+
+  await task.fill("Fix the failing tests");
+  await task.press("Enter");
+
+  const dialog = page.getByRole("dialog", { name: "Connect a model" });
+  await dialog.getByLabel("Search providers").fill("faux");
+  await dialog.getByRole("button", { name: "Add a key for faux" }).click();
+  await dialog.getByLabel("faux key").fill("sk-faux-home");
+  await dialog.getByRole("button", { name: "Save key" }).click();
+
+  await dialog.waitFor({ state: "hidden" });
+  await form.getByRole("button", { name: "Model", exact: true }).waitFor();
+
+  expect(await task.inputValue()).toBe("Fix the failing tests");
+
+  expect(
+    await form.getByRole("button", { name: "Start session" }).isEnabled(),
+  ).toBe(true);
+
+  await page.request.delete(
+    new URL("/api/ext/logins/credentials/faux?layer=defaults", server.url).href,
+    { headers: { [versionHeader]: String(protocolVersion) } },
+  );
+
+  await page.unroute("**/api/environments");
+}, 20_000);
 
 test("makes an Environment and shows its key once", async () => {
   await page.goto(server.url.href);

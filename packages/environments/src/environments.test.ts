@@ -364,3 +364,34 @@ test("an Environment whose runners didn't reach a private host doesn't reach a r
 
   end();
 });
+
+test("an Environment that starts runners on demand still offers its last runner's models while none is online", () => {
+  const model = { provider: "faux", id: "faux-1" };
+
+  const offered = (onDemand: boolean): unknown => {
+    const time = clock();
+
+    const environments = new Environments(memoryEnvironments(), {
+      clock: time,
+      offlineAfterMs: 1_000,
+      startsRunners: () =>
+        onDemand
+          ? { plugin: "local", label: "This machine", icon: "monitor" }
+          : undefined,
+    });
+
+    environments.create("vm", "ana");
+
+    environments.beginPoll(
+      { name: "a", environment: "vm" },
+      { capacity: null, inventory: { folders: [], models: [model] } },
+    )();
+
+    time.advance(2_000);
+
+    return environments.list("ana")[0]?.models;
+  };
+
+  expect(offered(true)).toEqual([model]);
+  expect(offered(false)).toEqual([]);
+});

@@ -53,13 +53,16 @@ interface Failure extends Retry {
 }
 
 // Starts a runner on the server's own machine when one of its Environments
-// has a Session no runner can take, and lets it exit when idle (ADR 0053).
+// has a Session no runner can take, and lets it exit when idle (ADR 0053). A
+// solo install's also starts with the server, so the folders and models it
+// finds can be picked before the first Session (ADR 0089).
 export const server = defineServer(
   local,
   ({ clock, environments, log, provide, routes, schedule, signal, store }) => {
     const settings = settingsStore(store);
     const failures = new Map<string, Failure>();
     const processes = new Map<string, Bun.Subprocess>();
+    const unseen = new Set<string>();
 
     const owned = (person: Person, id: string): Environment => {
       const found = environments.get(id);
@@ -112,6 +115,8 @@ export const server = defineServer(
         ...defaultSettings,
         folders: solo.folders,
       });
+
+      unseen.add(solo.environmentId);
     }
 
     const runners = provide.runners({
@@ -196,11 +201,13 @@ export const server = defineServer(
           own === undefined ||
           processes.has(environment.id) ||
           (failure !== undefined && failure.retryAt > clock.now()) ||
-          runners.unplaced(environment.id).length === 0
+          (runners.unplaced(environment.id).length === 0 &&
+            !unseen.has(environment.id))
         ) {
           continue;
         }
 
+        unseen.delete(environment.id);
         start(environment, own);
       }
     });

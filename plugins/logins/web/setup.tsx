@@ -67,11 +67,13 @@ export const modelStep: SetupStep = {
   audience: "person",
   after: "welcome",
   title: "Your models",
-  summary: "Sign in with your own account or key",
-  heading: "Your models",
+  summary:
+    "Sign in with your account or paste a key. Pi can't answer without one.",
+  heading: "Connect a model",
   description:
     "Sign in to any provider with your own account or key. Your logins stay on this server and work on every machine you connect.",
   optional: true,
+  connectsModel: true,
   done: hasModel,
   topics: ["environments"],
   changes: ["logins"],

@@ -39,6 +39,9 @@ import { request } from "../data/client";
 import { useAction, useMe, useQuery } from "../data/hooks";
 import { branchesOf } from "../plugins";
 import { href, navigate } from "../router";
+import { useDone } from "../setup/step";
+import { StepDialog } from "../setup/step-dialog";
+import { personSteps } from "../setup/steps";
 import { accessLabels } from "../session/team-access";
 import {
   type Choices,
@@ -275,6 +278,7 @@ export function NewSessionForm({
   const [startPoint, setStartPoint] = useState("");
   const branches = useBranches(choices.where, team);
   const [invalid, setInvalid] = useState<string>();
+  const [connecting, setConnecting] = useState(false);
   const [steer, setSteer] = useState<Steer>("team");
 
   const start = useAction(
@@ -354,6 +358,14 @@ export function NewSessionForm({
     unavailable: chosen?.unavailableModels ?? [],
   });
 
+  // Runners that haven't been heard from may have models of their own.
+  const modelStep = team
+    ? undefined
+    : personSteps().find(({ step }) => step.connectsModel === true);
+
+  const needsModel =
+    useDone(modelStep) === false && (chosen?.runners.length ?? 0) > 0;
+
   // Pods share no folders, so only repositories are offered there.
   const withFolders =
     chosen?.runnersFrom?.sharesFolders === false ? undefined : chosen;
@@ -368,6 +380,12 @@ export function NewSessionForm({
     event?.preventDefault();
 
     if (submitting) {
+      return;
+    }
+
+    if (needsModel) {
+      setConnecting(true);
+
       return;
     }
 
@@ -565,40 +583,53 @@ export function NewSessionForm({
           </Picker>
         )}
 
-        <ModelField
-          label="Model"
-          models={models}
-          selected={choices.model}
-          none="Environment default"
-          create
-          reasoning={{
-            levels: (["", ...thinkingLevels] as const).map((level) => ({
-              value: level,
-              label: level === "" ? "default" : level,
-            })),
-            value: choices.thinking,
-            onChange: (level) => {
-              const thinking = (["", ...thinkingLevels] as const).find(
-                (known) => known === level,
-              );
+        {needsModel ? (
+          <button
+            type="button"
+            onClick={() => {
+              setConnecting(true);
+            }}
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-fg-strong bg-hover px-3 text-label font-medium text-fg-strong"
+          >
+            <Icon name="plus" className="size-3" />
+            Connect a model
+          </button>
+        ) : (
+          <ModelField
+            label="Model"
+            models={models}
+            selected={choices.model}
+            none="Environment default"
+            create
+            reasoning={{
+              levels: (["", ...thinkingLevels] as const).map((level) => ({
+                value: level,
+                label: level === "" ? "default" : level,
+              })),
+              value: choices.thinking,
+              onChange: (level) => {
+                const thinking = (["", ...thinkingLevels] as const).find(
+                  (known) => known === level,
+                );
 
-              if (thinking !== undefined) {
-                choose({ thinking });
-              }
-            },
-          }}
-          onPick={(model) => {
-            choose({ model });
-          }}
-        >
-          {choices.model === ""
-            ? (models.find(({ value }) => value === profileDefault)?.name ??
-              profileDefault ??
-              "Default model")
-            : (models.find(({ value }) => value === choices.model)?.name ??
-              choices.model)}
-          {choices.thinking !== "" && ` · ${choices.thinking}`}
-        </ModelField>
+                if (thinking !== undefined) {
+                  choose({ thinking });
+                }
+              },
+            }}
+            onPick={(model) => {
+              choose({ model });
+            }}
+          >
+            {choices.model === ""
+              ? (models.find(({ value }) => value === profileDefault)?.name ??
+                profileDefault ??
+                "Default model")
+              : (models.find(({ value }) => value === choices.model)?.name ??
+                choices.model)}
+            {choices.thinking !== "" && ` · ${choices.thinking}`}
+          </ModelField>
+        )}
 
         {(team ? profiles.length > 0 : profiles.length > 1) && (
           <Picker
@@ -646,7 +677,8 @@ export function NewSessionForm({
         <Button
           variant="primary"
           type="submit"
-          disabled={submitting}
+          disabled={submitting || needsModel}
+          title={needsModel ? "Connect a model first" : undefined}
           className="ml-auto"
         >
           {team ? "Start" : "Start session"}
@@ -672,16 +704,31 @@ export function NewSessionForm({
     </form>
   );
 
-  return boxed ? (
+  return (
     <div className="flex flex-col gap-2.5">
       {form}
-      <p className="text-center text-caption text-fg-dim">
-        <span className="pointer-coarse:hidden">Enter starts · </span>
-        {worksIn(choices)}
-      </p>
+      {boxed && (
+        <p className="text-center text-caption text-fg-dim">
+          {needsModel ? (
+            "Connect a model to start"
+          ) : (
+            <>
+              <span className="pointer-coarse:hidden">Enter starts · </span>
+              {worksIn(choices)}
+            </>
+          )}
+        </p>
+      )}
+      {connecting && needsModel && modelStep && (
+        <StepDialog
+          step={modelStep}
+          onClose={() => {
+            setConnecting(false);
+            message.current?.focus();
+          }}
+        />
+      )}
     </div>
-  ) : (
-    form
   );
 }
 

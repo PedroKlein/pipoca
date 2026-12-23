@@ -132,7 +132,7 @@ async function shown(
   );
 }
 
-test("starts a solo install's runner on this machine when a Session needs one", async () => {
+test("starts a solo install's runner on this machine with the server, once", async () => {
   const pt = await start({ solo: true });
   const [own] = await environments(pt);
 
@@ -142,10 +142,6 @@ test("starts a solo install's runner on this machine when a Session needs one", 
     runnersFrom: thisMachine,
   });
 
-  await pt.clock.advance(passMs);
-  expect(await started()).toEqual([]);
-
-  await startSession(pt, own?.id ?? "");
   await pt.clock.advance(passMs);
 
   const [call] = await until(started, (lines) => lines.length > 0);
@@ -167,6 +163,7 @@ test("starts a solo install's runner on this machine when a Session needs one", 
     expect.stringMatching(new RegExp(`/${own?.id ?? ""}$`)),
   ]);
 
+  await startSession(pt, own?.id ?? "");
   await pt.clock.advance(passMs * 3);
 
   expect(await started()).toHaveLength(1);

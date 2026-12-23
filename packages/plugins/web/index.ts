@@ -158,6 +158,9 @@ interface SetupStepAbout {
   readonly optional?: boolean;
   // Gives the step's page more room, such as for a grid of providers.
   readonly wide?: boolean;
+  // The step that gives Pi a model, which a new Session's message box opens
+  // while there is none (ADR 0089).
+  readonly connectsModel?: boolean;
   // A client of the plugin's routes, and of the kernel's for a path that
   // starts with /.
   readonly done: (api: TypedClient) => Promise<boolean>;

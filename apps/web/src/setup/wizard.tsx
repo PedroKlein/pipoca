@@ -158,6 +158,7 @@ export function SetupWizard({
     back,
     next,
     label: labelOf(screen, finishing),
+    note: "Leave anytime: the rest waits on Home.",
   };
 
   return (
