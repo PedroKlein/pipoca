@@ -11,6 +11,11 @@ const keepMs = 7 * 24 * 3_600_000;
 // A pushed commit's checks are followed this long.
 const checksMs = 3_600_000;
 
+// How far a host's clock may be from this server's.
+const skewMs = 3_600_000;
+
+const pageSize = 100;
+
 const noCommit = "0000000000000000000000000000000000000000";
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -24,6 +29,8 @@ interface Polled {
     readonly comments: string;
     readonly reviewComments: string;
   };
+  // When it was, which older states don't tell.
+  readonly at?: number;
   readonly etags: Readonly<Record<string, string>>;
   readonly branches: Readonly<Record<string, string>>;
   readonly tags: readonly string[];
@@ -201,6 +208,7 @@ function pollerOf(
     if (!response.ok) {
       throw new HostRefused(
         `${host.host} answered ${String(response.status)} to ${path}`,
+        response.status,
       );
     }
 
@@ -215,11 +223,21 @@ function pollerOf(
 
   return {
     repositories: async (): Promise<readonly Repository[]> => {
-      const { repositories } = fieldsOf(
-        await get("/installation/repositories?per_page=100"),
-      );
+      const all: Fields[] = [];
+      let page: readonly Fields[];
 
-      return list(repositories).flatMap((each) =>
+      do {
+        const { repositories } = fieldsOf(
+          await get(
+            `/installation/repositories?per_page=${String(pageSize)}&page=${String(all.length / pageSize + 1)}`,
+          ),
+        );
+
+        page = list(repositories);
+        all.push(...page);
+      } while (page.length === pageSize);
+
+      return all.flatMap((each) =>
         typeof each["full_name"] === "string"
           ? [
               {
@@ -273,6 +291,49 @@ function pollerOf(
         const body = await changed(source, path);
 
         return body === undefined ? undefined : list(body);
+      };
+
+      // Every page of a list, or undefined when each is as it was. A page
+      // that was full has one after it, whose ETag is kept too.
+      const changedPages = async (
+        source: string,
+        path: string,
+      ): Promise<readonly Fields[] | undefined> => {
+        const url = (page: number): string =>
+          `${path}?per_page=${String(pageSize)}&page=${String(page)}`;
+
+        const pages: (readonly Fields[] | undefined)[] = [];
+        let more = true;
+
+        while (more) {
+          const page = pages.length + 1;
+
+          const items = await changedList(
+            `${source} ${String(page)}`,
+            url(page),
+          );
+
+          pages.push(items);
+
+          more =
+            items === undefined
+              ? etags[`${source} ${String(page + 1)}`] !== undefined
+              : items.length === pageSize;
+        }
+
+        Reflect.deleteProperty(etags, `${source} ${String(pages.length + 1)}`);
+
+        if (pages.every((items) => items === undefined)) {
+          return undefined;
+        }
+
+        const all: Fields[] = [];
+
+        for (const [index, items] of pages.entries()) {
+          all.push(...(items ?? list(await get(url(index + 1)))));
+        }
+
+        return all;
       };
 
       const since = async (
@@ -384,10 +445,7 @@ function pollerOf(
 
       const checks = { ...prior?.checks };
 
-      const branches = await changedList(
-        "branches",
-        `${repo}/branches?per_page=100`,
-      );
+      const branches = await changedPages("branches", `${repo}/branches`);
 
       const heads: Record<string, string> =
         branches === undefined
@@ -399,7 +457,16 @@ function pollerOf(
               ]),
             );
 
-      if (prior !== undefined && branches !== undefined) {
+      // An older state knew only the first page, so what the others hold
+      // isn't new.
+      const knewAll = (known: number): boolean =>
+        prior?.at !== undefined || known < pageSize;
+
+      if (
+        prior !== undefined &&
+        branches !== undefined &&
+        knewAll(Object.keys(prior.branches).length)
+      ) {
         const names = new Set([
           ...Object.keys(prior.branches),
           ...Object.keys(heads),
@@ -418,7 +485,11 @@ function pollerOf(
           const compared =
             after === noCommit || base === undefined
               ? {}
-              : fieldsOf(await get(`${repo}/compare/${base}...${after}`));
+              : fieldsOf(
+                  await get(`${repo}/compare/${base}...${after}`).catch(
+                    withoutSharedHistory,
+                  ),
+                );
 
           if (after !== noCommit) {
             checks[after] = { branch, since: now };
@@ -433,21 +504,33 @@ function pollerOf(
         }
       }
 
-      const tags = await changedList("tags", `${repo}/tags?per_page=100`);
+      const tags = await changedPages("tags", `${repo}/tags`);
       const tagNames = tags?.map((tag) => text(tag["name"]));
 
       for (const tag of tagNames ?? []) {
-        if (prior !== undefined && !prior.tags.includes(tag)) {
+        if (
+          prior !== undefined &&
+          !prior.tags.includes(tag) &&
+          knewAll(prior.tags.length)
+        ) {
           emit("create", { ref_type: "tag", ref: tag });
         }
       }
+
+      // Deleting one brings an old one into view, which isn't news.
+      const isNews = (made: unknown): boolean =>
+        prior?.at === undefined || !later(isoOf(prior.at - skewMs), text(made));
 
       const releases = (
         await changedList("releases", `${repo}/releases?per_page=30`)
       )?.filter((release) => release["draft"] !== true);
 
       for (const release of releases ?? []) {
-        if (prior !== undefined && !prior.releases.includes(id(release))) {
+        if (
+          prior !== undefined &&
+          !prior.releases.includes(id(release)) &&
+          isNews(release["published_at"])
+        ) {
           emit("release", {
             action: "published",
             sender: release["author"],
@@ -464,7 +547,8 @@ function pollerOf(
       for (const deployment of deployments ?? []) {
         if (
           prior !== undefined &&
-          !prior.deployments.includes(id(deployment))
+          !prior.deployments.includes(id(deployment)) &&
+          isNews(deployment["created_at"])
         ) {
           emit("deployment", {
             action: "created",
@@ -511,6 +595,7 @@ function pollerOf(
 
       save(name, {
         since: { issues, comments, reviewComments },
+        at: now,
         etags,
         branches: heads,
         tags: tagNames ?? prior?.tags ?? [],
@@ -598,15 +683,20 @@ function logged(
   repository: string | undefined,
   failure: unknown,
 ): void {
-  if (!(failure instanceof HostRefused)) {
-    throw failure;
-  }
-
   log("app events poll failed", {
     name: app,
     repository,
-    error: failure.message,
+    error: failure instanceof Error ? failure.message : String(failure),
   });
+}
+
+// GitHub can't compare a branch that shares no history, such as gh-pages.
+function withoutSharedHistory(failure: unknown): undefined {
+  if (failure instanceof HostRefused && failure.status === 404) {
+    return undefined;
+  }
+
+  throw failure;
 }
 
 // GitHub's own form, which its since parameter takes.

@@ -2,7 +2,7 @@ import type { Collection, ServerContext } from "@pipoca/plugins";
 import type { GitLogin, Owner, Session } from "@pipoca/protocol";
 import type { gitHosts, TechnicalUserItem } from "../plugin";
 import type { Identity } from "./model";
-import { type HostCall, hostCall, HostRefused, reach } from "./github";
+import { type HostCall, hostCall, reach } from "./github";
 import type { Hosts } from "./hosts";
 import {
   type AppUser,
@@ -157,14 +157,12 @@ export function acting(
         continue;
       }
 
+      // An offline runner fails this too, and the next refresh must still
+      // be booked.
       await refreshApp(user).catch((failure: unknown) => {
-        if (!(failure instanceof HostRefused)) {
-          throw failure;
-        }
-
         log("could not refresh a technical user's tokens", {
           name: user.name,
-          error: failure.message,
+          error: failure instanceof Error ? failure.message : String(failure),
         });
       });
     }
