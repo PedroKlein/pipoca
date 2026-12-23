@@ -112,6 +112,21 @@ test("pushes the session branch as its upstream and nothing else", async () => {
   ).toBe("origin/pipoca/session");
 });
 
+test("refuses before it commits when there is no remote to push to", async () => {
+  const { checkout } = await sessionCheckout();
+
+  await git(checkout.path, "remote", "remove", "origin");
+  await writeFile(join(checkout.path, "README.md"), "hello again\n");
+
+  expect(await pr(checkout, "")).toEqual({
+    name: "",
+    status: "failed",
+    error: "the repository has no remote named origin to push to",
+  });
+
+  expect(await git(checkout.path, "log", "--format=%s")).toBe("first");
+});
+
 test("refuses to commit or push once the checkout has left its session branch", async () => {
   const { origin, checkout } = await sessionCheckout();
 

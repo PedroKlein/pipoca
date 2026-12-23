@@ -136,6 +136,12 @@ function parsePrArgs(args: string): {
     : { mode, only: second };
 }
 
+export async function originOf(path: string): Promise<string | undefined> {
+  return git(path, "config", "--get", "remote.origin.url").catch(
+    () => undefined,
+  );
+}
+
 // Commits what the diff view shows, pushes the session branch and opens its
 // pull request (ADR 0021).
 async function openPullRequest(
@@ -145,6 +151,11 @@ async function openPullRequest(
   complete: Complete,
 ): Promise<Outcome> {
   const branch = await sessionBranch(path, base);
+  const remote = await originOf(path);
+
+  if (remote === undefined) {
+    throw new Error("the repository has no remote named origin to push to");
+  }
 
   const existing = await recordedPullRequest(path, branch);
 
@@ -183,9 +194,7 @@ async function openPullRequest(
 
   await push(path, branch);
 
-  const repository = gitHubRepository(
-    await git(path, "config", "--get", "remote.origin.url").catch(() => ""),
-  );
+  const repository = gitHubRepository(remote);
 
   if (repository === undefined) {
     return { status: "pushed", branch };

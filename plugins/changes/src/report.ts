@@ -18,8 +18,9 @@ export interface Changes {
 // in a workspace of several repositories, and empty otherwise.
 export interface CheckoutChanges extends Changes {
   readonly name: string;
-  // Whether the checkout is on its own session branch, which /pr needs.
-  readonly branched: boolean;
+  // Whether the checkout has its own session branch and a remote to push it
+  // to, which /pr needs.
+  readonly pushable: boolean;
 }
 
 // Where a checkout's pull request stands, published under "pull-requests".
