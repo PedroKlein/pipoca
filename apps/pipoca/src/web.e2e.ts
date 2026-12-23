@@ -685,6 +685,39 @@ test("chats with a session, replays it after a reload and opens its terminal", a
   await rows.filter({ hasText: "survived=yes" }).waitFor();
 }, 30_000);
 
+test("names the part of a Session that couldn't load and why, and loads it on Try again", async () => {
+  await page.goto(server.url.href);
+  await page.getByRole("button", { name: "New session" }).click();
+  const form = page.locator("form#create");
+
+  await pickWorkspace(form, root);
+
+  const files = "**/api/ext/files/sessions/*/files";
+
+  try {
+    await page.route(files, async (route) =>
+      route.fulfill({
+        status: 500,
+        json: { error: "internal", message: "The disk is full." },
+      }),
+    );
+
+    await form.getByRole("button", { name: "Start session" }).click();
+
+    const failure = page
+      .getByRole("alert")
+      .filter({ hasText: "Files couldn't load" });
+
+    await failure.getByText("The disk is full.").waitFor();
+    await page.unroute(files);
+    await failure.getByRole("button", { name: "Try again" }).click();
+    await page.locator("#status", { hasText: "idle" }).waitFor();
+    expect(await failure.count()).toBe(0);
+  } finally {
+    await page.unroute(files);
+  }
+}, 30_000);
+
 test("opens a long chat at its latest turns and draws older ones on scrolling up", async () => {
   const count = 33;
 

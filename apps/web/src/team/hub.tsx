@@ -81,7 +81,7 @@ export function TeamHub({ route }: { readonly route: Route }): ReactElement {
       current: each === screen,
       ...(each.Count && {
         count: (
-          <PluginBoundary name={each.plugin}>
+          <PluginBoundary name={each.plugin} inline>
             <each.Count />
           </PluginBoundary>
         ),

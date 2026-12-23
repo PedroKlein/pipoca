@@ -26,9 +26,11 @@ function Markdown({ text }: { readonly text: string }): ReactElement {
         // Markdown output escapes raw HTML and unsafe links (markdown.ts).
         dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }}
       />
-      {drawn.map(({ node, plugin, element }, at) =>
+      {drawn.map(({ node, plugin, element, inline }, at) =>
         createPortal(
-          <PluginBoundary name={plugin}>{element}</PluginBoundary>,
+          <PluginBoundary name={plugin} inline={inline}>
+            {element}
+          </PluginBoundary>,
           node,
           at,
         ),
@@ -40,6 +42,7 @@ function Markdown({ text }: { readonly text: string }): ReactElement {
 interface Drawn {
   readonly node: Element;
   readonly plugin: string;
+  readonly inline: boolean;
   readonly element: ReactElement;
 }
 
@@ -60,6 +63,7 @@ function pluginLinks(prose: HTMLElement | null): Drawn[] {
       {
         node,
         plugin: fill.plugin,
+        inline: true,
         element: (
           <fill.Component
             target={node.getAttribute("data-target") ?? ""}
@@ -90,6 +94,7 @@ function pluginBlocks(prose: HTMLElement | null): Drawn[] {
         {
           node,
           plugin: fill.plugin,
+          inline: false,
           element: (
             <fill.Component
               code={code}

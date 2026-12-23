@@ -373,14 +373,14 @@ export function Composer({
                 data-plugin={plugin}
                 className="flex shrink-0 items-center gap-2 text-caption text-fg-dim empty:hidden"
               >
-                <PluginBoundary name={plugin}>
+                <PluginBoundary name={plugin} inline>
                   <Component session={session} />
                 </PluginBoundary>
               </span>
             ))}
           >
             {attachParts.map(({ plugin, Component }) => (
-              <PluginBoundary key={plugin} name={plugin}>
+              <PluginBoundary key={plugin} name={plugin} inline>
                 <Component
                   session={session}
                   add={(attachment) => {
