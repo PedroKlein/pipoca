@@ -187,8 +187,10 @@ test("takes a command the server sends again once, and acknowledges what it took
     assignment,
     () => undefined,
     () => undefined,
-  ).commands((command) => {
+  ).commands(async (command) => {
     taken.push(command);
+
+    return Promise.resolve();
   });
 
   try {
@@ -235,7 +237,7 @@ test("acknowledges what it took again when the server didn't hear it", async () 
     assignment,
     () => undefined,
     () => undefined,
-  ).commands(() => undefined);
+  ).commands(async () => Promise.resolve());
 
   try {
     await until(() => acked.length > 1, Boolean, 3000);

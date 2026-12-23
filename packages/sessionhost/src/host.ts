@@ -58,7 +58,9 @@ export interface SessionStream {
     lines: readonly string[],
   ) => Promise<number>;
   publish: (events: readonly LiveEvent[]) => Promise<void>;
-  commands: (listener: (command: Command) => void) => () => void;
+  // What the listener returns settles once it took the command, which until
+  // then is sent again to the Session's next attempt.
+  commands: (listener: (command: Command) => Promise<void>) => () => void;
   terminal: (terminalId: string, peer: TerminalPeer) => TerminalChannel;
   preview: (connectionId: string) => PreviewExchange;
   tools: () => Promise<readonly ToolSpec[]>;
@@ -446,6 +448,57 @@ export async function hostSession(
     });
   };
 
+  // An extension may ask the person something while the Session starts, so
+  // answers are taken from here on. What is for Pi waits until it started.
+  const held: Held[] = [];
+  const pi: { take?: (command: ForPi) => void } = {};
+
+  const outsidePi = (command: Command): command is OutsidePi => {
+    if (command.type === "preview") {
+      pages.connect(command);
+    } else if (command.type === "answer") {
+      prompts.answer(command.id, command.value);
+    } else if (command.type === "ui_columns") {
+      surfaces.resize(command.columns);
+    } else if (command.type === "close_page") {
+      pages.close(command.id);
+    } else if (command.type === "tool_result") {
+      calls.result(command.id, command.result);
+    } else {
+      return false;
+    }
+
+    return true;
+  };
+
+  const detach = stream.commands(async (command) => {
+    if (command.type !== "preview") {
+      log("command received", { command: command.type, actor: command.actor });
+    }
+
+    if (outsidePi(command)) {
+      return;
+    }
+
+    if (pi.take !== undefined) {
+      pi.take(command);
+
+      return;
+    }
+
+    if (command.type === "unqueue") {
+      if (takeBack(held, command)) {
+        live.push({ type: "editor_text", text: command.text });
+      }
+
+      return;
+    }
+
+    await new Promise<void>((resolve) => {
+      held.push({ command, taken: resolve });
+    });
+  });
+
   const session = await startSession(options, {
     ui,
     tools: [...parts.flatMap(({ tools }) => tools), ...calls.tools],
@@ -457,6 +510,10 @@ export async function hostSession(
     ...(logins && { logins }),
     ...(agent && { agent }),
     openUrl: pages.open,
+  }).catch((error: unknown) => {
+    detach();
+
+    throw error;
   });
 
   const tui = view.host(session, {
@@ -533,29 +590,9 @@ export async function hostSession(
 
   const begun = Promise.withResolvers<undefined>();
 
-  const detach = stream.commands((command) => {
-    if (command.type === "preview") {
-      pages.connect(command);
-
-      return;
-    }
-
-    log("command received", { command: command.type, actor: command.actor });
-
-    if (command.type === "answer") {
-      prompts.answer(command.id, command.value);
-
-      return;
-    }
-
+  const take = (command: ForPi): void => {
     if (command.type === "explain") {
       prompts.explain(command);
-
-      return;
-    }
-
-    if (command.type === "ui_columns") {
-      surfaces.resize(command.columns);
 
       return;
     }
@@ -568,18 +605,6 @@ export async function hostSession(
 
     if (command.type === "terminal") {
       startTerminal(command);
-
-      return;
-    }
-
-    if (command.type === "close_page") {
-      pages.close(command.id);
-
-      return;
-    }
-
-    if (command.type === "tool_result") {
-      calls.result(command.id, command.result);
 
       return;
     }
@@ -648,7 +673,14 @@ export async function hostSession(
           });
         },
       );
-  });
+  };
+
+  pi.take = take;
+
+  for (const { command, taken } of held.splice(0)) {
+    take(command);
+    taken();
+  }
 
   live.push({ type: "status", status: "idle" });
   live.push({ type: "commands", commands: slashCommands(session) });
@@ -705,6 +737,41 @@ export async function hostSession(
       await Promise.all([transcript.close(), live.close()]);
     },
   };
+}
+
+// Commands that work while the Session still starts.
+type OutsidePi = Extract<
+  Command,
+  {
+    type: "preview" | "answer" | "ui_columns" | "close_page" | "tool_result";
+  }
+>;
+
+type ForPi = Exclude<Command, OutsidePi>;
+
+interface Held {
+  readonly command: ForPi;
+  readonly taken: () => void;
+}
+
+// Whether a message that waits for the Session to start was taken back.
+function takeBack(
+  held: Held[],
+  { text, sendNow }: Extract<Command, { type: "unqueue" }>,
+): boolean {
+  const at = held.findIndex(
+    ({ command }) => command.type === "message" && command.text === text,
+  );
+
+  if (at === -1 || sendNow === true) {
+    return false;
+  }
+
+  held.splice(at, 1).forEach(({ taken }) => {
+    taken();
+  });
+
+  return true;
 }
 
 const ignoredPeer: TerminalPeer = {

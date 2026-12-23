@@ -71,6 +71,8 @@ export interface Attempt {
   readonly fenced: () => void;
   // False when the attempt had ended already.
   readonly release: () => boolean;
+  // Aborts once the Session is to stop, though it may not have started yet.
+  readonly signal: AbortSignal;
 }
 
 interface Prepared {
@@ -132,6 +134,10 @@ export async function startSession(
       },
     };
   } catch (error) {
+    if (attempt.signal.aborted) {
+      return undefined;
+    }
+
     log("session failed to start", { error: String(error) });
 
     await reportStartFailure(machine.agent, sessionId, {
@@ -337,6 +343,7 @@ async function launch(
     },
     log,
     terminals.open,
+    attempt.signal,
     container,
   );
 

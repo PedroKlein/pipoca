@@ -13,6 +13,7 @@ interface Hosted {
   readonly generation: number;
   readonly profileId: string;
   readonly session: Promise<Running | undefined>;
+  readonly stop: AbortController;
 }
 
 interface Unreported {
@@ -55,6 +56,8 @@ export function hostedSessions(machine: Machine, log: Log): HostedSessions {
     entry: Hosted,
     halt = false,
   ): Promise<void> => {
+    entry.stop.abort();
+
     const stopped = (stopping.get(sessionId) ?? Promise.resolve())
       .then(async () => {
         const session = await entry.session;
@@ -89,6 +92,7 @@ export function hostedSessions(machine: Machine, log: Log): HostedSessions {
 
   const host = async (
     assignment: SessionStart,
+    signal: AbortSignal,
     attemptLog: Log,
   ): Promise<Running | undefined> => {
     const { sessionId, generation } = assignment;
@@ -123,6 +127,7 @@ export function hostedSessions(machine: Machine, log: Log): HostedSessions {
           }
         },
         release: () => release(sessionId, generation) !== undefined,
+        signal,
       },
       attemptLog,
     );
@@ -183,10 +188,13 @@ export function hostedSessions(machine: Machine, log: Log): HostedSessions {
         void retire(sessionId, previous);
       }
 
+      const stop = new AbortController();
+
       hosted.set(sessionId, {
+        stop,
         generation: assignment.generation,
         profileId: assignment.profile.id,
-        session: host(assignment, sessionLog(sessionId)),
+        session: host(assignment, stop.signal, sessionLog(sessionId)),
       });
     },
     unload: ({ sessionId, generation }) => {
