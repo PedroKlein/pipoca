@@ -1009,13 +1009,29 @@ export const server = defineServer(
     });
 
     // What a Session's Pi reads: its own artifacts, and the ones the person
-    // who started it opens.
+    // it belongs to opens. Team work is no one's, so there it reads the ones
+    // the whole team opens.
     const reaches = (
-      session: { readonly id: string; readonly startedBy: string | null },
+      session: { readonly id: string; readonly ownedBy: Owner },
       artifact: Row,
-    ): boolean =>
-      artifact.session_id === session.id ||
-      (session.startedBy !== null && sees(artifact, session.startedBy));
+    ): boolean => {
+      const person = owners.personId(session.ownedBy);
+
+      return (
+        artifact.session_id === session.id ||
+        (person === undefined ? isTeams(artifact) : sees(artifact, person))
+      );
+    };
+
+    const isTeams = (artifact: Row): boolean => {
+      if (artifact.session_id === null) {
+        return artifact.owner_user_id === null;
+      }
+
+      const from = sessions.get(artifact.session_id);
+
+      return from?.ownedBy === "team" && from.access.kind !== "named";
+    };
 
     // The latest changed, and the latest the person opened, so Recently
     // opened isn't cut by the cap on changes.
@@ -4550,26 +4566,22 @@ export const server = defineServer(
       | {
           readonly session: {
             readonly id: string;
-            readonly startedBy: string | null;
+            readonly ownedBy: Owner;
           };
           readonly person: string | null;
         };
 
     const readerOf = (session: {
       readonly id: string;
-      readonly startedBy: string | null;
       readonly ownedBy: Owner;
     }): Reader => ({
       session,
       person: owners.personId(session.ownedBy) ?? null,
     });
 
-    // Team work is no one's, so like templates its Pi reaches only the
-    // team's, never the person who started it's own.
     const reads = (artifact: Row, reader: Reader): boolean =>
       "session" in reader
-        ? (reader.person !== null || artifact.owner_user_id === null) &&
-          reaches(reader.session, artifact)
+        ? reaches(reader.session, artifact)
         : sees(artifact, reader.person);
 
     const readable = (artifact: Row, reader: Reader): boolean =>
