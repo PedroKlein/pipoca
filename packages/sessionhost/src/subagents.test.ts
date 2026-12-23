@@ -68,6 +68,7 @@ async function hosted(
   } = {},
 ): Promise<{
   readonly send: (text: string) => void;
+  readonly abort: () => void;
   readonly lines: string[];
   readonly events: LiveEvent[];
   readonly children: Seen[];
@@ -236,6 +237,9 @@ async function hosted(
   return {
     send: (text) => {
       void listener?.({ actor: "user:local", type: "message", text });
+    },
+    abort: () => {
+      void listener?.({ actor: "user:local", type: "abort" });
     },
     lines,
     events,
@@ -936,6 +940,53 @@ test("fails a workflow whose step fails, with the step's key", async () => {
   await session.stop();
 
   expect(toolResults(session.lines)[0]).toContain('No agent named "nobody"');
+});
+
+test("stops the steps a failed workflow left running, and the Session carries on", async () => {
+  const session = await hosted([
+    workflowCall(
+      `await Promise.all([
+  runs.run({ key: "slow", agent: "scout", task: "hang" }),
+  runs.run({ key: "look", agent: "nobody", task: "x" }),
+]);`,
+      { wait: true },
+    ),
+  ]);
+
+  session.send("go");
+  await session.waitFor(() => toolResults(session.lines).length > 0);
+
+  await session.waitFor(
+    () => latestRuns(session.events)[0]?.endedAt !== undefined,
+  );
+
+  expect(latestRuns(session.events)[0]?.children).toMatchObject([
+    { key: "slow", state: "stopped" },
+  ]);
+
+  session.send("still there?");
+  await session.waitFor(() => session.parentSaw().includes("still there?"));
+  await session.stop();
+});
+
+test("stopping Pi stops the runs it waits for", async () => {
+  const session = await hosted([
+    call({ agent: "scout", task: "hang", wait: true }),
+  ]);
+
+  session.send("go");
+  await session.waitFor(() => session.children.length > 0);
+  session.abort();
+
+  await session.waitFor(
+    () => latestRuns(session.events)[0]?.endedAt !== undefined,
+  );
+
+  await session.stop();
+
+  expect(latestRuns(session.events)[0]?.children).toMatchObject([
+    { state: "stopped" },
+  ]);
 });
 
 test("resumes a workflow a restart cut off without running its finished steps again", async () => {
