@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   BadRequest,
   HttpError,
@@ -183,20 +184,27 @@ export function loginKind<T>(
       }
 
       return {
-        lease: given,
+        lease: `${given}.${rows.version(to, key)}`,
         value: (from === undefined ? undefined : rows.get(from, key)) ?? null,
       };
     },
-    release: (owners, key, { lease: given, value }) => {
+    release: (owners, key, { lease, value }) => {
       const next =
         value === undefined || value === null ? value : validated(value);
 
       const { to } = placed(owners, key);
+      const [given = "", version] = lease.split(".");
 
-      // A lapsed lease may have let another runner write since, so its
-      // write would undo theirs.
+      // A lapsed lease, or one from before a restart, may have let another
+      // runner write since, and its write would undo theirs. When nothing
+      // was written the write counts: a refresh spent the stored token.
       const held = leaseKey(to, key);
-      if (next !== undefined && !leases.holds(held, given)) {
+
+      if (
+        next !== undefined &&
+        !leases.holds(held, given) &&
+        version !== rows.version(to, key)
+      ) {
         throw new HttpError(
           409,
           "the lease lapsed, so this write could undo another",
@@ -214,6 +222,8 @@ export function loginKind<T>(
 }
 
 interface SealedRows<T> {
+  // Changes with each write of the login.
+  readonly version: (owner: string, key: string) => string;
   readonly list: (owner: string) => readonly Stored[];
   readonly mine: (userId: string) => readonly Owned[];
   readonly get: (owner: string, key: string) => T | undefined;
@@ -290,6 +300,18 @@ function sealedRows<T>(
     )?.id;
 
   return {
+    version: (owner, key) => {
+      const row = store.get<{ credential: string }>(
+        `select credential from logins_logins where kind = ? and ${ownerMatch}`,
+        kind,
+        ...ownerColumns(owner),
+        key,
+      );
+
+      return createHash("sha256")
+        .update(row?.credential ?? "")
+        .digest("hex");
+    },
     list: (owner) =>
       rows(
         "layer = ? and owner_user_id is ? and profile_id is ?",
