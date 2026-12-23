@@ -108,11 +108,6 @@ export interface PageProps {
   readonly path: string;
 }
 
-// The home screen, at the root of the app (ADR 0035).
-export interface HomeProps {
-  readonly onNewSession: () => void;
-}
-
 // The kernel's own steps of the server's setup and of each person's, which
 // a plugin's step goes after (ADR 0072).
 export type ServerSetupStepId =

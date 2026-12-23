@@ -97,21 +97,14 @@ function useModels(team: boolean): readonly PickerModel[] | null | undefined {
   );
 }
 
-// The home screen asks the assistant. Once it exists, its own chat switches
-// models.
-export function Home({
-  onNewSession,
-}: {
-  readonly onNewSession: () => void;
-}): ReactElement {
+// Home asks the assistant with it. Once the assistant exists, its own chat
+// switches models.
+export function Home(): ReactElement {
   const assistant = useAssistant();
   const models = useModels(false);
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-4 py-12 md:py-24">
-      <h1 className="text-center font-serif text-hero font-light text-fg-strong">
-        What do you want to build today?
-      </h1>
+    <div className="flex flex-col gap-8">
       {models !== undefined && models !== null && (
         <Composer models={models} picksModel={assistant === null} />
       )}
@@ -128,12 +121,6 @@ export function Home({
             </a>
           </div>
         )}
-      <div className="flex justify-center">
-        <Button variant="ghost" onClick={onNewSession}>
-          <Icon name="plus" />
-          Start a session yourself
-        </Button>
-      </div>
     </div>
   );
 }

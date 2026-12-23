@@ -11,6 +11,7 @@ import {
 import {
   Button,
   Checkbox,
+  cn,
   Dialog,
   ErrorText,
   Icon,
@@ -30,6 +31,7 @@ import {
   type ReactNode,
   type SubmitEvent,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -185,6 +187,7 @@ function OwnForm({
 }): ReactElement {
   return (
     <NewSessionForm
+      formId="create"
       first={first}
       placeholder="What should Pi do? Leave it empty to start idle."
       onStarted={onStarted}
@@ -205,6 +208,7 @@ function TeamForm({
 }): ReactElement {
   return (
     <NewSessionForm
+      formId="create"
       team
       first={first}
       placeholder="What should the team's Pi do? Anyone on the team can follow it."
@@ -227,16 +231,21 @@ const noFirst: First = { text: "", attachments: [] };
 // The composer that starts a Session: what Pi should do, where, and with
 // which model and Profile.
 export function NewSessionForm({
+  formId,
   team = false,
   first = noFirst,
   placeholder,
+  boxed = false,
   onStarted,
   children,
 }: {
+  readonly formId?: string;
   readonly team?: boolean;
   readonly first?: First;
   readonly placeholder: string;
-  readonly onStarted: () => void;
+  // On a page of its own rather than in a dialog.
+  readonly boxed?: boolean;
+  readonly onStarted?: () => void;
   readonly children?: ReactNode;
 }): ReactElement {
   const scope = team ? { query: { scope: "team" } as const } : undefined;
@@ -249,6 +258,7 @@ export function NewSessionForm({
       query: team ? { scope: "team" } : { archived: false, plugins: true },
     }).data ?? [];
 
+  const messageId = useId();
   const message = useRef<HTMLTextAreaElement>(null);
   const [choices, setChoices] = useState(() => remembered(team));
   const [text, setText] = useState(first.text);
@@ -281,7 +291,7 @@ export function NewSessionForm({
       setText("");
       setAttached([]);
       setStartPoint("");
-      onStarted();
+      onStarted?.();
       navigate(href("session", { id: started.id }));
     },
   );
@@ -396,16 +406,24 @@ export function NewSessionForm({
     );
   };
 
-  return (
-    <form id="create" onSubmit={submit} className="flex flex-col">
+  const form = (
+    <form
+      id={formId}
+      onSubmit={submit}
+      className={cn(
+        "flex flex-col",
+        boxed &&
+          "rounded-xl border border-line bg-elevated pt-3 shadow-card transition-[border-color,box-shadow] duration-150 focus-within:border-line-focus focus-within:ring-4 focus-within:ring-focus",
+      )}
+    >
       {children}
 
-      <label htmlFor="first-message" className="sr-only">
+      <label htmlFor={messageId} className="sr-only">
         What should Pi do?
       </label>
       <textarea
         ref={message}
-        id="first-message"
+        id={messageId}
         rows={4}
         value={text}
         placeholder={placeholder}
@@ -495,7 +513,7 @@ export function NewSessionForm({
           )}
         </RepositoryField>
 
-        {!sharing && (
+        {choices.where.length > 0 && !sharing && (
           <Picker
             label="Start from"
             options={[
@@ -653,4 +671,30 @@ export function NewSessionForm({
       </ErrorText>
     </form>
   );
+
+  return boxed ? (
+    <div className="flex flex-col gap-2.5">
+      {form}
+      <p className="text-center text-caption text-fg-dim">
+        <span className="pointer-coarse:hidden">Enter starts · </span>
+        {worksIn(choices)}
+      </p>
+    </div>
+  ) : (
+    form
+  );
+}
+
+function worksIn({ where, share }: Choices): string {
+  if (where.length === 0) {
+    return "Pi starts in an empty folder";
+  }
+
+  if (where.some(isRepository)) {
+    return "Pi works in a fresh clone";
+  }
+
+  return share
+    ? "Pi works in the folder itself"
+    : "Pi works in its own copy of the folder, so your checkout stays as it is";
 }

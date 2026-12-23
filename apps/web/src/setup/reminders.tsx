@@ -14,7 +14,7 @@ export function SetupReminders(): ReactElement {
   return (
     <section
       aria-label="Finish setting up"
-      className="mx-auto mt-8 flex w-full max-w-2xl flex-col gap-1.5 px-4 not-has-[li]:hidden"
+      className="flex flex-col gap-1.5 not-has-[li]:hidden"
     >
       <h2 className="text-label font-medium text-fg-dim">Finish setting up</h2>
       <Rows>
