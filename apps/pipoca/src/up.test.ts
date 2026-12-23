@@ -318,6 +318,7 @@ test("runs runners on its own machine only in a solo install, which signs no one
         label: "This machine",
         icon: "monitor",
         oneRunner: true,
+        stopsWithServer: true,
       },
     });
   } finally {

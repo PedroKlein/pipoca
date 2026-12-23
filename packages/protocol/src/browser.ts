@@ -186,6 +186,8 @@ const runnersFrom = Type.Object({
   sharesFolders: Type.Optional(Type.Boolean()),
   // True when it starts no second runner once the first is full.
   oneRunner: Type.Optional(Type.Boolean()),
+  // True when its runners stop with the server.
+  stopsWithServer: Type.Optional(Type.Boolean()),
 });
 
 export type RunnersFrom = Wire<typeof runnersFrom>;

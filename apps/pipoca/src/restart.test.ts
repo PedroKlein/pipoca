@@ -14,14 +14,21 @@ import type {
   Prompt,
   Session,
   SessionEvent,
+  Work,
 } from "@pipoca/protocol";
+import { definePlugin, defineServer } from "@pipoca/plugins";
+import { protocolVersion, readSse, versionHeader } from "@pipoca/protocol";
 import { runAgent } from "@pipoca/runner";
 import { binary } from "./binary";
 import { supervised } from "./restart";
 import type { ServeOptions } from "./serve";
-import { readSse } from "@pipoca/protocol";
 import { runnerCredentials } from "./testdata/runners";
-import { closeServers, testServer, type TestServer } from "./testdata/harness";
+import {
+  closeServers,
+  json,
+  testServer,
+  type TestServer,
+} from "./testdata/harness";
 import { until } from "@pipoca/testing/until";
 
 let root: string | undefined;
@@ -154,6 +161,56 @@ test("asks first while a Session on the server's own runner is mid-turn", async 
   await Bun.sleep(200);
   expect(restarted).toBe(1);
   finish();
+});
+
+test("asks first while a Session is mid-turn on a runner that stops with the server", async () => {
+  await start({
+    builtIns: false,
+    servers: [
+      defineServer(
+        definePlugin({ id: "machine", title: "Machine", description: "" }),
+        ({ provide }) => {
+          provide.runners({
+            kind: { label: "This machine", icon: "monitor" },
+            starts: () => true,
+            stopsWithServer: true,
+          });
+        },
+      ),
+    ],
+    restart: () => undefined,
+  });
+
+  const token = await runnerCredentials(server, server.signedIn).token(
+    "mac",
+    "laptops",
+  );
+
+  const poll = async (): Promise<Work> =>
+    json(
+      fetch(new URL("/runner/work", server.url), {
+        method: "POST",
+        headers: {
+          [versionHeader]: String(protocolVersion),
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ running: [], folders: ["/srv/a"], models: [] }),
+      }),
+    );
+
+  await poll();
+
+  await server.api("/api/sessions", {
+    body: { workspace: { kind: "folder", path: "/srv/a" } },
+  });
+
+  expect((await poll()).start).toHaveLength(1);
+
+  const asked = await server.api("/api/server/restart", { body: {} });
+
+  expect(asked.status).toBe(409);
+  expect(await asked.json()).toMatchObject({ sessions: 1 });
 });
 
 test("counts a Session its own runner is starting, and none of another runner's", async () => {

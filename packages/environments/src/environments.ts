@@ -427,6 +427,14 @@ export class Environments {
     return from !== undefined && from.oneRunner !== true;
   }
 
+  // Whether a restart of the server stops the Environment's runners.
+  stopsWithServer(provider: string): boolean {
+    const environment = this.all().find((each) => each.provider === provider);
+    const from = environment && this.#startsRunners(environment);
+
+    return from?.stopsWithServer === true;
+  }
+
   leaseLapsed(provider: string, runner: string): boolean {
     return this.#polls.leaseLapsed(provider, runner);
   }

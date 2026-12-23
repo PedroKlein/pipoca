@@ -617,9 +617,10 @@ export function serve(options: ServeOptions): {
           .list()
           .filter(
             ({ provider, runner, status }) =>
-              provider === ownAgent?.provider &&
-              runner === ownAgent.provider &&
-              (status === "starting" || status === "running"),
+              (status === "starting" || status === "running") &&
+              ((provider === ownAgent?.provider &&
+                runner === ownAgent.provider) ||
+                environments.stopsWithServer(provider)),
           ).length,
       now: options.restart,
     },

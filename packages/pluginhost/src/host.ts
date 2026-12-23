@@ -1758,6 +1758,7 @@ export function startPlugins(
           ...found.kind,
           ...(found.sharesFolders === false && { sharesFolders: false }),
           ...(found.oneRunner === true && { oneRunner: true }),
+          ...(found.stopsWithServer === true && { stopsWithServer: true }),
         }
       );
     },
