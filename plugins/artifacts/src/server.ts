@@ -3458,12 +3458,15 @@ export const server = defineServer(
 
           const latest = versionOf(artifact);
 
-          onLatest(
-            body.base,
-            latest,
-            () =>
-              `Version ${String(latest.number)} of “${artifact.title}” is newer than version ${String(body.base)}: ${byOf(latest.author)} made it${latest.note === "" ? "" : ` (${latest.note})`}. Read it with read_artifact, merge your change into it, and publish again with base ${String(latest.number)}.`,
-          );
+          const newer = (): string =>
+            `Version ${String(latest.number)} of “${artifact.title}” is newer than ${body.base === undefined ? "yours" : `version ${String(body.base)}`}: ${byOf(latest.author)} made it${latest.note === "" ? "" : ` (${latest.note})`}. Read it with read_artifact, merge your change into it, and publish again with base ${String(latest.number)}.`;
+
+          // Without a base Pi may not know that a person edited it.
+          if (body.base === undefined && latest.author.startsWith("user:")) {
+            throw new HttpError(409, newer(), "stale");
+          }
+
+          onLatest(body.base, latest, newer);
 
           if (body.title !== undefined) {
             store.run(
