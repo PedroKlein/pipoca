@@ -68,6 +68,9 @@ export async function spawnSession(
   spec: SessionSpec,
   log: Log,
   openTerminal: (command: TerminalCommand) => void,
+  // Ends a Session that is still starting, such as one that waits for an
+  // answer nobody gives.
+  signal: AbortSignal,
   container?: ContainerSession,
 ): Promise<
   HostedSession & {
@@ -128,12 +131,27 @@ export async function spawnSession(
     await ended(() => child.kill("SIGTERM"));
   };
 
+  const abandon = (): void => {
+    void halt();
+  };
+
+  signal.addEventListener("abort", abandon);
+
+  if (signal.aborted) {
+    abandon();
+  }
+
   return new Promise((resolve, reject) => {
     createInterface({ input: child.stdout }).on("line", (line) => {
       const message = childMessage(line);
+      if (line === "") {
+        return;
+      }
+
       if (message === undefined) {
         log("session process output", { line });
       } else if (message.type === "ready") {
+        signal.removeEventListener("abort", abandon);
         resolve({ stop, halt, exited });
       } else if (message.type === "failed") {
         reject(new Error(message.error));
@@ -212,7 +230,8 @@ export async function runSessionProcess(
   };
 
   const send = (message: ChildMessage): void => {
-    process.stdout.write(`${JSON.stringify(message)}\n`);
+    // An extension may have left a line of its own open.
+    process.stdout.write(`\n${JSON.stringify(message)}\n`);
   };
 
   let hosted: HostedSession | undefined;

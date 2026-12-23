@@ -86,7 +86,7 @@ function fakeStream(
 
   let failures = options.failUploads ?? 0;
   let publishFailures = options.failPublishes ?? 0;
-  let listener: ((command: Command) => void) | undefined;
+  let listener: ((command: Command) => Promise<void>) | undefined;
   const events: LiveEvent[] = [];
   const lines: string[] = [];
   const uploads: { start: number; count: number }[] = [];
@@ -162,7 +162,9 @@ function fakeStream(
     stream,
     toolCalls,
     trustAnswers,
-    send: (command) => listener?.(command),
+    send: (command) => {
+      void listener?.(command);
+    },
     events,
     lines,
     uploads,
@@ -3280,6 +3282,62 @@ test("runs a defined Session part's tools in Pi, with its config, its api and pu
     plugin: "echo",
     key: "said",
     data: "hi",
+  });
+});
+
+test("takes the answer to a question an extension asks as the Session starts", async () => {
+  const { faux, models } = await fauxModels(root);
+  faux.setResponses([fauxAssistantMessage([fauxText("hello")])]);
+
+  const extension = join(root, "asks-at-start.ts");
+
+  await writeFile(
+    extension,
+    `export default (pi) => {
+  pi.on("session_start", async (_event, ctx) => {
+    const ok = await ctx.ui.confirm("Trust this folder?", "It has scripts");
+    ctx.ui.setStatus("trust", ok ? "trusted" : "not trusted");
+  });
+};
+`,
+  );
+
+  const fake = fakeStream();
+
+  const starting = hostSession(
+    sessionOptions(root, { extensionPaths: [extension], models }),
+    fake.stream,
+    () => undefined,
+    noTerminal,
+  );
+
+  await fake.waitFor(() => fake.events.some((e) => e.type === "prompt"));
+
+  fake.send({ actor: "user:local", type: "message", text: "say hello" });
+  fake.send({ actor: "user:local", type: "message", text: "never mind" });
+
+  fake.send({
+    actor: "user:local",
+    type: "unqueue",
+    delivery: "steer",
+    text: "never mind",
+  });
+
+  const prompt = fake.events.find((e) => e.type === "prompt");
+  const id = prompt?.type === "prompt" ? prompt.prompt.id : "";
+  fake.send({ actor: "user:local", type: "answer", id, value: true });
+
+  const hosted = await starting;
+  await fake.waitFor(() => fake.lines.join().includes("hello"));
+  await hosted.stop();
+
+  expect(JSON.stringify(fake.events)).toContain('"trusted"');
+  expect(fake.lines.join()).toContain("say hello");
+  expect(fake.lines.join()).not.toContain("never mind");
+
+  expect(fake.events).toContainEqual({
+    type: "editor_text",
+    text: "never mind",
   });
 });
 

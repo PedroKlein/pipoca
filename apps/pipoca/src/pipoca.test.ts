@@ -4353,6 +4353,122 @@ test("records a tool cut off by its host going down as interrupted, not by its e
   }
 }, 30_000);
 
+test("answers a question an extension asks as the Session starts", async () => {
+  const model = fakeModelServer("carrying on");
+  const extension = join(root, "asks.ts");
+
+  await writeFile(
+    extension,
+    `export default (pi) => {
+  pi.on("session_start", async (_event, ctx) => {
+    await ctx.ui.confirm("Trust this folder?", "It has scripts");
+  });
+};
+`,
+  );
+
+  await startProcessAgent(model, [extension]);
+
+  try {
+    const session = (await (
+      await server.api("/api/sessions", {
+        body: {
+          environment: await environmentOf("process"),
+          workspace: { kind: "folder", path: root },
+          model: { provider: "fake", id: "fake-model" },
+          firstMessage: "hi",
+        },
+      })
+    ).json()) as Session;
+
+    const asked = await follow(
+      session.id,
+      (events) =>
+        events.some(({ type }) => type === "live") &&
+        JSON.stringify(events).includes("Trust this folder?"),
+    );
+
+    const id = /"id":"([^"]+)","kind":"confirm"/.exec(
+      JSON.stringify(asked),
+    )?.[1];
+
+    const answered = await server.api(`/api/sessions/${session.id}/commands`, {
+      body: { type: "answer", id, value: true },
+    });
+
+    expect(answered.status).toBe(202);
+
+    await follow(session.id, (events) =>
+      events.some((e) => e.type === "entry" && e.entry.includes("carrying on")),
+    );
+  } finally {
+    await model.stop(true);
+  }
+}, 30_000);
+
+test.each([
+  [
+    "waits for an answer as it starts",
+    `await ctx.ui.confirm("Trust this folder?", "It has scripts");`,
+    "starting",
+  ],
+  [
+    "printed half a line as it started",
+    `process.stdout.write("loading... ");`,
+    "idle",
+  ],
+])(
+  "stops at once with a Session that %s",
+  async (_name, code, reaches) => {
+    const model = fakeModelServer("unused");
+    const extension = join(root, "starts.ts");
+
+    await writeFile(
+      extension,
+      `export default (pi) => {
+  pi.on("session_start", async (_event, ctx) => {
+    ${code}
+    ctx.ui.setStatus("a", "b");
+  });
+};
+`,
+    );
+
+    const stopAgent = await startProcessAgent(model, [extension]);
+
+    try {
+      const session = (await (
+        await server.api("/api/sessions", {
+          body: {
+            environment: await environmentOf("process"),
+            workspace: { kind: "folder", path: root },
+            model: { provider: "fake", id: "fake-model" },
+          },
+        })
+      ).json()) as Session;
+
+      if (reaches === "idle") {
+        await sessionWhere(session.id, (s) => s.status === "idle");
+      } else {
+        await follow(session.id, (events) =>
+          JSON.stringify(events).includes("Trust this folder?"),
+        );
+      }
+
+      const stopped = await Promise.race([
+        stopAgent().then(() => true),
+        Bun.sleep(8000).then(() => false),
+      ]);
+
+      expect(stopped).toBe(true);
+      expect(agentLogs.join()).not.toContain("session failed to start");
+    } finally {
+      await model.stop(true);
+    }
+  },
+  30_000,
+);
+
 test("sends a session process its first message", async () => {
   const model = fakeModelServer("first reply");
   await startProcessAgent(model);

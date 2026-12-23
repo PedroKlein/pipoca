@@ -297,6 +297,7 @@ export function httpSessionStream(
 
   // The server sends again what it hasn't heard the host took, so the host
   // drops a seq it has seen.
+  let received = 0;
   let taken = 0;
   let acknowledged = 0;
   let acknowledging = false;
@@ -413,16 +414,18 @@ export function httpSessionStream(
           query: { generation, ...(taken > 0 && { ack: taken }) },
         }),
         (command, seq) => {
-          if (seq !== undefined && seq <= taken) {
+          if (seq !== undefined && seq <= received) {
             return;
           }
 
-          listener(command);
+          received = seq ?? received;
 
-          if (seq !== undefined) {
-            taken = seq;
-            void acknowledge(controller.signal);
-          }
+          void listener(command).then(() => {
+            if (seq !== undefined) {
+              taken = Math.max(taken, seq);
+              void acknowledge(controller.signal);
+            }
+          });
         },
         republish,
         log,

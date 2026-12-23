@@ -184,7 +184,7 @@ async function hosted(
 
   const lines: string[] = [];
   const events: LiveEvent[] = [];
-  let listener: ((command: Command) => void) | undefined;
+  let listener: ((command: Command) => Promise<void>) | undefined;
 
   const stream: SessionStream = {
     uploadTranscript: async (start, batch) => {
@@ -234,7 +234,9 @@ async function hosted(
   );
 
   return {
-    send: (text) => listener?.({ actor: "user:local", type: "message", text }),
+    send: (text) => {
+      void listener?.({ actor: "user:local", type: "message", text });
+    },
     lines,
     events,
     children,
