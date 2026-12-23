@@ -248,6 +248,35 @@ test("a paused routine starts neither the runs it queued nor the events it gathe
   ]);
 });
 
+test("a run that is going stays in the history however many firings are skipped meanwhile", async () => {
+  await using t = await started();
+  await environment(t);
+
+  await save(t, "slow", {
+    title: "Slow",
+    when: [{ kind: "webhook" }],
+    do: work,
+  });
+
+  const going = await runNow(t, "slow");
+
+  for (let each = 0; each < 201; each++) {
+    await runNow(t, "slow");
+  }
+
+  await t.tool(
+    "end_run",
+    { result: "done", summary: "Done." },
+    { session: await t.attach(going.sessionId ?? "") },
+  );
+
+  expect(await t.as("ana").get("routines/slow")).toMatchObject({
+    runs: expect.arrayContaining([
+      expect.objectContaining({ id: going.id, outcome: "ok" }),
+    ]) as unknown,
+  });
+});
+
 test("a failed run starts again after 1 and then 10 minutes, and a run with its retries counts as one failure", async () => {
   await using t = await started();
   await environment(t);
