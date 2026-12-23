@@ -80,6 +80,8 @@ struct Desktop {
     path: Option<String>,
     signing_in: Mutex<HashMap<String, sign_in::Pending>>,
     first: Mutex<Option<String>>,
+    // The servers that stopped by themselves, until each starts again.
+    stopped: Mutex<HashMap<String, Stopped>>,
 }
 
 #[derive(Serialize)]
@@ -92,6 +94,7 @@ struct Listing {
     update: Option<String>,
     // What to open without asking, once per launch.
     first: Option<String>,
+    stopped: Vec<Stopped>,
 }
 
 #[derive(Clone, Serialize)]
@@ -117,6 +120,7 @@ fn list(app: AppHandle, desktop: State<Desktop>) -> Listing {
         home: home(),
         update: update::available(&app),
         first: desktop.first.lock().unwrap().take(),
+        stopped: desktop.stopped.lock().unwrap().values().cloned().collect(),
     }
 }
 
@@ -223,6 +227,8 @@ fn start(app: &AppHandle, id: &str, show: bool) -> Result<(), String> {
 
         return Ok(());
     };
+
+    desktop.stopped.lock().unwrap().remove(&connection.id);
 
     let (child, log) = spawn(&desktop, &connection.id, args).map_err(|e| e.to_string())?;
 
@@ -340,25 +346,52 @@ fn watch(app: &AppHandle, id: &str, mut child: std::process::Child, mut log: Fil
                 return;
             }
 
-            let failed = desktop.running.lock().unwrap().remove(id).is_some();
+            let failed = desktop.running.lock().unwrap().remove(id);
             refresh_tray(app);
 
             // Stopped from the app, it's no failure.
-            if failed {
-                let _ = app.emit(
-                    "stopped",
-                    Stopped {
-                        id: id.to_owned(),
-                        error: error(&output),
-                        log: log_path(&desktop, id),
+            if let Some(Running { origin, .. }) = failed {
+                let stopped = Stopped {
+                    id: id.to_owned(),
+                    error: if signed_in {
+                        "Pipoca stopped by itself.".to_owned()
+                    } else {
+                        error(&output)
                     },
-                );
+                    log: log_path(&desktop, id),
+                };
+
+                desktop
+                    .stopped
+                    .lock()
+                    .unwrap()
+                    .insert(id.to_owned(), stopped.clone());
+
+                let _ = app.emit("stopped", stopped);
+                show_stopped(app, origin.as_ref());
             }
 
             return;
         }
 
         thread::sleep(Duration::from_millis(200));
+    }
+}
+
+// A page of the server that stopped can't say so, and neither can a hidden
+// window. One that shows another server is left alone.
+fn show_stopped(app: &AppHandle, origin: Option<&Url>) {
+    let Some(window) = main_window(app) else {
+        return;
+    };
+
+    let shown = window.url().ok().map(|url| url.origin());
+    let launcher = app.state::<Desktop>().launcher.lock().unwrap().clone();
+
+    if shown == launcher.map(|url| url.origin()) {
+        let _ = window.show();
+    } else if shown == origin.map(Url::origin) || !window.is_visible().unwrap_or(true) {
+        show_launcher(app);
     }
 }
 
@@ -673,6 +706,7 @@ fn main() {
                 path: login_path(),
                 signing_in: Mutex::new(HashMap::new()),
                 first: Mutex::new(first),
+                stopped: Mutex::new(HashMap::new()),
             });
             app.manage(update::Updates::default());
 

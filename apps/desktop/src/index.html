@@ -371,6 +371,13 @@
         await render();
       });
 
+      function noteStopped({ id, error, log }) {
+        notes.set(id, {
+          text: `${error}\nThe whole log is in ${log}`,
+          failed: true,
+        });
+      }
+
       async function render() {
         const { connections, running, signingIn, home, update } =
           await invoke("list");
@@ -558,10 +565,7 @@
           return;
         }
 
-        notes.set(payload.id, {
-          text: `${payload.error}\nThe whole log is in ${payload.log}`,
-          failed: true,
-        });
+        noteStopped(payload);
         render();
       });
 
@@ -574,7 +578,9 @@
         render();
       });
 
-      invoke("list").then(({ connections, first }) => {
+      invoke("list").then(({ connections, first, stopped }) => {
+        stopped.forEach(noteStopped);
+
         const only = connections.find(({ id }) => id === first);
 
         if (only !== undefined) {

@@ -22,7 +22,13 @@ interface Page {
 }
 
 // The page as the app shows it, with the app's side answered here.
-function open({ first }: { readonly first: string | null }): Page {
+function open({
+  first,
+  stopped = [],
+}: {
+  readonly first: string | null;
+  readonly stopped?: readonly unknown[];
+}): Page {
   const window = new Window({
     settings: {
       enableJavaScriptEvaluation: true,
@@ -44,6 +50,7 @@ function open({ first }: { readonly first: string | null }): Page {
         home: "/Users/pedro",
         update: null,
         first: once,
+        stopped,
       };
 
       once = null;
@@ -118,6 +125,23 @@ test("lists the connections when asked for them", async () => {
   await until(() => page.text().includes("Pick where your Sessions run."));
 
   expect(page.asked).toEqual([]);
+});
+
+test("says that a server stopped by itself while the window showed its pages", async () => {
+  const page = open({
+    first: null,
+    stopped: [
+      {
+        id: "this-mac",
+        error: "Pipoca stopped by itself.",
+        log: "/logs/this-mac.log",
+      },
+    ],
+  });
+
+  await until(() => page.text().includes("Pipoca stopped by itself."));
+
+  expect(page.text()).toContain("The whole log is in /logs/this-mac.log");
 });
 
 test("moves to another port when a program has Pipoca's", async () => {
