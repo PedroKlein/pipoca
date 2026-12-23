@@ -4612,6 +4612,32 @@ test("previews a page the Session opened in a browser at its own origin", async 
   await app.stop(true);
 });
 
+test("previews under localhost when Pipoca is opened at its loopback address", async () => {
+  const app = localApp();
+  const port = app.port ?? 0;
+  const session = await openedPage(`http://localhost:${String(port)}/`);
+
+  const openedAt = async (host: string): Promise<string | null> => {
+    const opened = await server.api(
+      `/api/sessions/${session.id}/previews/${String(port)}`,
+      { headers: { host }, redirect: "manual" },
+    );
+
+    const location = opened.headers.get("location");
+
+    return location === null ? null : new URL(location).host;
+  };
+
+  const own = server.url.port;
+  const preview = `${String(port)}--${session.id}.localhost:${own}`;
+
+  expect(await openedAt(`127.0.0.1:${own}`)).toBe(preview);
+  expect(await openedAt(`[::1]:${own}`)).toBe(preview);
+  expect(await openedAt(`192.168.1.4:${own}`)).toBeNull();
+
+  await app.stop(true);
+});
+
 test("keeps a preview's app from setting cookies for Pipoca's host or by its names", async () => {
   const app = localApp();
   const port = app.port ?? 0;
