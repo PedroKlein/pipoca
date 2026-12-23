@@ -11,6 +11,7 @@ import type { ReactElement, SubmitEvent } from "react";
 import { inDesktopApp } from "../desktop-app";
 import { request } from "../data/client";
 import { useAction } from "../data/hooks";
+import { keepOpenedLink } from "./opened-link";
 import { Welcome, SetupAccount } from "./setup-account";
 
 // The first user comes from the one-time link in the server's log (ADR 0034).
@@ -42,7 +43,11 @@ export function SignInPage({
           },
         }));
 
-    location.replace("/");
+    if (linkToken === undefined) {
+      location.reload();
+    } else {
+      location.replace("/");
+    }
   });
 
   const error = signIn.error;
@@ -98,6 +103,10 @@ export function SignInPage({
               key={path}
               variant="primary"
               onClick={() => {
+                if (linkToken === undefined) {
+                  keepOpenedLink();
+                }
+
                 location.assign(path);
               }}
             >

@@ -7,6 +7,7 @@ import { AppSignIn, pendingAppSignIn } from "./setup/app-sign-in";
 import { JoinPage } from "./setup/join";
 import { loadPlugins } from "./plugins";
 import { parse } from "./router";
+import { restoreOpenedLink } from "./setup/opened-link";
 import { SignInPage } from "./setup/sign-in";
 import { followTheme } from "./theme";
 
@@ -37,6 +38,7 @@ if (status === undefined) {
     <AppSignIn challenge={appChallenge} user={status.user.name} />,
   );
 } else {
+  restoreOpenedLink();
   await loadPlugins().catch(() => undefined);
 
   const setup = await request("me.setup").catch((): SetupState => ({

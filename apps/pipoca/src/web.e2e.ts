@@ -9307,6 +9307,57 @@ test("signs out and back in with the password", async () => {
   await page.getByRole("button", { name: "New session" }).waitFor();
 });
 
+test("opens the link someone followed once they sign in with a password or single sign-on", async () => {
+  const link = new URL("/#settings/general", server.url).href;
+  const context = await browser.newContext();
+
+  try {
+    const tab = await context.newPage();
+    tab.setDefaultTimeout(10_000);
+
+    await tab.goto(link);
+    await tab.getByLabel("Name").fill("pedro");
+    await tab.getByLabel("Password").fill("correct horse");
+    await tab.getByRole("button", { name: "Sign in" }).click();
+    await tab.getByRole("heading", { name: "General" }).waitFor();
+    expect(tab.url()).toBe(link);
+
+    await context.clearCookies();
+
+    await tab.route("**/api/auth", async (route) => {
+      const response = await route.fetch();
+      const status = (await response.json()) as object;
+
+      await route.fulfill({
+        response,
+        json: { ...status, logins: [{ label: "Corp", path: "/corp" }] },
+      });
+    });
+
+    await tab.route("**/corp", async (route) => {
+      await context.request.post(
+        new URL("/api/auth/session", server.url).href,
+        {
+          data: { name: "pedro", password: "correct horse" },
+          headers: { origin: server.url.origin },
+        },
+      );
+
+      await route.fulfill({
+        contentType: "text/html",
+        body: `<script>location.replace("/")</script>`,
+      });
+    });
+
+    await tab.reload();
+    await tab.getByRole("button", { name: "Corp" }).click();
+    await tab.getByRole("heading", { name: "General" }).waitFor();
+    expect(tab.url()).toBe(link);
+  } finally {
+    await context.close();
+  }
+}, 30_000);
+
 test("opens a page the Session opened in a browser through its preview", async () => {
   const app = Bun.serve({
     hostname: "127.0.0.1",
