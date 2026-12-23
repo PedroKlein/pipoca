@@ -181,6 +181,8 @@ async function prepareCheckout(
   }
 }
 
+const inFolderMark = (dir: string): string => `${dir}.in-folder`;
+
 async function addWorktree(
   workspace: Extract<Workspace, { kind: "worktree" }>,
   { dir, folders }: WorkspaceOptions,
@@ -195,9 +197,14 @@ async function addWorktree(
   }
 
   // Like Claude Code, a folder that isn't a git checkout can't have a
-  // worktree, so Pi works in the folder itself.
-  if (!(await isCheckout(folder))) {
+  // worktree, so Pi works in the folder itself, and keeps to it when it
+  // becomes a checkout later, such as by Pi's own git init.
+  const inFolder = inFolderMark(dir);
+
+  if ((await exists(inFolder)) || !(await isCheckout(folder))) {
     log("not a git checkout, working in the folder", { folder });
+    await mkdir(dirname(dir), { recursive: true });
+    await writeFile(inFolder, "");
 
     return { path: folder, base: null };
   }
@@ -521,6 +528,8 @@ async function removeCheckout(
       return { outcome: "kept", reason };
     }
   }
+
+  await rm(inFolderMark(dir), { force: true });
 
   if (orphaned) {
     await rm(dir, { recursive: true, force: true });
