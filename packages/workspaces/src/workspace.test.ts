@@ -1169,6 +1169,31 @@ test("removes a clean worktree and its branch and brings it back from the pushed
   expect(await git(dir, "branch", "--show-current")).toBe("pipoca/s1");
 });
 
+test("goes on in a folder that became a checkout after its Session started there", async () => {
+  const dir = join(root, "workspaces", "s1");
+  const plain = join(root, "plain");
+  await mkdir(plain);
+
+  const workspace: Workspace = {
+    kind: "worktree",
+    path: plain,
+    branch: "pipoca/s1",
+  };
+
+  const prepared = async (): Promise<string> =>
+    (await prepareWorkspace(workspace, { dir, folders: [plain] }, noLog)).cwd;
+
+  const first = await prepared();
+  await git(plain, "init", "--initial-branch=main");
+  await commit(plain, "built.txt");
+
+  expect(await prepared()).toBe(first);
+
+  await removeWorkspace(workspace, { dir, force: false }, noLog);
+  expect((await stat(join(plain, "built.txt"))).isFile()).toBe(true);
+  expect(await readdir(join(root, "workspaces"))).toEqual([]);
+});
+
 test("keeps a worktree with work git would lose unless forced", async () => {
   const checkout = await checkoutWithRemote();
 
