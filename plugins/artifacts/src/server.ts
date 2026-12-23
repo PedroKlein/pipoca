@@ -2998,6 +2998,9 @@ export const server = defineServer(
             minItems: 1,
             maxItems: 100,
           }),
+          // For threads Pi heard of but didn't deal with, such as when its
+          // turn failed.
+          again: Type.Optional(Type.Boolean()),
         }),
         changes: ["artifacts"],
       },
@@ -3014,7 +3017,11 @@ export const server = defineServer(
         }
 
         // Pi already has the threads it was sent, so a repeat sends nothing.
-        const fresh = threads.filter((each) => each.sent_to_pi === 0);
+        const fresh = threads.filter(
+          (each) =>
+            each.sent_to_pi === 0 ||
+            (body.again === true && each.told_at !== null),
+        );
 
         if (fresh.length > 0) {
           ask(toSession, fresh, caller.person.id);
@@ -3592,7 +3599,8 @@ export const server = defineServer(
     );
 
     // The threads people asked Pi in since it last read them, oldest first,
-    // with their replies. Only the ones returned count as read.
+    // with their replies. Only the ones returned count as read, and Pi
+    // isn't told of those once its turn ends.
     routes.post(
       "session/comments/sent",
       { auth: "session", changes: ["artifacts"] },
@@ -3612,7 +3620,8 @@ export const server = defineServer(
         store.transaction(() => {
           for (const each of shown) {
             store.run(
-              "update artifacts_comments set read_at = ? where id = ?",
+              "update artifacts_comments set read_at = ?, told_at = coalesce(told_at, ?) where id = ?",
+              now,
               now,
               each.id,
             );

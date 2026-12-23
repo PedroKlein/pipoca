@@ -184,16 +184,14 @@ export function ThreadView({
     }
   }, [top.id, replies.length]);
 
-  const resolve = (): void => {
+  const act = (path: string, body: object, said: string): void => {
     setProblem(undefined);
     setBusy(true);
 
     void api
-      .post(`artifacts/${artifact.id}/comments/${top.id}/resolve`, {
-        resolved: !top.resolved,
-      })
+      .post(`artifacts/${artifact.id}/comments/${path}`, body)
       .then(() => {
-        onSaid(top.resolved ? "Reopened" : "Resolved");
+        onSaid(said);
         onChanged();
       })
       .catch((error: unknown) => {
@@ -229,9 +227,35 @@ export function ThreadView({
             Sent to Pi
           </span>
         )}
+        {top.sentBy !== null && !top.resolved && artifact.askable && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              act(
+                "send",
+                { threads: [top.id], again: true },
+                "Sent to Pi again",
+              );
+            }}
+          >
+            Send again
+          </Button>
+        )}
         {top.resolved && <Badge state="done">Resolved</Badge>}
         {canComment && (
-          <Button size="sm" disabled={busy} onClick={resolve}>
+          <Button
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              act(
+                `${top.id}/resolve`,
+                { resolved: !top.resolved },
+                top.resolved ? "Reopened" : "Resolved",
+              );
+            }}
+          >
             {top.resolved ? "Reopen" : "Resolve"}
           </Button>
         )}
