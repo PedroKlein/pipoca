@@ -126,6 +126,10 @@ export const server = defineServer(
 
     const start = (environment: Environment, own: LocalSettings): void => {
       const { command, serverUrl, dataDir } = provide.runtime();
+
+      // A server that was killed leaves its runner behind, and two under one
+      // name take each other's Sessions.
+      runners.revoke(environment.id, runnerName);
       const token = runners.token(environment.id, runnerName);
 
       const runner = Bun.spawn(
