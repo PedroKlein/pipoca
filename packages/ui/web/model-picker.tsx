@@ -423,7 +423,7 @@ export function ModelPicker({
       {open && (
         <div
           ref={panel}
-          style={anchored.style}
+          style={{ ...anchored.style, maxHeight: anchored.room }}
           role="dialog"
           aria-label={`Pick a ${label.toLowerCase()}`}
           className={cn(
