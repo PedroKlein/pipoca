@@ -598,6 +598,7 @@ export function serve(options: ServeOptions): {
     profiles: userProfiles,
     plugins: pluginHost,
     changes,
+    clock,
     checkStore: store.check,
     log: options.log,
     url: options.url,

@@ -694,6 +694,30 @@ test("lets go of runners that joined with an Environment's earlier key", async (
   ).toBe(401);
 });
 
+test("an archived Session's token works while it unloads, and not after", async () => {
+  const token = await runners.token("mac-1", "laptops");
+  const id = await startSession("/srv/a");
+
+  const work = await json<Work>(
+    asRunner(token, "/runner/work", { ...emptyPoll, folders: ["/srv/a"] }),
+  );
+
+  const status = async (holder: string | undefined): Promise<number> =>
+    (await asRunner(holder, `/runner/sessions/${id}/transcript`)).status;
+
+  await server.api(`/api/sessions/${id}`, {
+    method: "PATCH",
+    body: { archived: true },
+  });
+
+  expect(await status(work.start[0]?.token)).toBe(200);
+
+  await server.clock.advance(11 * 60_000);
+
+  expect(await status(work.start[0]?.token)).toBe(404);
+  expect(await status(token)).toBe(200);
+});
+
 test("keeps a Session's token while its runner polls, and drops it with the runner's", async () => {
   const day = 24 * 60 * 60_000;
 

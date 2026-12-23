@@ -1,5 +1,5 @@
 import type { PluginHost } from "@pipoca/pluginhost";
-import type { Log, RouteKey, ServerUse } from "@pipoca/protocol";
+import type { Clock, Log, RouteKey, ServerUse } from "@pipoca/protocol";
 import type { Profiles } from "@pipoca/profiles";
 import type { Sessions } from "@pipoca/sessions";
 import type { People, SignIn } from "@pipoca/people";
@@ -49,6 +49,7 @@ export interface ApiDeps {
   readonly plugins: PluginHost;
   readonly changes: Changes;
   readonly callers: Callers;
+  readonly clock: Clock;
   readonly checkStore: () => void;
   readonly log: Log;
   // The server's public URL, from --url.

@@ -94,6 +94,7 @@ function createHandler(
     profiles,
     plugins,
     changes,
+    clock: systemClock,
     checkStore,
     log,
   }).handle;
