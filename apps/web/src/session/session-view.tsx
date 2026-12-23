@@ -103,6 +103,7 @@ export function SessionView({
   const talk = session !== undefined && talks(session);
   const present = usePresence(sessionId, talk);
   const typed = useTyping(sessionId, talk);
+  const [sends, setSends] = useState(0);
   const [replying, setReplying] = useState<Replying>();
   const nameOf = usePersonName();
 
@@ -253,6 +254,7 @@ export function SessionView({
                   feed={feed}
                   place={place}
                   hidden={shown !== "chat"}
+                  sends={sends}
                   session={channel.session}
                   {...(talk &&
                     !watching &&
@@ -314,6 +316,7 @@ export function SessionView({
                     report={reportError}
                     onSend={() => {
                       setProblem(undefined);
+                      setSends((count) => count + 1);
                     }}
                     team={team}
                     talk={talk}
