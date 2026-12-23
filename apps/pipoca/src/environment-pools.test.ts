@@ -305,6 +305,28 @@ test("leaves idle Sessions be where a plugin starts another runner for one that 
   });
 });
 
+test("fails a Session whose process keeps dying soon after it starts", async () => {
+  await claimed("mac", { folders: ["/srv/a"] });
+  const id = await startSession("/srv/a");
+
+  for (let start = 1; start <= 3; start += 1) {
+    expect(ids(await claimed("mac", { folders: ["/srv/a"] }))).toEqual([id]);
+  }
+
+  expect(await claimed("mac", { folders: ["/srv/a"] })).toEqual([]);
+
+  const session = await json<Session>(server.api(`/api/sessions/${id}`));
+
+  expect(session.status).toBe("failed");
+  expect(session.error).toContain("3 times in a row");
+
+  await server.api(`/api/sessions/${id}/restart`, { body: {} });
+
+  for (let start = 1; start <= 3; start += 1) {
+    expect(ids(await claimed("mac", { folders: ["/srv/a"] }))).toEqual([id]);
+  }
+});
+
 test("sends an interrupted Session back to the runner it ran on", async () => {
   await claimed("mac-1");
 
