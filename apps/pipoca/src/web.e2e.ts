@@ -959,6 +959,28 @@ test("opens a long chat at its latest turns and draws older ones on scrolling up
   ).toBeGreaterThan(0);
 
   expect(await page.getByText("Show earlier messages").count()).toBe(0);
+
+  const atEnd =
+    "(() => { const box = document.querySelector('#chat').parentElement; return box.scrollHeight - box.scrollTop - box.clientHeight < 2; })()";
+
+  const jump = page.getByRole("button", { name: "Jump to latest" });
+
+  expect(await page.evaluate<boolean>(atEnd)).toBe(false);
+  await jump.click();
+  await jump.waitFor({ state: "detached" });
+  expect(await page.evaluate<boolean>(atEnd)).toBe(true);
+
+  await page.evaluate(
+    "document.querySelector('#chat').parentElement.scrollTo({ top: 0 })",
+  );
+
+  await jump.waitFor();
+  faux.setResponses([fauxAssistantMessage([fauxText("one more reply")])]);
+  await page.locator("#prompt-text").fill("one more");
+  await page.locator("#prompt-text").press("Enter");
+  await said.filter({ hasText: "one more reply" }).waitFor();
+  await jump.waitFor({ state: "detached" });
+  expect(await page.evaluate<boolean>(atEnd)).toBe(true);
 }, 60_000);
 
 test("folds what Pi said between steps into the turn's one line, in order", async () => {

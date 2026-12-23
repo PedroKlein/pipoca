@@ -1,9 +1,10 @@
 import { useNow } from "@pipoca/plugins/web";
 import type { MountedSession } from "@pipoca/plugins/web";
 import type { Quote } from "@pipoca/protocol";
-import { Mark } from "@pipoca/ui";
+import { Button, Icon, Mark } from "@pipoca/ui";
 import {
   type ReactElement,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -30,12 +31,15 @@ export function ChatView({
   session,
   place,
   hidden,
+  sends,
   onReply,
 }: {
   readonly feed: Feed;
   readonly session: MountedSession;
   readonly place: string;
   readonly hidden: boolean;
+  // How many messages were sent from here. Each one shows the chat's end.
+  readonly sends: number;
   // In team work, a message can quote the one it answers (ADR 0065).
   readonly onReply?: (quote: Quote) => void;
 }): ReactElement {
@@ -43,6 +47,7 @@ export function ChatView({
   const content = useRef<HTMLOListElement>(null);
   const atBottom = useRef(true);
   const top = useRef(0);
+  const [away, setAway] = useState(false);
   const nameOf = usePersonName();
 
   const shown = useMemo(
@@ -113,6 +118,21 @@ export function ChatView({
     hidden,
   ]);
 
+  const showLatest = useCallback((): void => {
+    const box = scroller.current;
+
+    if (box) {
+      atBottom.current = true;
+      box.scrollTop = box.scrollHeight;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (sends > 0) {
+      showLatest();
+    }
+  }, [sends, showLatest]);
+
   // Widgets drawn around the composer shrink the chat after it has scrolled,
   // and turns grow after it, as off-screen ones get drawn and diagrams,
   // images and folded tool runs take their size.
@@ -138,82 +158,98 @@ export function ChatView({
   }, [hidden]);
 
   return (
-    <div
-      ref={scroller}
-      onScroll={(event) => {
-        const box = event.currentTarget;
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={scroller}
+        onScroll={(event) => {
+          const box = event.currentTarget;
 
-        atBottom.current =
-          box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+          atBottom.current =
+            box.scrollHeight - box.scrollTop - box.clientHeight < 40;
 
-        top.current = box.scrollTop;
+          top.current = box.scrollTop;
+          setAway(!atBottom.current);
 
-        if (box.scrollTop < 200) {
-          showOlder();
-        }
-      }}
-      className="min-h-0 flex-1 overflow-y-auto"
-    >
-      {feed.header !== undefined && (
-        <header className="mx-auto max-w-chat px-4 pt-8">
-          <TerminalText text={feed.header} />
-        </header>
-      )}
-      {shown.length === 0 &&
-        !live &&
-        feed.session &&
-        feed.session.status !== "failed" && <Greeting place={place} />}
-      <ol
-        ref={content}
-        id={chatId}
-        className="mx-auto flex max-w-chat flex-col gap-5 px-4 pt-8 pb-10"
+          if (box.scrollTop < 200) {
+            showOlder();
+          }
+        }}
+        className="min-h-0 flex-1 overflow-y-auto"
       >
-        {start > 0 && (
-          <li className="self-center">
-            <button
-              type="button"
-              onClick={showOlder}
-              className="cursor-pointer text-label text-fg-dim hover:text-fg"
+        {feed.header !== undefined && (
+          <header className="mx-auto max-w-chat px-4 pt-8">
+            <TerminalText text={feed.header} />
+          </header>
+        )}
+        {shown.length === 0 &&
+          !live &&
+          feed.session &&
+          feed.session.status !== "failed" && <Greeting place={place} />}
+        <ol
+          ref={content}
+          id={chatId}
+          className="mx-auto flex max-w-chat flex-col gap-5 px-4 pt-8 pb-10"
+        >
+          {start > 0 && (
+            <li className="self-center">
+              <button
+                type="button"
+                onClick={showOlder}
+                className="cursor-pointer text-label text-fg-dim hover:text-fg"
+              >
+                Show earlier messages
+              </button>
+            </li>
+          )}
+          {shown.slice(start).map((turn, index) =>
+            turnItems({
+              turn,
+              tools: feed.tools,
+              last: start + index === shown.length - 1,
+              first: start + index === 0,
+              live,
+              now,
+              session,
+              onReply,
+            }),
+          )}
+          {(feed.session?.status === "queued" ||
+            feed.session?.status === "starting") && (
+            <WakeRow
+              session={feed.session}
+              resumes={feed.items.some((item) => item.role === "assistant")}
+            />
+          )}
+          {feed.thinking !== undefined && (
+            <li
+              data-role="thinking"
+              className="flex min-w-0 items-center gap-2 px-1 text-label text-fg-dim"
             >
-              Show earlier messages
-            </button>
-          </li>
-        )}
-        {shown.slice(start).map((turn, index) =>
-          turnItems({
-            turn,
-            tools: feed.tools,
-            last: start + index === shown.length - 1,
-            first: start + index === 0,
-            live,
-            now,
-            session,
-            onReply,
-          }),
-        )}
-        {(feed.session?.status === "queued" ||
-          feed.session?.status === "starting") && (
-          <WakeRow
-            session={feed.session}
-            resumes={feed.items.some((item) => item.role === "assistant")}
-          />
-        )}
-        {feed.thinking !== undefined && (
-          <li
-            data-role="thinking"
-            className="flex min-w-0 items-center gap-2 px-1 text-label text-fg-dim"
-          >
-            <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-working" />
-            <span className="shrink-0 font-medium text-working">Thinking</span>
-            <span className="truncate">{lastLine(feed.thinking)}</span>
-          </li>
-        )}
-        {feed.streaming !== undefined && (
-          <li data-role="assistant">
-            <Answer text={feed.streaming} />
-          </li>
-        )}
-      </ol>
+              <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-working" />
+              <span className="shrink-0 font-medium text-working">
+                Thinking
+              </span>
+              <span className="truncate">{lastLine(feed.thinking)}</span>
+            </li>
+          )}
+          {feed.streaming !== undefined && (
+            <li data-role="assistant">
+              <Answer text={feed.streaming} />
+            </li>
+          )}
+        </ol>
+      </div>
+      {away && (
+        <Button
+          iconOnly
+          aria-label="Jump to latest"
+          title="Jump to latest"
+          onClick={showLatest}
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 shadow-card"
+        >
+          <Icon name="chevron-down" className="size-4" />
+        </Button>
+      )}
     </div>
   );
 }
