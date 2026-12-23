@@ -1423,7 +1423,7 @@ function Shown({
             doc={doc}
             steers={steers}
             onStatus={(status, option) => {
-              put("status", { status, option });
+              put("status", { status, option, base: shown });
             }}
           />
         )}
@@ -1670,7 +1670,7 @@ function Shown({
             put("reviewers", { reviewers });
           }}
           onVerdict={(verdict) => {
-            put("review", { verdict });
+            put("review", { verdict, base: shown });
           }}
           onSinceApproval={
             approved === undefined
@@ -1691,13 +1691,14 @@ function Shown({
             put("vote", { option });
           }}
           onDecide={(option) => {
-            put("status", { status: "decided", option });
+            put("status", { status: "decided", option, base: shown });
           }}
           onSaveAsIs={() => {
             put("status", {
               status: "decided",
               option: doc.decision?.chosen?.key,
               ask: false,
+              base: shown,
             });
           }}
         />
