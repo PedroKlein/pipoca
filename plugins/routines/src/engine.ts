@@ -1240,7 +1240,7 @@ export function routinesEngine(context: Context): Routines {
     );
 
     store.run(
-      "delete from routines_runs where owner_user_id is ? and name = ? and id not in (select id from routines_runs where owner_user_id is ? and name = ? order by fired_at desc, rowid desc limit ?)",
+      "delete from routines_runs where owner_user_id is ? and name = ? and outcome not in ('running', 'queued') and id not in (select id from routines_runs where owner_user_id is ? and name = ? order by fired_at desc, rowid desc limit ?)",
       row.owner_user_id,
       name,
       row.owner_user_id,
