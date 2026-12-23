@@ -84,6 +84,7 @@ jobs:
           ! helm template pipoca deploy/helm/pipoca | grep -iE 'istio|kyma|APIRule'
           ! helm template pipoca deploy/helm/pipoca | grep -F 'kind: Ingress'
           helm template pipoca deploy/helm/pipoca --set ingress.enabled=true --set url=https://pi.example.com --show-only templates/ingress.yaml | grep -F 'host: "pi.example.com"'
+          helm template pipoca deploy/helm/pipoca --set ingress.enabled=true --set ingress.host=pi.example.com --show-only templates/ingress.yaml | grep -F 'host: "pi.example.com"'
       - run: helm dependency build deploy/helm/pipoca-kyma
       - name: The Kyma chart's APIRule keeps runners and MCP out unless asked
         run: |
