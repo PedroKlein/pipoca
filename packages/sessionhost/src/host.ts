@@ -523,6 +523,16 @@ export async function hostSession(
       )
     : Promise.resolve();
 
+  // Read before any command arrives, since a message sent while the Session
+  // started is waiting and would count as its first.
+  const firstMessage = session.sessionManager
+    .getEntries()
+    .some(({ type }) => type === "message")
+    ? null
+    : (options.firstMessage ?? null);
+
+  const begun = Promise.withResolvers<undefined>();
+
   const detach = stream.commands((command) => {
     if (command.type === "preview") {
       pages.connect(command);
@@ -616,7 +626,7 @@ export async function hostSession(
       return;
     }
 
-    (command.type === "message" ? trusting : Promise.resolve())
+    (command.type === "message" ? begun.promise : Promise.resolve())
       .then(async () => run(session, command))
       .then(
         async () => {
@@ -649,27 +659,33 @@ export async function hostSession(
 
   let stopped = false;
 
-  const firstMessage = options.firstMessage ?? null;
-  if (
-    firstMessage !== null &&
-    !session.sessionManager.getEntries().some(({ type }) => type === "message")
-  ) {
-    void trusting.then(async () => {
-      if (stopped) {
-        return;
-      }
+  void trusting.then(async () => {
+    // An extension's command may run for as long as it likes.
+    if (firstMessage?.startsWith("/") === true) {
+      begun.resolve(undefined);
+    }
 
-      await session.prompt(firstMessage).catch((error: unknown) => {
-        log("first message failed", { error: String(error) });
+    if (firstMessage !== null && !stopped) {
+      await session
+        .prompt(firstMessage, {
+          streamingBehavior: "followUp",
+          preflightResult: () => {
+            begun.resolve(undefined);
+          },
+        })
+        .catch((error: unknown) => {
+          log("first message failed", { error: String(error) });
 
-        live.push({
-          type: "notify",
-          level: "error",
-          message: `first message failed: ${String(error)}`,
+          live.push({
+            type: "notify",
+            level: "error",
+            message: `first message failed: ${String(error)}`,
+          });
         });
-      });
-    });
-  }
+    }
+
+    begun.resolve(undefined);
+  });
 
   return {
     stop: async () => {

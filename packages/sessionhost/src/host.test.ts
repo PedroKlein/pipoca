@@ -3283,6 +3283,44 @@ test("runs a defined Session part's tools in Pi, with its config, its api and pu
   });
 });
 
+test("takes its first message before one sent while it started", async () => {
+  const { faux, models } = await fauxModels(root);
+
+  faux.setResponses([
+    fauxAssistantMessage([fauxText("one")]),
+    fauxAssistantMessage([fauxText("two")]),
+  ]);
+
+  const fake = fakeStream();
+
+  const hosted = await hostSession(
+    sessionOptions(root, { models, firstMessage: "kick off" }),
+    {
+      ...fake.stream,
+      commands: (listener) => {
+        const detach = fake.stream.commands(listener);
+        fake.send({ type: "message", text: "and the docs", actor: "user:1" });
+
+        return detach;
+      },
+    },
+    () => undefined,
+    noTerminal,
+  );
+
+  const asked = (): string[] =>
+    ["kick off", "and the docs"]
+      .map((text) => ({ text, at: fake.lines.join("\n").indexOf(text) }))
+      .filter(({ at }) => at >= 0)
+      .sort((a, b) => a.at - b.at)
+      .map(({ text }) => text);
+
+  await fake.waitFor(() => fake.lines.join("\n").includes("and the docs"));
+  await hosted.stop();
+
+  expect(asked()).toEqual(["kick off", "and the docs"]);
+});
+
 test("starts with its first message, its system prompt text, how to talk in the chat and plugins' extensions", async () => {
   const { faux, models } = await fauxModels(root);
 
