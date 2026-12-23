@@ -523,6 +523,12 @@ function Editor({
 
   const save = (): void => {
     const target = name ?? newName.trim();
+
+    const query = new URLSearchParams({
+      group,
+      ...(name === undefined && { create: "true" }),
+    }).toString();
+
     let value: unknown;
 
     try {
@@ -535,7 +541,7 @@ function Editor({
 
     api
       .put(
-        `${scope.prefix}routines/${encodeURIComponent(target)}?group=${encodeURIComponent(group)}`,
+        `${scope.prefix}routines/${encodeURIComponent(target)}?${query}`,
         value,
       )
       .then(

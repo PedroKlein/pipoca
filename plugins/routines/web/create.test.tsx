@@ -407,7 +407,7 @@ test("one sentence is drafted into a sentence with chips, in the group and Profi
   );
 
   expect(asked.find(({ method }) => method === "PUT")).toMatchObject({
-    url: "/api/ext/routines/routines/docs-from-merges?group=shop",
+    url: "/api/ext/routines/routines/docs-from-merges?create=true&group=shop",
     body: {
       ...drafted,
       do: {
@@ -471,7 +471,7 @@ test("saving a draft goes through the normal save, which says what doesn't fit",
   );
 
   expect(asked.find(({ method }) => method === "PUT")).toMatchObject({
-    url: "/api/ext/routines/routines/docs",
+    url: "/api/ext/routines/routines/docs?create=true",
     body: drafted,
   });
 
@@ -660,7 +660,7 @@ test("an event is picked as chips whose menus hold what it has, and Only if open
   );
 
   expect(asked.find(({ method }) => method === "PUT")).toMatchObject({
-    url: "/api/ext/routines/routines/docs?test=h1",
+    url: "/api/ext/routines/routines/docs?create=true&test=h1",
     body: {
       title: "Docs",
       when: [
