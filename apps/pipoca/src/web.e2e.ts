@@ -1574,6 +1574,8 @@ test("starts a session with the task from the New session form", async () => {
 test("starts a session from home, and remembers a switch to the assistant", async () => {
   faux.setResponses([fauxAssistantMessage([fauxText("on it")])]);
   await page.goto(server.url.href);
+  await page.evaluate("localStorage.removeItem('pipoca.home')");
+  await page.reload();
 
   await page
     .getByRole("heading", { name: "What should Pi work on?" })
