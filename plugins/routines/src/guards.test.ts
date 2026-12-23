@@ -207,6 +207,47 @@ test("a run's time limit counts from when it starts running, not while it is que
   expect(await outcomes(t, "one")).toEqual(["failed", "ok"]);
 });
 
+test("a paused routine starts neither the runs it queued nor the events it gathered, and takes up its queue once resumed", async () => {
+  await using t = await started();
+  await environment(t);
+
+  await save(t, "one", {
+    title: "One at a time",
+    when: [{ kind: "event", event: "git-hosts.issue" }],
+    do: work,
+    sameWork: { whileRunning: "queue" },
+  });
+
+  const first = await runNow(t, "one");
+  await runNow(t, "one");
+  await t.as("ana").post("routines/one/pause");
+
+  await t.tool(
+    "end_run",
+    { result: "done", summary: "-" },
+    { session: await t.attach(first.sessionId ?? "") },
+  );
+
+  expect(await outcomes(t, "one")).toEqual(["queued", "ok"]);
+
+  await t.as("ana").post("routines/one/resume");
+  expect(await outcomes(t, "one")).toEqual(["running", "ok"]);
+
+  await save(t, "each", {
+    title: "Each issue",
+    when: [{ kind: "event", event: "git-hosts.issue" }],
+    do: work,
+  });
+
+  issue(1);
+  await t.as("ana").post("routines/each/pause");
+  await t.clock.advance("1m");
+
+  expect((await detail(t, "each")).runs).toMatchObject([
+    { outcome: "skipped", reason: "the routine is paused" },
+  ]);
+});
+
 test("a failed run starts again after 1 and then 10 minutes, and a run with its retries counts as one failure", async () => {
   await using t = await started();
   await environment(t);
