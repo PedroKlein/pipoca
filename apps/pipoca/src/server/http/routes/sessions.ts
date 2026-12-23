@@ -239,14 +239,19 @@ export function sessionRoutes({
         ),
       );
 
-      return sseResponse((s) => {
+      return sseResponse((s, end) => {
+        const closed = people.connected(caller.id, end);
+
         send = (event) => {
           s(event, event.type === "entry" ? String(event.line) : undefined);
         };
 
         watch.replay.forEach(send);
 
-        return watch.stop;
+        return () => {
+          closed();
+          watch.stop();
+        };
       });
     },
     "sessions.update": ({
@@ -331,11 +336,18 @@ export function sessionRoutes({
     "sessions.presence": ({ params: { id }, caller }) => {
       seen(id, caller);
 
-      return sseResponse((send) =>
-        present.join(id, caller.id, (watching) => {
+      return sseResponse((send, end) => {
+        const closed = people.connected(caller.id, end);
+
+        const leave = present.join(id, caller.id, (watching) => {
           send(watching);
-        }),
-      );
+        });
+
+        return () => {
+          closed();
+          leave();
+        };
+      });
     },
     "sessions.presence.typing": ({ params: { id }, caller }) => {
       reached(id, caller, canSteer);

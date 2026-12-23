@@ -293,6 +293,8 @@ alter table runner_models add column reasoning integer check (reasoning in (0, 1
 create unique index users_username on users (username) where username is not null;`,
   // How long a Session in it stays idle before it sleeps (ADR 0088).
   "alter table environments add column sleep_minutes integer not null default 30 check (sleep_minutes >= 0);",
+  // When an admin turned a person's access off, null while they have it.
+  "alter table users add column access_ended_at integer;",
 ];
 
 export const kernelSchema: Schema = { owner: "kernel", sql, migrations };

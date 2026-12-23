@@ -8,10 +8,24 @@ interface UserRow {
   readonly id: string;
   readonly name: string;
   readonly admin: number;
+  readonly access_ended_at?: number | null;
 }
 
 function userOfRow(row: UserRow | undefined): User | undefined {
-  return row && { id: row.id, name: row.name, admin: row.admin === 1 };
+  return (
+    row && {
+      id: row.id,
+      name: row.name,
+      admin: row.admin === 1,
+      ...accessOf(row),
+    }
+  );
+}
+
+function accessOf({
+  access_ended_at: endedAt = null,
+}: Pick<UserRow, "access_ended_at">): Pick<User, "accessOff"> {
+  return endedAt === null ? {} : { accessOff: true };
 }
 
 interface InviteRow {
@@ -40,15 +54,15 @@ export function peopleStore(db: DatabaseSync, clock: Clock): PeopleStore {
   const countUsers = db.prepare("select count(*) as n from users");
 
   const selectUser = db.prepare(
-    "select id, name, password_hash, created_at, admin from users where name = ?",
+    "select id, name, password_hash, created_at, admin, access_ended_at from users where name = ?",
   );
 
   const selectUserById = db.prepare(
-    "select id, name, admin from users where id = ?",
+    "select id, name, admin, access_ended_at from users where id = ?",
   );
 
   const selectUsers = db.prepare(
-    "select id, name, admin, email, username, display_name from users order by created_at",
+    "select id, name, admin, email, username, display_name, access_ended_at from users order by created_at",
   );
 
   const selectAccount = db.prepare(
@@ -83,8 +97,12 @@ export function peopleStore(db: DatabaseSync, clock: Clock): PeopleStore {
 
   const updateAdmin = db.prepare("update users set admin = ? where id = ?");
 
+  const updateAccessEnded = db.prepare(
+    "update users set access_ended_at = ? where id = ?",
+  );
+
   const selectPeople = db.prepare(
-    "select id, name, admin, setup_finished_at, last_active_at from users order by created_at",
+    "select id, name, admin, setup_finished_at, last_active_at, access_ended_at from users order by created_at",
   );
 
   const updateLastActive = db.prepare(
@@ -215,6 +233,7 @@ export function peopleStore(db: DatabaseSync, clock: Clock): PeopleStore {
             password_hash: string | null;
             created_at: number;
             admin: number;
+            access_ended_at: number | null;
           }
         | undefined;
 
@@ -225,6 +244,7 @@ export function peopleStore(db: DatabaseSync, clock: Clock): PeopleStore {
           admin: row.admin === 1,
           passwordHash: row.password_hash ?? "",
           createdAt: iso(row.created_at),
+          ...accessOf(row),
         }
       );
     },
@@ -313,7 +333,11 @@ export function peopleStore(db: DatabaseSync, clock: Clock): PeopleStore {
         admin: row.admin === 1,
         settingUp: row.setup_finished_at === null,
         lastActive: isoOrNull(row.last_active_at),
+        ...accessOf(row),
       })),
+    setAccess: (id, on) => {
+      updateAccessEnded.run(on ? null : clock.now(), id);
+    },
     setLastActive: (id, at) => {
       updateLastActive.run(ms(at), id);
     },

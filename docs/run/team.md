@@ -52,6 +52,14 @@ Then comes your own setup, which everyone does: your code hosts, your models and
 
 A browser stays signed in for 30 days. Ten wrong passwords for a name from one address lock that name there until 15 minutes after the first of them, and 50 wrong passwords from one address, for any names, lock that address.
 
+### Turn off someone's access
+
+When someone leaves, open **···** on their row in Settings > People and pick **Turn off access**. They are signed out everywhere, their access tokens are deleted, their machines are let go and their own Sessions stop. Everything they made stays, and so does their name on it. Team work they started goes on.
+
+**Turn on access** in the same place lets them in again. Their machines can join again with the same key, and a Session that was busy goes on where it stopped. They need new access tokens.
+
+Single sign-on doesn't let them back in either: access stays off until an admin turns it on.
+
 ## Where Sessions run
 
 Each person's Sessions run on runners only they use, so one person's credentials never share a machine with another's ([ADR 0049](../adr/0049-personal-environments-and-templates.md)):

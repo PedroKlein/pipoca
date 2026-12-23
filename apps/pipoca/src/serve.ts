@@ -377,6 +377,7 @@ export function serve(options: ServeOptions): {
     gitLogins: (owner, session) => pluginHost.gitLogins(owner, session),
     teamMessagesRead: team.messagesRead,
     names: (person) => people.userById(person)?.name,
+    hasAccess: (person) => people.hasAccess(person),
     log: options.log,
     timer: options.timer ?? systemTimer,
     docs: sessionDocs(
@@ -426,6 +427,9 @@ export function serve(options: ServeOptions): {
   const runners = new RunnerCredentials(store.credentials, {
     clock,
     runnerTokenDays: () => ownConfig().runnerTokenDays,
+    mayJoin: (ownerId) => ownerId === "team" || people.hasAccess(ownerId),
+    ownerOf: (provider) =>
+      environments.all().find((each) => each.provider === provider)?.ownerId,
   });
 
   const auth = { people, signIn, runners };
@@ -504,7 +508,9 @@ export function serve(options: ServeOptions): {
       startSession: (userId, request) => {
         const user = people.userById(userId);
 
-        return user && signIn.startSession(user, request);
+        return user === undefined || user.accessOff === true
+          ? undefined
+          : signIn.startSession(user, request);
       },
     },
     ...(folder && {

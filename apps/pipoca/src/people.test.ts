@@ -11,6 +11,7 @@ import type {
   Joined,
   Person,
   Session,
+  Work,
 } from "@pipoca/protocol";
 import { protocolVersion, versionHeader } from "@pipoca/protocol";
 import { definePlugin, defineServer } from "@pipoca/plugins";
@@ -886,4 +887,97 @@ test("a team Project follows who sees and steers its coordinator, and a fresh on
       server.as(anas)(`/api/sessions/${anasFresh.coordinatorId}`),
     ),
   ).toMatchObject({ access: { kind: "team" }, startedBy: anaId });
+});
+
+test("turning a person's access off stops their sign-in, machine and Sessions, and on brings them back", async () => {
+  const anas = await ana();
+
+  const { key } = await json<Environment & { key: string }>(
+    server.as(anas)("/api/environments", { body: { name: "laptop" } }),
+  );
+
+  const runner = async (
+    path: string,
+    secret: string,
+    body: unknown,
+  ): Promise<Response> =>
+    fetch(new URL(path, server.url), {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        [versionHeader]: String(protocolVersion),
+        authorization: `Bearer ${secret}`,
+      },
+      body: JSON.stringify(body),
+    });
+
+  const { token } = await json<Joined>(
+    runner("/runner/join", key, { name: "laptop" }),
+  );
+
+  const poll = { running: [], folders: [root], models: [] };
+
+  const claim = async (): Promise<readonly string[]> =>
+    (await json<Work>(runner("/runner/work", token, poll))).start.map(
+      ({ sessionId }) => sessionId,
+    );
+
+  const running = await session(anas);
+  expect(await claim()).toEqual([running.id]);
+
+  const events = await server.as(anas)("/api/changes");
+
+  const { id } =
+    (await json<Person[]>(server.api("/api/people"))).find(
+      ({ name }) => name === "ana",
+    ) ?? {};
+
+  const access = async (on: boolean): Promise<Response> =>
+    server.api(`/api/people/${id ?? ""}`, {
+      method: "PATCH",
+      body: { access: on },
+    });
+
+  expect(await (await access(false)).json()).toMatchObject({ accessOff: true });
+
+  await events.text();
+
+  expect((await server.as(anas)("/api/sessions")).status).toBe(401);
+  expect((await runner("/runner/work", token, poll)).status).toBe(401);
+
+  expect((await runner("/runner/join", key, { name: "laptop-2" })).status).toBe(
+    401,
+  );
+
+  const stopped = await json<Session[]>(server.api("/api/sessions?scope=all"));
+  expect(stopped).toMatchObject([{ id: running.id, status: "interrupted" }]);
+
+  const signIn = async (): Promise<Response> =>
+    fetch(new URL("/api/auth/session", server.url), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "ana", password: "battery staple" }),
+    });
+
+  const refused = await signIn();
+  expect(refused.status).toBe(403);
+  expect(await refused.json()).toMatchObject({ error: "access_off" });
+
+  expect(await (await access(true)).json()).not.toHaveProperty("accessOff");
+
+  expect((await signIn()).status).toBe(200);
+  expect(await claim()).toEqual([running.id]);
+});
+
+test("an admin can't turn off their own access", async () => {
+  await server.signedIn();
+  const [me] = await json<Person[]>(server.api("/api/people"));
+
+  const response = await server.api(`/api/people/${me?.id ?? ""}`, {
+    method: "PATCH",
+    body: { access: false },
+  });
+
+  expect(response.status).toBe(409);
+  expect((await server.api("/api/people")).status).toBe(200);
 });

@@ -1,7 +1,7 @@
 import type { Session } from "@pipoca/protocol";
 import { Avatar, Icon, Menu, plural } from "@pipoca/ui";
 import { type ReactElement, useEffect } from "react";
-import { useDisplayName, useQuery } from "../data/hooks";
+import { useDisplayName, useQuery, useTeammates } from "../data/hooks";
 import { sessionBadge } from "../names";
 import { href, navigate } from "../router";
 
@@ -77,7 +77,7 @@ export function WorkspaceSwitcher({
 }): ReactElement {
   const you = useDisplayName();
   const team = useQuery("settings.team").data?.name ?? "Team";
-  const people = useQuery("people.list").data;
+  const people = useTeammates();
 
   const own = useQuery("sessions.list", {
     query: { archived: false, plugins: true },

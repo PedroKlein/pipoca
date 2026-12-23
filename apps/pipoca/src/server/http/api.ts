@@ -53,7 +53,9 @@ export function createApi(deps: Omit<ApiDeps, "callers">): Router {
         actor,
         id,
         admin:
-          behalf?.mayAdmin !== false && people.userById(id)?.admin === true,
+          behalf?.mayAdmin !== false &&
+          people.userById(id)?.admin === true &&
+          people.hasAccess(id),
         team: behalf?.team === true,
       };
     },

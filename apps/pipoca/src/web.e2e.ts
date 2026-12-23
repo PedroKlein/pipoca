@@ -3217,6 +3217,45 @@ test("invites someone by email, who joins with their link and a password", async
   await page.getByRole("row", { name: "bea", exact: true }).waitFor();
 }, 30_000);
 
+test("turns someone's access off, which signs them out where they are, and on again", async () => {
+  await page.goto(server.url.href);
+  await openSettings("People");
+
+  const bea = page.getByRole("row", { name: "bea", exact: true });
+  const context = await browser.newContext();
+
+  try {
+    const tab = await context.newPage();
+
+    const signIn = async (): Promise<void> => {
+      await tab.getByLabel("Name").fill("bea");
+      await tab.getByLabel("Password").fill("correct horse");
+      await tab.getByRole("button", { name: "Sign in" }).click();
+    };
+
+    await tab.goto(server.url.href);
+    await signIn();
+    await tab.getByLabel("Password").waitFor({ state: "detached" });
+
+    await bea.getByRole("button", { name: "More for bea" }).click();
+    await page.getByRole("button", { name: "Turn off access" }).click();
+    await confirmIn("Turn off access");
+    await bea.getByText("Access off").waitFor();
+
+    await tab.getByLabel("Password").waitFor();
+    await signIn();
+    await tab.getByText("Your access to this server is turned off").waitFor();
+
+    await page.getByRole("button", { name: "Turn on access" }).click();
+    await bea.getByText("Access off").waitFor({ state: "detached" });
+
+    await tab.getByRole("button", { name: "Sign in" }).click();
+    await tab.getByLabel("Password").waitFor({ state: "detached" });
+  } finally {
+    await context.close();
+  }
+}, 30_000);
+
 test("chooses what new people get, and someone who joins picks an offered Profile in their setup", async () => {
   const shared = (await (
     await fetch(new URL("/api/profiles", server.url), {
