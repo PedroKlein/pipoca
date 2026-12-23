@@ -9,7 +9,12 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Environment, Session } from "@pipoca/protocol";
+import {
+  type Environment,
+  protocolVersion,
+  type Session,
+  versionHeader,
+} from "@pipoca/protocol";
 import { type PluginTest, testPlugin, until } from "@pipoca/testing";
 import type { LocalEnvironment } from "./settings";
 import { server } from "./server";
@@ -167,6 +172,43 @@ test("starts a solo install's runner on this machine with the server, once", asy
   await pt.clock.advance(passMs * 3);
 
   expect(await started()).toHaveLength(1);
+});
+
+test("lets go of the runner a killed server left behind", async () => {
+  const pt = await start({ solo: true });
+
+  const tokens = async (count: number): Promise<readonly string[]> => {
+    const lines = await until(
+      async () => {
+        await pt.clock.advance(passMs);
+
+        return started();
+      },
+      (each) => each.length === count,
+    );
+
+    return lines.map((line) => line.split(" ")[0] ?? "");
+  };
+
+  const answer = async (token = ""): Promise<number> =>
+    (
+      await pt.public().raw("/runner/sessions/none/tools?generation=1", {
+        method: "GET",
+        headers: {
+          [versionHeader]: String(protocolVersion),
+          authorization: `Bearer ${token}`,
+        },
+      })
+    ).status;
+
+  await tokens(1);
+  await pt.restart();
+  const [home] = await environments(pt);
+  await startSession(pt, home?.id ?? "");
+  const [left, own] = await tokens(2);
+
+  expect(await answer(left)).toBe(401);
+  expect(await answer(own)).not.toBe(401);
 });
 
 test("starts runners only for an Environment with settings, with its own capacity and folders", async () => {
