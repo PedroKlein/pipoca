@@ -56,7 +56,11 @@ export interface Cluster {
   >;
   // The claims of Sessions' own workspaces, by Session.
   readonly sessionClaims: () => Promise<
-    readonly { readonly name: string; readonly sessionId: string }[]
+    readonly {
+      readonly name: string;
+      readonly environmentId: string;
+      readonly sessionId: string;
+    }[]
   >;
   // A claim that already exists is kept.
   readonly createClaim: (claim: object) => Promise<void>;
@@ -263,6 +267,7 @@ export function clusterAt(
 
       return list.items.map(({ metadata }) => ({
         name: metadata.name,
+        environmentId: metadata.labels?.[environmentLabel] ?? "",
         sessionId: metadata.labels?.[sessionLabel] ?? "",
       }));
     },

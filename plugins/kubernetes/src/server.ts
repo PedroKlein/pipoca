@@ -9,7 +9,7 @@ import {
   StringEnum,
   Type,
 } from "@pipoca/plugins";
-import { type Environment, movable } from "@pipoca/protocol";
+import { type Environment, movable, type Session } from "@pipoca/protocol";
 import { kubernetes } from "../plugin";
 import {
   type Cluster,
@@ -245,6 +245,14 @@ async function reconcile(
   const imageId = await pods.imageId();
   const now = context.clock.now();
 
+  await removeLeftovers(
+    context,
+    pods.cluster,
+    environments,
+    environments.filter((each) => settingsOf(each) !== undefined),
+    all,
+  );
+
   // Pods of an Environment without settings run until their agent stops.
   // Pods of an Environment this server doesn't know belong to another server
   // in the namespace.
@@ -368,21 +376,30 @@ async function reconcile(
   }
 
   // An archived Session's workspace is removed, as on any runner, so its
-  // claim goes once no pod mounts it. A workspace its runner kept, or hasn't
-  // checked yet, stays until removed or forced, as on any runner.
+  // claim goes once no pod mounts it. A workspace its runner kept stays until
+  // forced, and one it hasn't checked yet gets its pod back to check it.
+  const unchecked: Session[] = [];
+
   for (const claim of await pods.cluster.sessionClaims()) {
     const mounted = all.some(
       ({ name }) => name === claim.name && !removed.has(name),
     );
 
     const session = context.sessions.get(claim.sessionId);
+
     if (
-      !mounted &&
-      session !== undefined &&
-      session.archivedAt !== null &&
-      session.workspaceRemoval !== "kept" &&
-      session.workspaceRemoval !== "pending"
+      mounted ||
+      session === undefined ||
+      session.archivedAt === null ||
+      session.workspaceRemoval === "kept"
     ) {
+      continue;
+    }
+
+    // One no pod ever took has nothing to check.
+    if (session.workspaceRemoval === "pending" && session.runner !== null) {
+      unchecked.push(session);
+    } else {
       try {
         await pods.cluster.deleteClaim(claim.name);
       } catch (error) {
@@ -445,6 +462,7 @@ async function reconcile(
       environment,
       settings,
       active,
+      unchecked.filter((session) => session.environmentId === environmentId),
       room,
       waiting,
     ).catch((error: unknown) => {
@@ -460,12 +478,95 @@ async function reconcile(
   }
 }
 
+// What a deleted Environment left in the cluster goes with it: its archived
+// Sessions are gone, so nothing asks for their pods, Secrets or claims again.
+async function removeLeftovers(
+  { log, store }: Context,
+  cluster: Cluster,
+  existing: readonly Environment[],
+  starting: readonly Environment[],
+  all: readonly RunnerPod[],
+): Promise<void> {
+  const known = store
+    .all<{ id: string }>("select id from kubernetes_environments")
+    .map(({ id }) => id);
+
+  for (const { id } of starting) {
+    if (!known.includes(id)) {
+      store.run("insert into kubernetes_environments (id) values (?)", id);
+    }
+  }
+
+  const gone = known.filter((id) => !existing.some((each) => each.id === id));
+
+  if (gone.length === 0) {
+    return;
+  }
+
+  const secrets = await cluster.runnerSecrets();
+  const claims = await cluster.sessionClaims();
+
+  for (const environmentId of gone) {
+    const its = ({
+      environmentId: id,
+    }: {
+      readonly environmentId: string;
+    }): boolean => id === environmentId;
+
+    const left = [
+      ...all.filter(its).map(
+        ({ name }) =>
+          async () =>
+            cluster.deletePod(name),
+      ),
+      ...secrets.filter(its).map(
+        ({ name }) =>
+          async () =>
+            cluster.deleteSecret(name),
+      ),
+      ...claims.filter(its).map(
+        ({ name }) =>
+          async () =>
+            cluster.deleteClaim(name),
+      ),
+    ];
+
+    if (left.length === 0) {
+      store.run(
+        "delete from kubernetes_environments where id = ?",
+        environmentId,
+      );
+
+      continue;
+    }
+
+    try {
+      for (const remove of left) {
+        await remove();
+      }
+    } catch (error) {
+      log("deleted environment not cleaned up", {
+        environmentId,
+        error: String(error),
+      });
+
+      continue;
+    }
+
+    log("deleted environment cleaned up", {
+      environmentId,
+      objects: left.length,
+    });
+  }
+}
+
 async function scale(
   context: Context,
   pods: Pods,
   environment: Environment,
   settings: KubernetesSettings,
   active: readonly RunnerPod[],
+  unchecked: readonly Session[],
   room: number,
   waiting: (key: string) => boolean,
 ): Promise<number> {
@@ -483,6 +584,7 @@ async function scale(
       environment,
       settings,
       active,
+      unchecked,
       room,
       waiting,
     );
@@ -523,20 +625,25 @@ async function scale(
 }
 
 // A Session's own pod takes only that Session, and a pod of that name, on the
-// same claim, takes it back after the pod stops or is deleted (ADR 0032).
+// same claim, takes it back after the pod stops or is deleted (ADR 0032). One
+// whose workspace waits to be checked comes after those that wait to run.
 async function scaleSessions(
   context: Context,
   pods: Pods,
   environment: Environment,
   settings: KubernetesSettings,
   active: readonly RunnerPod[],
+  unchecked: readonly Session[],
   room: number,
   waiting: (key: string) => boolean,
 ): Promise<number> {
   const running = new Set(active.map(({ name }) => name));
   let started = 0;
 
-  for (const session of pods.runners.unplaced(environment.id)) {
+  for (const session of [
+    ...pods.runners.unplaced(environment.id),
+    ...unchecked,
+  ]) {
     const name = sessionPodName(session.id);
     if (running.has(name) || started >= room || waiting(name)) {
       continue;
