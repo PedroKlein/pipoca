@@ -53,7 +53,7 @@ Each plugin's config is the key named by its id. Sizes are in bytes.
 | `routines.wakeUpDays`         | The furthest ahead a Session may schedule a wake-up.                                              | `30`                                                        |
 | `slack.api`                   | Slack's Web API address.                                                                          | `https://slack.com/api`                                     |
 | `slack.bots`                  | The Slack bots admins add in Settings, tokens sealed.                                             |                                                             |
-| `usage.prices`                | Dollars per million tokens in and out, keyed by `provider/model`.                                 | `{}`                                                        |
+| `usage.prices`                | Dollars per million tokens in and out, and in from the cache, keyed by `provider/model`.          | `{}`                                                        |
 | `usage.budgets.team`          | The team's monthly budget in dollars, 0 for none.                                                 | `0`                                                         |
 | `usage.budgets.person`        | Each person's monthly cap of team work in dollars, 0 for none.                                    | `0`                                                         |
 
@@ -65,7 +65,9 @@ Each plugin's config is the key named by its id. Sizes are in bytes.
   "team": { "name": "Acme" },
   "plugins": { "slack": { "personal": false } },
   "usage": {
-    "prices": { "openai/gpt-5": { "input": 1.25, "output": 10 } },
+    "prices": {
+      "openai/gpt-5": { "input": 1.25, "output": 10, "cacheRead": 0.125 }
+    },
     "budgets": { "team": 500, "person": 100 }
   },
   "oidc": {

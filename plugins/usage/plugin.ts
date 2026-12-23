@@ -15,12 +15,15 @@ export const usage = definePlugin({
     "Shows a Session's token use and cost in its header, and records what team work spends through the server's proxy.",
   config: Config.object({
     // Dollars per million tokens of a model, keyed by provider/model, which
-    // a collection's name can't hold.
+    // a collection's name can't hold. Cached tokens cost the input price
+    // unless they have their own.
     prices: Type.Record(
       Type.String({ minLength: 1 }),
       Type.Object({
         input: Type.Number({ minimum: 0 }),
         output: Type.Number({ minimum: 0 }),
+        cacheRead: Type.Optional(Type.Number({ minimum: 0 })),
+        cacheWrite: Type.Optional(Type.Number({ minimum: 0 })),
       }),
       { title: "Model prices", default: {} },
     ),

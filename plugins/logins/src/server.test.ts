@@ -973,6 +973,7 @@ test("the proxy reports the tokens an Anthropic stream used, to the team", async
           usage: {
             input_tokens: 11,
             cache_read_input_tokens: 4,
+            cache_creation_input_tokens: 3,
             output_tokens: 1,
           },
         },
@@ -989,7 +990,9 @@ test("the proxy reports the tokens an Anthropic stream used, to the team", async
       person: "ana",
       provider: "anthropic",
       model: "claude-sonnet-4-5",
-      input: 15,
+      input: 18,
+      cacheRead: 4,
+      cacheWrite: 3,
       output: 7,
     },
     to: ["team"],
@@ -1002,10 +1005,28 @@ test("the proxy reads OpenAI's and Google's token reports too", async () => {
       { type: "response.created", response: { usage: null } },
       {
         type: "response.completed",
-        response: { usage: { input_tokens: 12, output_tokens: 8 } },
+        response: {
+          usage: {
+            input_tokens: 12,
+            input_tokens_details: { cached_tokens: 10 },
+            output_tokens: 8,
+          },
+        },
       },
     ),
     "openai/responses",
+    { model: "gpt-5", stream: true },
+  );
+
+  const chat = await reported(
+    sse({
+      usage: {
+        prompt_tokens: 14,
+        prompt_tokens_details: { cached_tokens: 9 },
+        completion_tokens: 2,
+      },
+    }),
+    "openai/chat/completions",
     { model: "gpt-5", stream: true },
   );
 
@@ -1015,6 +1036,7 @@ test("the proxy reads OpenAI's and Google's token reports too", async () => {
       {
         usageMetadata: {
           promptTokenCount: 13,
+          cachedContentTokenCount: 5,
           candidatesTokenCount: 6,
           thoughtsTokenCount: 3,
         },
@@ -1027,12 +1049,20 @@ test("the proxy reads OpenAI's and Google's token reports too", async () => {
   expect(openai.called?.fields).toMatchObject({
     model: "gpt-5",
     input: 12,
+    cacheRead: 10,
     output: 8,
+  });
+
+  expect(chat.called?.fields).toMatchObject({
+    input: 14,
+    cacheRead: 9,
+    output: 2,
   });
 
   expect(google.called?.fields).toMatchObject({
     model: "gemini-2.5-flash",
     input: 13,
+    cacheRead: 5,
     output: 9,
   });
 });

@@ -122,11 +122,7 @@ export const server = defineServer(
         model: fields.model,
         input: fields.input,
         output: fields.output,
-        cost:
-          price === undefined
-            ? null
-            : (fields.input * price.input + fields.output * price.output) /
-              1_000_000,
+        cost: price === undefined ? null : costOf(fields, price),
       };
 
       calls.add(call);
@@ -243,6 +239,28 @@ export const server = defineServer(
     });
   },
 );
+
+interface Tokens {
+  readonly input: number;
+  readonly cacheRead: number;
+  readonly cacheWrite: number;
+  readonly output: number;
+}
+
+// Dollars, at prices per million tokens.
+function costOf(
+  { input, cacheRead, cacheWrite, output }: Tokens,
+  price: Pick<Tokens, "input" | "output"> &
+    Partial<Pick<Tokens, "cacheRead" | "cacheWrite">>,
+): number {
+  return (
+    ((input - cacheRead - cacheWrite) * price.input +
+      cacheRead * (price.cacheRead ?? price.input) +
+      cacheWrite * (price.cacheWrite ?? price.input) +
+      output * price.output) /
+    1_000_000
+  );
+}
 
 function csvResponse(body: string, name: string): Response {
   return new Response(body, {
