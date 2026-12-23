@@ -2689,6 +2689,80 @@ test("/pr on a branch that has a pull request commits, pushes and keeps its link
   }
 });
 
+test("/pr opens a new pull request for work done after the last one was merged", async () => {
+  const { faux, models } = await fauxModels(root);
+
+  // The first one it creates is merged as it was pushed.
+  const setup = await pullRequestSetup(`case "$2" in
+view) echo "MERGED $(git rev-parse origin/pi/notes)" ;;
+create) [ -e ${root}/created ] && echo https://github.com/acme/widgets/pull/2 || echo https://github.com/acme/widgets/pull/1; touch ${root}/created ;;
+esac`);
+
+  try {
+    const told: string[] = [];
+
+    const answer = (title: string) => (context: unknown) => {
+      told.push(JSON.stringify(context));
+
+      return fauxAssistantMessage([fauxText(`${title}\n\nWhy.`)]);
+    };
+
+    faux.setResponses([answer("Add notes"), answer("Add a changelog")]);
+
+    const fake = fakeStream();
+
+    const hosted = await hostSession(
+      sessionOptions(root, {
+        cwd: setup.repo,
+        models,
+        parts: [changesPart],
+        checkouts: [{ path: setup.repo, base: setup.base }],
+      }),
+      fake.stream,
+      () => undefined,
+      noTerminal,
+    );
+
+    const settled = (): readonly PullRequest[] =>
+      pullRequests(fake.events).filter(({ status }) => status !== "working");
+
+    const openPr = async (): Promise<PullRequest | undefined> => {
+      const before = settled().length;
+
+      fake.send({ actor: "user:local", type: "message", text: "/pr" });
+      await fake.waitFor(() => settled().length > before);
+
+      return settled().at(-1);
+    };
+
+    await writeFile(join(setup.repo, "notes.txt"), "new notes\n");
+
+    expect(await openPr()).toMatchObject({
+      url: "https://github.com/acme/widgets/pull/1",
+    });
+
+    expect(await openPr()).toMatchObject({
+      status: "failed",
+      error:
+        "nothing to push: the pull request was merged, and nothing changed since",
+    });
+
+    await writeFile(join(setup.repo, "changelog.txt"), "1.0\n");
+
+    expect(await openPr()).toMatchObject({
+      status: "open",
+      url: "https://github.com/acme/widgets/pull/2",
+    });
+
+    await hosted.stop();
+
+    expect(told[1]).toContain("changelog.txt");
+    expect(told[1]).not.toContain("notes.txt");
+  } finally {
+    setup.restore();
+  }
+});
+
 test("/pr falls back to GitHub's compose page when gh fails", async () => {
   const { faux, models } = await fauxModels(root);
   const setup = await pullRequestSetup("echo 'not logged in' >&2; exit 1");

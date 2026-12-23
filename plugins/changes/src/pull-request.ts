@@ -159,8 +159,14 @@ async function openPullRequest(
 
   const existing = await recordedPullRequest(path, branch);
 
+  const ended =
+    existing === undefined ? undefined : await endedPullRequest(path, existing);
+
+  // Work after a merge goes on a new pull request, told as its own.
+  const from = ended?.mergedAt ?? base;
+
   const commits = (
-    await git(path, "log", "--format=%s", "--reverse", `${base}..HEAD`)
+    await git(path, "log", "--format=%s", "--reverse", `${from}..HEAD`)
   )
     .split("\n")
     .filter((subject) => subject !== "");
@@ -171,7 +177,7 @@ async function openPullRequest(
     (await git(path, "status", "--porcelain", "--ignore-submodules=dirty")) !==
     "";
 
-  if (existing !== undefined) {
+  if (existing !== undefined && ended === undefined) {
     if (dirty) {
       const { title } = await described(path, base, branch, commits, complete);
       await commitAll(path, title);
@@ -183,16 +189,24 @@ async function openPullRequest(
   }
 
   if (commits.length === 0 && !dirty) {
-    throw new Error("nothing to push: the branch has no changes yet");
+    throw new Error(
+      ended?.mergedAt === undefined
+        ? "nothing to push: the branch has no changes yet"
+        : "nothing to push: the pull request was merged, and nothing changed since",
+    );
   }
 
-  const description = await described(path, base, branch, commits, complete);
+  const description = await described(path, from, branch, commits, complete);
 
   if (dirty) {
     await commitAll(path, description.title);
   }
 
   await push(path, branch);
+
+  if (ended !== undefined) {
+    await git(path, "config", "--unset", pullRequestKey(branch));
+  }
 
   const repository = gitHubRepository(remote);
 
@@ -289,6 +303,38 @@ async function recordedPullRequest(
 
   return git(path, "config", "--get", pullRequestKey(current)).catch(
     () => undefined,
+  );
+}
+
+// Whether the pull request was merged or closed, with the commit that was
+// merged when the branch still has it. One that can't be read counts as open.
+async function endedPullRequest(
+  path: string,
+  url: string,
+): Promise<{ readonly mergedAt?: string } | undefined> {
+  const read = await gh(path, [
+    "pr",
+    "view",
+    url,
+    "--json",
+    "state,headRefOid",
+    "--jq",
+    '.state + " " + .headRefOid',
+  ]);
+
+  const [state, head = ""] = read.ok ? read.output.split(" ") : [];
+
+  if (state === "CLOSED") {
+    return {};
+  }
+
+  if (state !== "MERGED") {
+    return undefined;
+  }
+
+  return git(path, "merge-base", "--is-ancestor", head, "HEAD").then(
+    () => ({ mergedAt: head }),
+    () => ({}),
   );
 }
 
