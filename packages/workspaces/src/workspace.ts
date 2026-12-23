@@ -215,6 +215,7 @@ async function addWorktree(
   await mkdir(dirname(dir), { recursive: true });
 
   const { startPoint, config } = await branchStart(folder, workspace, log);
+  const had = await branchExists(folder, branch);
 
   await git(
     folder,
@@ -224,7 +225,19 @@ async function addWorktree(
     branch,
     dir,
     ...(startPoint === undefined ? [] : [startPoint]),
-  );
+  ).catch(async (error: unknown) => {
+    // Git keeps the branch it made for a worktree it couldn't check out, and
+    // the next attempt would find it taken.
+    if (!had) {
+      await git(folder, "worktree", "prune");
+
+      await git(folder, "branch", "--delete", "--force", branch).catch(
+        () => undefined,
+      );
+    }
+
+    throw error;
+  });
 
   const copied = await copyIncluded(folder, dir);
   log("worktree added", { dir, copied });

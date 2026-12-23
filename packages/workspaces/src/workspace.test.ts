@@ -268,6 +268,32 @@ test("works in a folder that is not a checkout when asked for a worktree of it",
   expect(await readFile(join(plain, "notes.txt"), "utf8")).toBe("kept\n");
 });
 
+test("makes a worktree on a later attempt after git failed to check it out", async () => {
+  const dir = join(root, "workspaces", "s1");
+
+  // Fails as a Git LFS download does while offline.
+  await writeFile(join(repository, ".gitattributes"), "*.md filter=lfs-like\n");
+  await git(repository, "add", ".");
+  await commit(repository, "tracked.txt");
+  await git(repository, "config", "filter.lfs-like.smudge", "false");
+  await git(repository, "config", "filter.lfs-like.required", "true");
+
+  const workspace: Workspace = {
+    kind: "worktree",
+    path: repository,
+    branch: "pipoca/s1",
+  };
+
+  const prepared = async (): Promise<string> =>
+    (await prepareWorkspace(workspace, { dir, folders: [repository] }, noLog))
+      .cwd;
+
+  expect(await prepared().catch(String)).toContain("smudge filter");
+  await git(repository, "config", "filter.lfs-like.smudge", "cat");
+
+  expect(await readdir(await prepared())).toContain("tracked.txt");
+});
+
 test("fails a worktree with git's own error when git can't read the checkout", async () => {
   await appendFile(join(repository, ".git", "config"), "[core\n");
 
