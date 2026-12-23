@@ -16,7 +16,13 @@ import {
   plural,
   popClass,
 } from "@pipoca/ui";
-import { Fragment, type ReactElement, useMemo, useState } from "react";
+import {
+  Fragment,
+  type ReactElement,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { changes } from "../plugin";
 import { type DiffFile, type DiffLine, parseDiff } from "../src/diff";
 import type { ChangedFile, CheckoutChanges, PullRequest } from "../src/report";
@@ -137,10 +143,11 @@ function Checkout({
   readonly session: MountedSession;
   readonly pullRequest: PullRequest | undefined;
 }): ReactElement {
-  const { name, files, fileCount, branched } = checkout;
+  const { name, files, fileCount, pushable } = checkout;
   const { diff, omitted, added, removed } = useDiff(checkout);
   const [comments, setComments] = useState<readonly DiffComment[]>([]);
   const [sendError, setSendError] = useState<string>();
+  const archived = useArchived(session);
 
   const review: Review = {
     comments,
@@ -178,7 +185,7 @@ function Checkout({
             <span className="text-failed">−{removed}</span>
           </span>
         </h3>
-        {branched && (
+        {pushable && !archived && (
           <PullRequestActions
             name={name}
             session={session}
@@ -247,6 +254,22 @@ function Omitted({
       </ul>
     </section>
   );
+}
+
+function useArchived(session: MountedSession): boolean {
+  const [archived, setArchived] = useState(false);
+
+  useEffect(
+    () =>
+      session.events((event) => {
+        if (event.type === "session") {
+          setArchived(event.session.archivedAt !== null);
+        }
+      }),
+    [session],
+  );
+
+  return archived;
 }
 
 const modes = [

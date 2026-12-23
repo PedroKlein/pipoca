@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderPart, sessionWith } from "@pipoca/plugins/web/testing";
+import type { Session, SessionEvent } from "@pipoca/protocol";
 import type { ComponentType } from "react";
 import { act, createElement } from "react";
 import { web } from "./index";
@@ -14,7 +15,7 @@ const patch = `diff --git a/notes.txt b/notes.txt
 
 const checkout = {
   name: "",
-  branched: true,
+  pushable: true,
   files: [{ status: "M", path: "notes.txt" }],
   fileCount: 1,
   stat: " notes.txt | 2 +-",
@@ -100,6 +101,51 @@ test("a Session that changed nothing has no Changes section", () => {
   const page = rendered([{ plugin: "changes", key: "changes", data: [] }]);
 
   expect(page.innerHTML).toBe("");
+});
+
+test("a pull request is offered only where it can be pushed from", () => {
+  const offered = (
+    pushable: boolean,
+    archivedAt: string | null = null,
+  ): boolean => {
+    const session = sessionWith({
+      published: [
+        {
+          plugin: "changes",
+          key: "changes",
+          data: [{ ...checkout, pushable }],
+        },
+      ],
+    });
+
+    const page = renderPart(web, "session.panel", {
+      session: {
+        ...session,
+        events: (listener: (event: SessionEvent) => void) => {
+          const stop = session.events(listener);
+
+          listener({
+            type: "session",
+            session: { archivedAt } as unknown as Session,
+          });
+
+          return stop;
+        },
+      },
+    });
+
+    act(() => {
+      page
+        .querySelector<HTMLButtonElement>("button[aria-label^=Diff]")
+        ?.click();
+    });
+
+    return page.textContent.includes("Create PR");
+  };
+
+  expect(offered(true)).toBe(true);
+  expect(offered(false)).toBe(false);
+  expect(offered(true, "2026-12-23T10:00:00.000Z")).toBe(false);
 });
 
 test("an open pull request's status slot is empty without a plugin to fill it", () => {

@@ -2,7 +2,7 @@ import { relative } from "node:path";
 import { defineSession, type SessionContext } from "@pipoca/plugins";
 import { changes } from "../plugin";
 import { workspaceChanges } from "./changes";
-import { type Complete, pullRequestCommand } from "./pull-request";
+import { type Complete, originOf, pullRequestCommand } from "./pull-request";
 import type { CheckoutChanges } from "./report";
 
 // Publishes what the Session changed in each git checkout of its workspace
@@ -85,7 +85,7 @@ function trackChanges({
         if (checkout) {
           found.push({
             name: relative(cwd, path),
-            branched: base !== null,
+            pushable: base !== null && (await originOf(path)) !== undefined,
             ...checkout,
           });
         }
