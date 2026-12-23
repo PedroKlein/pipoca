@@ -35,7 +35,8 @@ interface Checked {
 
 // The mail that came after the last UID seen. On a first check, or when the
 // mailbox's UIDs were renumbered, it only learns where the mailbox is, so
-// old mail doesn't start runs. Mail without a date takes now's.
+// old mail doesn't start runs. Mail without a date, or with one
+// that can't be read, takes now's.
 export async function check(
   mailbox: Mailbox,
   seen: { readonly uidValidity: string; readonly last: number } | undefined,
@@ -91,7 +92,7 @@ export async function check(
             address === undefined ? [] : [address],
           ),
           subject: envelope.subject ?? "",
-          date: new Date(envelope.date ?? now).toISOString(),
+          date: dateOf(envelope.date, now),
           messageId: envelope.messageId ?? "",
           inReplyTo: envelope.inReplyTo ?? "",
           text:
@@ -161,7 +162,7 @@ export async function send(
 }
 
 function imapOf(mailbox: Mailbox): ImapFlow {
-  return new ImapFlow({
+  const client = new ImapFlow({
     host: mailbox.imap.host,
     port: mailbox.imap.port,
     secure: mailbox.imap.secure,
@@ -170,6 +171,20 @@ function imapOf(mailbox: Mailbox): ImapFlow {
     connectionTimeout: timeoutMs,
     socketTimeout: timeoutMs,
   });
+
+  // The call that is waiting fails too. With no listener, a dropped
+  // connection would end the whole server.
+  client.on("error", () => undefined);
+
+  return client;
+}
+
+// A date that can't be read comes as the text the mail has, whatever its
+// type says.
+function dateOf(date: Date | undefined, now: number): string {
+  const time = new Date(date ?? now).getTime();
+
+  return new Date(Number.isNaN(time) ? now : time).toISOString();
 }
 
 function transportOf(

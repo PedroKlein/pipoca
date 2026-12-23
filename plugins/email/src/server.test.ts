@@ -28,6 +28,7 @@ interface Message {
   readonly messageId: string;
   readonly inReplyTo: string;
   readonly body: string;
+  readonly date?: string;
 }
 
 const people = [
@@ -60,7 +61,7 @@ function fetched(message: Message, items: string): string {
     return `UID ${String(message.uid)} RFC822.SIZE ${String(header.length + body.length)} BODY[HEADER] {${String(header.length)}}\r\n${header} BODY[TEXT]<0> {${String(body.length)}}\r\n${message.body}`;
   }
 
-  const envelope = `(${quoted("Tue, 3 Nov 2026 08:00:00 +0000")} ${quoted(message.subject)} ${address(message.from)} ${address(message.from)} ${address(message.from)} ${address("support@example.com")} NIL NIL ${message.inReplyTo === "" ? "NIL" : quoted(message.inReplyTo)} ${quoted(message.messageId)})`;
+  const envelope = `(${quoted(message.date ?? "Tue, 3 Nov 2026 08:00:00 +0000")} ${quoted(message.subject)} ${address(message.from)} ${address(message.from)} ${address(message.from)} ${address("support@example.com")} NIL NIL ${message.inReplyTo === "" ? "NIL" : quoted(message.inReplyTo)} ${quoted(message.messageId)})`;
 
   return `UID ${String(message.uid)} ENVELOPE ${envelope} BODYSTRUCTURE ("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL "7BIT" ${String(body.length)} 1 NIL NIL NIL NIL)`;
 }
@@ -82,6 +83,7 @@ async function fakeMail() {
 
   const sent: string[] = [];
   let checks = 0;
+  const outage = { on: false };
 
   const answer = (line: string): string => {
     const [tag = "*", command = "", ...rest] = line.split(" ");
@@ -134,6 +136,12 @@ async function fakeMail() {
       },
       data: (socket, data) => {
         for (const line of String(data).split("\r\n")) {
+          if (outage.on && / SELECT /i.test(line)) {
+            socket.terminate();
+
+            return;
+          }
+
           if (line !== "") {
             socket.write(answer(line));
           }
@@ -181,6 +189,7 @@ async function fakeMail() {
   return {
     inbox,
     sent,
+    outage,
     checks: () => checks,
     servers: {
       imap: { host: "127.0.0.1", port: imap.port, secure: false },
@@ -263,6 +272,48 @@ test("a mailbox is saved only once its logins work, and its new mail is an event
 
   expect(await t.as("ana").get("mailboxes")).toEqual([
     { name: "support", address: "support@example.com", error: null },
+  ]);
+});
+
+test("a mail server that drops the connection fails that check alone", async () => {
+  const mail = await fakeMail();
+  await using t = await started();
+
+  await addMailbox(t, mail);
+
+  mail.outage.on = true;
+  await t.clock.advance("60s");
+
+  expect(await t.as("ana").get("mailboxes")).toMatchObject([
+    { name: "support", error: expect.any(String) as string },
+  ]);
+
+  mail.outage.on = false;
+  await t.clock.advance("60s");
+
+  expect(await t.as("ana").get("mailboxes")).toMatchObject([{ error: null }]);
+});
+
+test("mail with a date that can't be read is still an event", async () => {
+  const mail = await fakeMail();
+  await using t = await started();
+
+  await addMailbox(t, mail);
+
+  mail.inbox.push({
+    uid: 2,
+    from: "alice@example.com",
+    subject: "Hello",
+    messageId: "<undated@example.com>",
+    inReplyTo: "",
+    body: "Hi.",
+    date: "sometime last week",
+  });
+
+  await t.clock.advance("60s");
+
+  expect(t.emitted("email.received")).toMatchObject([
+    { fields: { subject: "Hello" } },
   ]);
 });
 
