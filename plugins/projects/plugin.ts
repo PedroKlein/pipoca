@@ -1,4 +1,5 @@
-import { Config, definePlugin } from "@pipoca/plugins";
+import { Config, definePlugin, event, Type } from "@pipoca/plugins";
+import { sessionStatus } from "@pipoca/protocol";
 
 // A Project is a person's, or the team's when owner_user_id is null. An
 // assistant Project names the person whose assistant it is (ADR 0052,
@@ -31,6 +32,17 @@ export const projects = definePlugin({
       max: 3650,
     }),
   }),
+  events: {
+    coordinator_stopped: event({
+      title: "Coordinator stopped",
+      description: "A Project's coordinator finished its turn, or failed.",
+      fields: Type.Object({
+        project: Type.String({ description: "The Project's name" }),
+        session: Type.String({ description: "The coordinator's Session" }),
+        status: sessionStatus,
+      }),
+    }),
+  },
   schema: `
 create table projects_projects (
   id text primary key,

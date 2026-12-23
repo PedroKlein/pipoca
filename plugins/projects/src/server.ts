@@ -14,6 +14,7 @@ import {
   checkoutName,
   type Session,
   type SessionAccess,
+  hasStopped,
 } from "@pipoca/protocol";
 import { projects } from "../plugin";
 import { assistantProfiles } from "./assistant";
@@ -297,6 +298,22 @@ export const server = defineServer(projects, (context) => {
           error: String(error),
         });
       }
+    }
+  });
+
+  // Threads report to their coordinator, and the coordinator to people.
+  events.on("SessionStateChanged", ({ session, previous }) => {
+    const project = coordinated(session.id);
+
+    if (
+      project?.coordinatorId === session.id &&
+      hasStopped(previous, session.status)
+    ) {
+      events.emit(
+        "coordinator_stopped",
+        { project: project.name, session: session.id, status: session.status },
+        { to: [project.owner] },
+      );
     }
   });
 

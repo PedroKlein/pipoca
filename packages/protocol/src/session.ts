@@ -268,7 +268,7 @@ export const isolation = Type.Enum(isolations);
 
 export const activityStatus = Type.Enum(["idle", "running"]);
 
-const sessionStatus = Type.Enum([
+export const sessionStatus = Type.Enum([
   "queued",
   "starting",
   "idle",
@@ -287,6 +287,19 @@ export type SessionStatus = Wire<typeof sessionStatus>;
 // still want to stop, and that settles once this is false.
 export function isBusy(status: SessionStatus): boolean {
   return status === "queued" || status === "starting" || status === "running";
+}
+
+// Whether a status change ends work someone may be waiting for. A Session
+// that only became ready never worked.
+export function hasStopped(
+  previous: SessionStatus,
+  status: SessionStatus,
+): boolean {
+  return (
+    isBusy(previous) &&
+    !isBusy(status) &&
+    (previous === "running" || status !== "idle")
+  );
 }
 
 export const workspaceRemoval = Type.Enum([

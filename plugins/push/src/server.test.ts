@@ -9,6 +9,7 @@ import {
   type ServerContext,
 } from "@pipoca/plugins";
 import { artifacts } from "@pipoca/artifacts/plugin";
+import { projects } from "@pipoca/projects/plugin";
 import { routines } from "@pipoca/routines/plugin";
 import {
   type PluginTest,
@@ -546,6 +547,95 @@ test("tells the person Pi asks in team work, and the starter once nobody answers
   expect(await owns?.read(sent[2]?.body)).toMatchObject({
     title: "Nobody answered Pi's question for Ana",
     session: waiting.id,
+  });
+});
+
+test("drops the reminder of a question that got its answer, whatever Pi asks next", async () => {
+  const { sent, fetch } = services();
+
+  await using t = await testPlugin(server, {
+    people,
+    fetch,
+    config: { answerMinutes: 5 },
+  });
+
+  const [owns, anas] = await Promise.all(
+    ["device-1", "device-2"].map(async (name) => browser(device(name))),
+  );
+
+  await subscribe(t, "owner", owns?.subscription ?? {});
+  await subscribe(t, "ana", anas?.subscription ?? {});
+
+  const session = await t.session({ owner: "team", startedBy: "owner" });
+
+  const question = (id: string) => ({
+    id,
+    kind: "questions" as const,
+    title: "Which one?",
+    questions: [],
+    explain: false,
+  });
+
+  await session.report([
+    { type: "status", status: "running" },
+    { type: "prompt", prompt: { ...question("q1"), for: "Ana" } },
+  ]);
+
+  await session.report([
+    { type: "prompt_end", id: "q1" },
+    { type: "prompt", prompt: question("q2") },
+  ]);
+
+  await t.clock.advance("5m");
+  await finish(session);
+  await delivered(sent, 3);
+
+  expect(sent.map(({ url }) => url.split("/").at(-1))).toEqual([
+    "device-2",
+    "device-1",
+    "device-1",
+  ]);
+
+  expect(await owns?.read(sent[1]?.body)).toMatchObject({
+    title: "Pi needs you",
+  });
+
+  expect(await owns?.read(sent[2]?.body)).toMatchObject({
+    title: "Pi finished",
+  });
+});
+
+let coordinating: ServerContext<typeof projects> | undefined;
+
+const coordinator = defineServer(projects, (context) => {
+  coordinating = context;
+});
+
+test("tells the person when their Project's coordinator finishes", async () => {
+  const { sent, fetch } = services();
+
+  await using t = await testPlugin(server, {
+    people,
+    fetch,
+    plugins: [coordinator],
+  });
+
+  const own = await browser();
+  await subscribe(t, "owner", own.subscription);
+
+  const session = await t.session({ owner: person("owner"), key: "shop" });
+
+  coordinating?.events.emit(
+    "coordinator_stopped",
+    { project: "Shop", session: session.id, status: "idle" },
+    { to: [person("owner")] },
+  );
+
+  await delivered(sent, 1);
+
+  expect(await own.read(sent[0]?.body)).toMatchObject({
+    title: "Pi finished",
+    session: session.id,
   });
 });
 
