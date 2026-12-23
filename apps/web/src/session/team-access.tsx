@@ -2,7 +2,12 @@ import type { Session, SessionAccess } from "@pipoca/protocol";
 import { Button, Dialog, ErrorText, Icon, Picker, Segmented } from "@pipoca/ui";
 import { type ReactElement, useState } from "react";
 import { request } from "../data/client";
-import { shownName, useAction, usePersonName, useQuery } from "../data/hooks";
+import {
+  shownName,
+  useAction,
+  usePersonName,
+  useTeammates,
+} from "../data/hooks";
 
 type Kind = SessionAccess["kind"];
 
@@ -58,7 +63,7 @@ function AccessForm({
   readonly session: Session;
   readonly onDone: () => void;
 }): ReactElement {
-  const teammates = useQuery("people.list").data ?? [];
+  const teammates = useTeammates() ?? [];
   const [kind, setKind] = useState<Kind>(session.access.kind);
 
   const [people, setPeople] = useState<readonly string[]>(

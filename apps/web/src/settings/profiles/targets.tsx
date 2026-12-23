@@ -6,7 +6,7 @@ import {
 import { Badge, cn, initialsOf, plural } from "@pipoca/ui";
 import type { ReactElement, ReactNode } from "react";
 import { request } from "../../data/client";
-import { useMe, useQuery } from "../../data/hooks";
+import { useMe, useQuery, useTeammates } from "../../data/hooks";
 import { SettingsSlot } from "../settings-slot";
 import { href, scopedHref } from "../../router";
 import { layerFolder, profileFolder } from "./folder";
@@ -137,7 +137,7 @@ export function LayerOverview({
 function LayerHeader({ layer }: { readonly layer: Layer }): ReactElement {
   const { admin } = useMe();
   const base = layer === "base";
-  const people = useQuery("people.list", undefined, { enabled: base }).data;
+  const people = useTeammates({ enabled: base });
 
   const team = useQuery(
     "profiles.list",

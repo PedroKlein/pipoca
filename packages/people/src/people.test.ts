@@ -292,3 +292,74 @@ test("a person's username is a handle no one else has or goes by, and clearing i
     username: "ana.silva",
   });
 });
+
+test("someone whose access is off can't sign in, and can again once it is back", async () => {
+  const { people, signIn } = server();
+  const credentials = { name: "bea", password: "a long password" };
+
+  await signIn.setUp(signIn.setupToken ?? "", {
+    name: "ana",
+    password: "a long password",
+  });
+
+  const [invite] = people.invite("", [], false, 7);
+  await signIn.joinWithInvite(invite?.token ?? "", credentials);
+
+  const bea = people.users().find(({ name }) => name === "bea");
+
+  if (bea === undefined) {
+    throw new Error("bea didn't join");
+  }
+
+  const browser = cookieOf(signIn.startSession(bea, request()));
+  const { secret } = people.newAccessToken(bea.id, "cli");
+  const link = signIn.appLink(bea, "");
+  let open = true;
+
+  people.connected(bea.id, () => {
+    open = false;
+  });
+
+  expect(people.changeAccess(bea.id, false)).toMatchObject({ accessOff: true });
+
+  expect(open).toBe(false);
+  expect(signIn.userOf(request(browser))).toBeUndefined();
+  expect(signIn.redeemLink(link)).toBeUndefined();
+
+  expect(
+    people.userOfAccessToken(
+      new Request("http://localhost/", {
+        headers: { authorization: `Bearer ${secret}` },
+      }),
+    ),
+  ).toBeUndefined();
+
+  expect(await signIn.signIn(credentials, "1.2.3.4")).toBe("no_access");
+
+  expect(
+    await signIn.signIn({ ...credentials, password: "a guess" }, "1.2.3.4"),
+  ).toBe("wrong");
+
+  people.changeAccess(bea.id, true);
+
+  expect(signIn.userOf(request(browser))).toBeUndefined();
+
+  expect(await signIn.signIn(credentials, "1.2.3.4")).toMatchObject({
+    name: "bea",
+  });
+});
+
+test("an admin whose access is off doesn't count as the server's admin", async () => {
+  const { people, signIn } = server();
+
+  const ana = await signIn.setUp(signIn.setupToken ?? "", {
+    name: "ana",
+    password: "a long password",
+  });
+
+  const bea = people.createUser("bea", true);
+
+  people.changeAccess(bea?.id ?? "", false);
+
+  expect(people.changeRole(ana?.id ?? "", false)).toBe("last_admin");
+});

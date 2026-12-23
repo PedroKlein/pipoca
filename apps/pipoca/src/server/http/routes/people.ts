@@ -10,6 +10,7 @@ import type { Handlers } from "../router";
 export function peopleRoutes({
   people,
   plugins,
+  sessions,
   log,
   url,
 }: ApiDeps): Handlers<Group<"people"> | Group<"invites">> {
@@ -21,16 +22,25 @@ export function peopleRoutes({
       const users = people.users();
 
       const teammates = new Map(
-        users.map(({ id, name, username, displayName }): [string, Teammate] => [
-          id,
-          {
+        users.map(
+          ({
             id,
             name,
-            ...(username !== undefined && { username }),
-            ...(displayName !== undefined && { displayName }),
-            here: here.has(id),
-          },
-        ]),
+            username,
+            displayName,
+            accessOff,
+          }): [string, Teammate] => [
+            id,
+            {
+              id,
+              name,
+              ...(username !== undefined && { username }),
+              ...(displayName !== undefined && { displayName }),
+              here: here.has(id),
+              ...(accessOff === true && { accessOff }),
+            },
+          ],
+        ),
       );
 
       return caller.admin
@@ -39,24 +49,46 @@ export function peopleRoutes({
             .map((person) => ({ ...person, ...teammates.get(person.id) }))
         : [...teammates.values()];
     },
-    "people.update": ({ params: { id }, body: { admin } }) => {
-      const changed = people.changeRole(id, admin);
-
-      if (changed === "not_found") {
-        throw new NotFound("Not found.");
-      }
-
-      if (changed === "last_admin") {
+    "people.update": ({ params: { id }, body: { admin, access }, caller }) => {
+      if (access === false && id === caller.id) {
         throw new HttpError(
           409,
-          "The server needs an admin: make someone else an admin first.",
-          "last_admin",
+          "You can't turn off your own access. Ask another admin.",
+          "own_access",
         );
       }
 
-      log("role changed", { userId: id, admin });
+      if (admin !== undefined) {
+        const changed = people.changeRole(id, admin);
 
-      return changed;
+        if (changed === "last_admin") {
+          throw new HttpError(
+            409,
+            "The server needs an admin: make someone else an admin first.",
+            "last_admin",
+          );
+        }
+
+        if (changed !== "not_found") {
+          log("role changed", { userId: id, admin });
+        }
+      }
+
+      if (
+        access !== undefined &&
+        people.changeAccess(id, access) !== "not_found"
+      ) {
+        sessions.accessChanged(id);
+        log("access changed", { userId: id, access });
+      }
+
+      const person = people.people().find((each) => each.id === id);
+
+      if (person === undefined) {
+        throw new NotFound("Not found.");
+      }
+
+      return person;
     },
     "invites.list": () => people.invites(),
     "invites.create": ({ request, body, caller }) => {

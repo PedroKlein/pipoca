@@ -38,6 +38,7 @@ interface Teammate {
   readonly id: string;
   readonly name: string;
   readonly here?: boolean;
+  readonly accessOff?: true;
 }
 
 // Who opens the artifact, which only people who steer it change. Pi can't.
@@ -420,7 +421,8 @@ function PersonSearch({
     everyone === undefined || everyone === "failed"
       ? []
       : everyone.filter(
-          ({ id, name }) => !taken.includes(id) && name !== owner,
+          ({ id, name, accessOff }) =>
+            accessOff !== true && !taken.includes(id) && name !== owner,
         );
 
   const query = text.trim().toLowerCase();

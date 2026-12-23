@@ -19,6 +19,10 @@ export function Doing({
   readonly person: Person;
   readonly sessions: readonly Session[];
 }): ReactElement {
+  if (person.accessOff === true) {
+    return <Badge state="offline">Access off</Badge>;
+  }
+
   const waiting = sessions.filter((session) => session.waiting).length;
   const running = sessions.filter(({ status }) => isBusy(status)).length;
 

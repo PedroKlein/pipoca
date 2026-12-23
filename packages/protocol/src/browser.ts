@@ -517,11 +517,17 @@ export const person = Type.Object({
   admin: Type.Boolean(),
   settingUp: Type.Boolean(),
   lastActive: nullable(Type.String()),
+  // An admin turned their access off.
+  accessOff: Type.Optional(Type.Literal(true)),
 });
 
 export type Person = Wire<typeof person>;
 
-export const personUpdate = Type.Object({ admin: Type.Boolean() });
+export const personUpdate = Type.Object({
+  admin: Type.Optional(Type.Boolean()),
+  // Whether they can sign in and their own work runs.
+  access: Type.Optional(Type.Boolean()),
+});
 
 // Who a user may name in team work, such as the people it is limited to.
 const teammate = Type.Object({
@@ -533,6 +539,8 @@ const teammate = Type.Object({
   displayName: Type.Optional(Type.String()),
   // Used the web app in the last few minutes.
   here: Type.Optional(Type.Boolean()),
+  // They can't use the server any more, so nothing new names them.
+  accessOff: Type.Optional(Type.Literal(true)),
 });
 
 export type Teammate = Wire<typeof teammate>;

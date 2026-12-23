@@ -32,7 +32,8 @@ export function serverRoutes({
       return { status: "ok", version: serverVersion, pi: piVersion, started };
     },
     mcp: async ({ request }) => mcp(request),
-    changes: () => changes.stream(),
+    changes: ({ caller }) =>
+      changes.stream((end) => people.connected(caller.id, end)),
     "server.restart": ({ body: { force } }) => {
       if (restart === undefined) {
         throw new BadRequest(

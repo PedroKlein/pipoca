@@ -4,7 +4,9 @@ import { sseResponse } from "@pipoca/protocol";
 // fetches it as usual (ADR 0038).
 export interface Changes {
   readonly publish: (topic: string) => void;
-  readonly stream: () => Response;
+  // connected is told how to end the stream, and answers what to call when
+  // it closes before.
+  readonly stream: (connected: (end: () => void) => () => void) => Response;
 }
 
 export function changeFeed(): Changes {
@@ -16,8 +18,10 @@ export function changeFeed(): Changes {
         listener(topic);
       }
     },
-    stream: () =>
-      sseResponse((send) => {
+    stream: (connected) =>
+      sseResponse((send, end) => {
+        const closed = connected(end);
+
         const listener = (topic: string): void => {
           send({ topic });
         };
@@ -26,6 +30,7 @@ export function changeFeed(): Changes {
 
         return () => {
           listeners.delete(listener);
+          closed();
         };
       }),
   };

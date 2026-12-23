@@ -16,6 +16,9 @@ export interface User {
   readonly name: string;
   // Installs, updates and turns on plugins, and changes their settings.
   readonly admin: boolean;
+  // An admin turned their access off: they can't sign in, and their own work
+  // stands still, but it and their name stay.
+  readonly accessOff?: true;
   // Where they're told of what asks for them, if they gave one.
   readonly email?: string;
   // How people @-mention them instead of their sign-in name, if they chose one.
@@ -54,6 +57,7 @@ export interface PeopleStore {
   ) => void;
   readonly insertUser: (user: StoredUser) => void;
   readonly setAdmin: (id: string, admin: boolean) => void;
+  readonly setAccess: (id: string, on: boolean) => void;
   readonly people: () => readonly Person[];
   readonly setLastActive: (id: string, at: string) => void;
   readonly insertBrowserSession: (
@@ -121,6 +125,7 @@ export class People {
   readonly #clock: Clock;
   readonly #lastActive = new Map<string, number>();
   readonly #seen = new Map<string, number>();
+  readonly #connections = new Map<string, Set<() => void>>();
   // The one user of a solo install (ADR 0053).
   readonly #soloUser: User | undefined;
 
@@ -302,7 +307,13 @@ export class People {
       return "not_found";
     }
 
-    if (!admin && !people.some((person) => person.admin && person.id !== id)) {
+    if (
+      !admin &&
+      !people.some(
+        (person) =>
+          person.admin && person.accessOff !== true && person.id !== id,
+      )
+    ) {
       return "last_admin";
     }
 
@@ -311,6 +322,47 @@ export class People {
     return (
       this.#store.people().find((person) => person.id === id) ?? "not_found"
     );
+  }
+
+  hasAccess(id: string): boolean {
+    const user = this.#store.userById(id);
+
+    return user !== undefined && user.accessOff !== true;
+  }
+
+  // Turning it off ends what they are signed in with, for good, and closes
+  // the pages they have open.
+  changeAccess(id: string, on: boolean): Person | "not_found" {
+    this.#store.setAccess(id, on);
+
+    if (!on) {
+      this.#store.deleteSignIns(id);
+      this.#seen.delete(id);
+
+      this.#connections.get(id)?.forEach((end) => {
+        end();
+      });
+    }
+
+    return (
+      this.#store.people().find((person) => person.id === id) ?? "not_found"
+    );
+  }
+
+  // Calls end if the person's access is turned off while a connection of
+  // theirs is open. The returned function is for when it closes before.
+  connected(id: string, end: () => void): () => void {
+    const open = this.#connections.get(id) ?? new Set();
+    this.#connections.set(id, open);
+    open.add(end);
+
+    return () => {
+      open.delete(end);
+
+      if (open.size === 0) {
+        this.#connections.delete(id);
+      }
+    };
   }
 
   // One invite for each email, or a link anyone may join with when there

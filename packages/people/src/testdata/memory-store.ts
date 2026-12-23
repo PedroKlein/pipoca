@@ -19,7 +19,14 @@ export function memoryStore(): PeopleStore {
   const user = (id: string | undefined) => {
     const found = users.find((each) => each.id === id);
 
-    return found && { id: found.id, name: found.name, admin: found.admin };
+    return (
+      found && {
+        id: found.id,
+        name: found.name,
+        admin: found.admin,
+        ...(found.accessOff === true && { accessOff: found.accessOff }),
+      }
+    );
   };
 
   const usable = (invite: Invite, now: string) =>
@@ -92,11 +99,21 @@ export function memoryStore(): PeopleStore {
         users[index] = { ...found, admin };
       }
     },
+    setAccess: (id, on) => {
+      const index = users.findIndex((each) => each.id === id);
+      const found = users[index];
+
+      if (found !== undefined) {
+        const { accessOff: _, ...rest } = found;
+        users[index] = on ? rest : { ...rest, accessOff: true };
+      }
+    },
     people: () =>
-      users.map(({ id, name, admin }) => ({
+      users.map(({ id, name, admin, accessOff }) => ({
         id,
         name,
         admin,
+        ...(accessOff === true && { accessOff }),
         settingUp: setups.get(id)?.finished !== true,
         lastActive: null,
       })),

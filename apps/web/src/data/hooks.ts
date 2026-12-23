@@ -5,6 +5,7 @@ import {
   type ApiReply,
   type RouteKey,
   type Routes,
+  type Teammate,
   type User,
   errorText,
 } from "@pipoca/protocol";
@@ -267,6 +268,18 @@ export function shownName({
   readonly displayName?: string | undefined;
 }): string {
   return displayName ?? name;
+}
+
+// Who can use the server now, for what names people from here on.
+export function useTeammates({
+  enabled = true,
+}: { readonly enabled?: boolean } = {}): readonly Teammate[] | undefined {
+  const people = useQuery("people.list", undefined, { enabled }).data;
+
+  return useMemo(
+    () => people?.filter(({ accessOff }) => accessOff !== true),
+    [people],
+  );
 }
 
 // Names teammates by id as people see them, undefined for no one known.

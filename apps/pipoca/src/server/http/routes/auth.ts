@@ -124,6 +124,16 @@ export function authRoutes(deps: ApiDeps): Handlers<Group<"auth">> {
         throw passwordLoginOff();
       }
 
+      if (user === "no_access") {
+        log("sign-in refused", { name: given.name, address });
+
+        throw new HttpError(
+          403,
+          "Your access to this server is turned off. Ask an admin to turn it on.",
+          "access_off",
+        );
+      }
+
       if (user === "locked") {
         log("sign-in locked", { name: given.name, address });
 

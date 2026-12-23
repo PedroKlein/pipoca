@@ -168,7 +168,7 @@ export class SignIn {
       return undefined;
     }
 
-    return link.user;
+    return this.#people.hasAccess(link.user.id) ? link.user : undefined;
   }
 
   #newLink(link: Omit<SignInLink, "expires">): string {
@@ -265,7 +265,7 @@ export class SignIn {
   async signIn(
     { name, password }: Credentials,
     address: string,
-  ): Promise<User | "wrong" | "locked" | "off"> {
+  ): Promise<User | "wrong" | "locked" | "off" | "no_access"> {
     if (!this.#passwordLogin) {
       return "off";
     }
@@ -308,6 +308,10 @@ export class SignIn {
 
     byAddress.count -= 1;
     this.#failures.delete(nameKey);
+
+    if (user.accessOff === true) {
+      return "no_access";
+    }
 
     return { id: user.id, name: user.name, admin: user.admin };
   }

@@ -60,6 +60,25 @@ export function PeoplePage(): ReactElement {
     void action.run(work);
   };
 
+  const changeAccess = async (person: Person, on: boolean): Promise<void> => {
+    const sure =
+      on ||
+      (await ask({
+        title: `Turn off ${person.name}'s access?`,
+        description:
+          "They are signed out everywhere, and their Sessions and machines stop. Their work stays, and you can turn access back on.",
+        confirm: "Turn off access",
+        danger: true,
+      }));
+
+    if (sure) {
+      await request("people.update", {
+        params: { id: person.id },
+        body: { access: on },
+      });
+    }
+  };
+
   const personOf = (session: Session): string | null =>
     session.startedBy ??
     environments.find(({ id }) => id === session.environmentId)?.ownerId ??
@@ -231,6 +250,23 @@ export function PeoplePage(): ReactElement {
                             act(deleteEnvironment(environment, ask));
                           }}
                         />
+                        {person.name !== user && (
+                          <Button
+                            className="mt-3"
+                            variant={
+                              person.accessOff === true ? "default" : "danger"
+                            }
+                            onClick={() => {
+                              act(
+                                changeAccess(person, person.accessOff === true),
+                              );
+                            }}
+                          >
+                            {person.accessOff === true
+                              ? "Turn on access"
+                              : "Turn off access"}
+                          </Button>
+                        )}
                       </Cell>
                     </tr>
                   )}

@@ -226,7 +226,10 @@ export const server = defineServer(oidc, (context) => {
     const cookie = people.startSession(userId, request);
 
     if (cookie === undefined) {
-      return page("This account's user no longer exists.", 403);
+      return page(
+        "This account has no access to this server any more. Ask an admin.",
+        403,
+      );
     }
 
     identities.signedIn(identity);

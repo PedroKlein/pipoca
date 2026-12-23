@@ -1,6 +1,6 @@
 import type { Teammate } from "@pipoca/protocol";
 import { type Completion, useCompletion } from "@pipoca/ui";
-import { shownName, useMe, useQuery } from "../../data/hooks";
+import { shownName, useMe, useTeammates } from "../../data/hooks";
 import type { Feed } from "../feed";
 import { ranked, type Trigger, trigger } from "./suggest";
 
@@ -12,9 +12,9 @@ export function useSuggestions(
 ): ReturnType<typeof useCompletion> {
   const me = useMe().user.id;
 
-  const people = (
-    useQuery("people.list", undefined, { enabled: talk }).data ?? []
-  ).filter(({ id }) => id !== me);
+  const people = (useTeammates({ enabled: talk }) ?? []).filter(
+    ({ id }) => id !== me,
+  );
 
   return useCompletion({
     mono: true,

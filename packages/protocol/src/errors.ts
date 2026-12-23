@@ -30,6 +30,8 @@ export const errorCodes = [
   "locked",
   "name_taken",
   "last_admin",
+  "own_access",
+  "access_off",
   "busy",
   "runner_online",
   "invalid_config",

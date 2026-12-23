@@ -1,5 +1,5 @@
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
-import { useMe, useQuery } from "../data/hooks";
+import { useMe, useQuery, useTeammates } from "../data/hooks";
 import { NewSessionDialog } from "../shell/new-session";
 import { type FirstMessage, listenNewSession } from "../shell/new-session-text";
 import { PluginBoundary } from "../plugin-boundary";
@@ -21,7 +21,7 @@ const noFirstMessage: FirstMessage = { text: "", attachments: [] };
 
 export function TeamHub({ route }: { readonly route: Route }): ReactElement {
   const { admin } = useMe();
-  const people = useQuery("people.list").data ?? [];
+  const people = useTeammates() ?? [];
   const sessions = useQuery("sessions.list", { query: { scope: "team" } }).data;
 
   const environments =

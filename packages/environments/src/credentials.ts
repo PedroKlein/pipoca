@@ -50,6 +50,8 @@ export class RunnerCredentials {
   readonly #clock: Clock;
   // How long a runner token lasts unused.
   readonly #tokenDays: () => number;
+  readonly #mayJoin: (ownerId: string) => boolean;
+  readonly #ownerOf: (provider: string) => string | undefined;
   readonly #ownTokens = new Map<string, RunnerCaller>();
 
   constructor(
@@ -57,11 +59,17 @@ export class RunnerCredentials {
     options: {
       readonly clock?: Clock;
       readonly runnerTokenDays?: () => number;
+      // Whether machines of the owner may be runners. While they may not,
+      // joined runners are refused, and work again after.
+      readonly mayJoin?: (ownerId: string) => boolean;
+      readonly ownerOf?: (provider: string) => string | undefined;
     } = {},
   ) {
     this.#store = store;
     this.#clock = options.clock ?? systemClock;
     this.#tokenDays = options.runnerTokenDays ?? (() => 30);
+    this.#mayJoin = options.mayJoin ?? (() => true);
+    this.#ownerOf = options.ownerOf ?? (() => undefined);
   }
 
   // The key runners join the Environment with, shown only now.
@@ -94,11 +102,15 @@ export class RunnerCredentials {
     const hashed = tokenHash(key);
     const owner = this.#store.joinKeyOwner(hashed);
     if (owner !== undefined) {
+      if (!this.#mayJoin(owner)) {
+        return undefined;
+      }
+
       this.#store.claimJoinKey(hashed, environments.create(runner, owner));
     }
 
     const environment = this.#store.keyEnvironment(hashed);
-    if (environment === undefined) {
+    if (environment === undefined || !this.#serves(environment)) {
       return undefined;
     }
 
@@ -164,6 +176,14 @@ export class RunnerCredentials {
     }
 
     const stored = this.#store.runnerToken(hashed);
+
+    if (
+      stored?.holder.joined === true &&
+      !this.#serves(stored.holder.environment)
+    ) {
+      return undefined;
+    }
+
     if (stored?.holder.sessionId !== null) {
       return stored?.holder;
     }
@@ -184,6 +204,12 @@ export class RunnerCredentials {
     this.#store.deleteUnusedRunnerTokens(new Date(usedBefore).toISOString());
 
     return expired ? undefined : stored.holder;
+  }
+
+  #serves(environment: string): boolean {
+    const owner = this.#ownerOf(environment);
+
+    return owner === undefined || this.#mayJoin(owner);
   }
 
   #token(holder: RunnerCaller, own = false): string {

@@ -264,6 +264,9 @@ interface SessionsOptions {
   readonly docs?: ProfileFiles;
   // A user's name, which Pi reads team messages with (ADR 0065).
   readonly names?: (person: string) => string | undefined;
+  // Whether a person may use the server. Nothing runs in the Environments of
+  // one who may not.
+  readonly hasAccess?: (person: string) => boolean;
   readonly log?: Log;
   // Puts idle Sessions to sleep once it is given (ADR 0088).
   readonly timer?: Timer;
@@ -313,6 +316,7 @@ export class Sessions {
   readonly #gitLogins: NonNullable<SessionsOptions["gitLogins"]>;
   readonly #teamMessagesRead: () => number;
   readonly #names: (person: string) => string | undefined;
+  readonly #hasAccess: (person: string) => boolean;
   readonly #docs: ProfileFiles | undefined;
   readonly #watchers = new Map<string, Set<Listener<SessionEvent>>>();
   readonly #hosts = new Map<
@@ -365,6 +369,7 @@ export class Sessions {
       options.teamMessagesRead ?? (() => teamMessagesRead);
 
     this.#names = options.names ?? (() => undefined);
+    this.#hasAccess = options.hasAccess ?? (() => true);
 
     this.#outbox = new Outbox(
       store.outbox,
@@ -419,6 +424,44 @@ export class Sessions {
     }
   }
 
+  // Once a person's access is off, what runs in their Environments stops: an
+  // idle Session sleeps, and a busy one goes on where it was once they have
+  // access again.
+  accessChanged(person: string): void {
+    const own = this.#environments
+      .all()
+      .filter(({ ownerId }) => ownerId === person);
+
+    for (const { provider } of own) {
+      if (!this.#hasAccess(person)) {
+        this.#stopAll(provider);
+      }
+
+      this.#environments.wake(provider);
+    }
+  }
+
+  #stopAll(provider: string): void {
+    const now = new Date(this.#clock.now()).toISOString();
+
+    for (const session of this.#store.byEnvironment(provider, attempting)) {
+      if (session.status === "idle") {
+        this.#sleep(session);
+      } else {
+        this.#interrupt(session, now);
+      }
+    }
+  }
+
+  #interrupt(session: StoredSession, now: string): void {
+    this.#hosts.get(session.id)?.end();
+    this.#update({ ...session, status: "interrupted", interruptedAt: now });
+  }
+
+  #runs(ownerId: string): boolean {
+    return ownerId === teamOwner || this.#hasAccess(ownerId);
+  }
+
   #awake(session: StoredSession): boolean {
     return (
       this.#waiting(session) ||
@@ -470,6 +513,7 @@ export class Sessions {
         team
           ? ownerId === teamOwner
           : ownerId !== teamOwner &&
+            this.#runs(ownerId) &&
             (startedBy === null || ownerId === startedBy),
       );
 
@@ -1233,7 +1277,7 @@ export class Sessions {
       .all()
       .find(({ id }) => id === environmentId);
 
-    if (environment === undefined) {
+    if (environment === undefined || !this.#runs(environment.ownerId)) {
       return [];
     }
 
@@ -1742,6 +1786,10 @@ export class Sessions {
       return "kept";
     }
 
+    if (!this.#runs(this.#ownerOf(session.environmentId) ?? teamOwner)) {
+      return "waits";
+    }
+
     if (session.status === "sleeping") {
       this.#wake(session);
 
@@ -1934,8 +1982,7 @@ export class Sessions {
       );
 
       if (!alive) {
-        this.#hosts.get(session.id)?.end();
-        this.#update({ ...session, status: "interrupted", interruptedAt: now });
+        this.#interrupt(session, now);
 
         interrupted.push({
           sessionId: session.id,
@@ -2041,6 +2088,14 @@ export class Sessions {
     capacity: number | undefined,
     running: readonly Attempt[],
   ): Assignment[] {
+    const environment = this.#environments
+      .all()
+      .find(({ provider }) => provider === runner.environment);
+
+    if (environment !== undefined && !this.#runs(environment.ownerId)) {
+      return [];
+    }
+
     const free = Math.max(
       capacity === undefined ? Infinity : capacity - running.length,
       0,
