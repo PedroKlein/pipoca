@@ -685,6 +685,68 @@ test("chats with a session, replays it after a reload and opens its terminal", a
   await rows.filter({ hasText: "survived=yes" }).waitFor();
 }, 30_000);
 
+test("says a Session can't be opened, with no plugin errors, for a wrong link and for an admin on someone else's", async () => {
+  const [invite] = (await (
+    await fetch(new URL("/api/invites", server.url), {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: "{}",
+    })
+  ).json()) as { readonly id: string; readonly token: string }[];
+
+  const context = await browser.newContext();
+
+  try {
+    const tab = await context.newPage();
+    await tab.goto(new URL(`/#join/${invite?.token ?? ""}`, server.url).href);
+
+    const account = tab.getByRole("form", { name: "Make your account" });
+    await account.getByLabel("Username").fill("nina");
+    await account.getByLabel("Password").fill("correct horse");
+    await account.getByRole("button", { name: "Join" }).click();
+    await tab.getByRole("list", { name: "Your steps" }).waitFor();
+
+    const environment = (await (
+      await context.request.post(
+        new URL("/api/environments", server.url).href,
+        {
+          data: { name: "Nina's laptop" },
+        },
+      )
+    ).json()) as Environment;
+
+    const theirs = (await (
+      await context.request.post(new URL("/api/sessions", server.url).href, {
+        data: {
+          environment: environment.id,
+          workspace: { repositories: [] },
+        },
+      })
+    ).json()) as Session;
+
+    for (const id of ["01a2385d-0000-7000-8000-000000000000", theirs.id]) {
+      await page.goto(new URL(`/#${id}`, server.url).href);
+
+      await page
+        .getByRole("heading", { name: "You can't open this Session" })
+        .waitFor();
+
+      expect(await page.getByText("plugin failed").count()).toBe(0);
+      expect(await page.locator("#prompt-text").count()).toBe(0);
+    }
+
+    await page.getByRole("link", { name: "Go to Home" }).click();
+    await page.getByRole("button", { name: "New session" }).waitFor();
+  } finally {
+    await context.close();
+
+    await fetch(new URL(`/api/invites/${invite?.id ?? ""}`, server.url), {
+      method: "DELETE",
+      headers: { cookie },
+    });
+  }
+}, 30_000);
+
 test("opens a long chat at its latest turns and draws older ones on scrolling up", async () => {
   const count = 33;
 

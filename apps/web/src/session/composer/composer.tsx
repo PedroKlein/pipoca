@@ -136,8 +136,9 @@ export function Composer({
 
   const plugins = useSessionPlugins(team);
   const fileParts = fillsOf("session.files", plugins);
-  const attachParts = fillsOf("session.attach", plugins);
-  const meterParts = fillsOf("session.meter", plugins);
+  const sessionPlugins = feed.session ? plugins : [];
+  const attachParts = fillsOf("session.attach", sessionPlugins);
+  const meterParts = fillsOf("session.meter", sessionPlugins);
   const [uploading, setUploading] = useState(false);
 
   const { images, setImages, files, setFiles, attach, send } = useSend({
@@ -192,7 +193,7 @@ export function Composer({
 
       <TerminalColumns onColumns={setColumns} />
 
-      <PluginParts session={session} team={team} />
+      {feed.session && <PluginParts session={session} team={team} />}
 
       <Widgets widgets={feed.widgetsAbove} />
 

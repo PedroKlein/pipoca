@@ -329,9 +329,9 @@ test("a failed event stream is opened again until the session is gone", async ()
     expect(streams).toHaveLength(3);
 
     expect(lookups).toEqual([
-      "/api/sessions/s%201",
-      "/api/sessions/s%201",
-      "/api/sessions/s%201",
+      "/api/sessions/s%201/events",
+      "/api/sessions/s%201/events",
+      "/api/sessions/s%201/events",
     ]);
 
     expect(feeds.at(-1)?.missing).toBe(true);
