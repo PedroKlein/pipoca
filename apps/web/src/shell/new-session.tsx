@@ -38,7 +38,7 @@ import {
 import { request } from "../data/client";
 import { useAction, useMe, useQuery } from "../data/hooks";
 import { branchesOf } from "../plugins";
-import { href, navigate } from "../router";
+import { href, navigate, scopedHref } from "../router";
 import { useDone, type WizardStep } from "../setup/step";
 import { StepDialog } from "../setup/step-dialog";
 import { personSteps } from "../setup/steps";
@@ -258,6 +258,7 @@ export function NewSessionForm({
   readonly onStarted?: () => void;
   readonly children?: ReactNode;
 }): ReactElement {
+  const { admin } = useMe();
   const scope = team ? { query: { scope: "team" } as const } : undefined;
   const listed = useQuery("environments.list", scope).data;
   const environments = listed ?? [];
@@ -400,12 +401,14 @@ export function NewSessionForm({
     !choices.where.some(isRepository);
 
   const git = useGit();
+  // Nothing makes a team Environment, so an admin has to add the first one.
+  const teamHasNoPlace = team && listed?.length === 0;
   const needsGit = git.missing && choices.where.length > 0 && !sharing;
 
   const submit = (event?: SubmitEvent<HTMLFormElement>): void => {
     event?.preventDefault();
 
-    if (submitting || needsGit) {
+    if (submitting || needsGit || teamHasNoPlace) {
       return;
     }
 
@@ -417,12 +420,6 @@ export function NewSessionForm({
 
     if (choices.where.length > 1 && !choices.where.every(isRepository)) {
       setError("Several repositories need their URLs, not folders.");
-
-      return;
-    }
-
-    if (team && profile === undefined) {
-      setError("Team work needs a team Profile, which admins make.");
 
       return;
     }
@@ -709,7 +706,9 @@ export function NewSessionForm({
         <Button
           variant="primary"
           type="submit"
-          disabled={submitting || needs !== undefined || needsGit}
+          disabled={
+            submitting || needs !== undefined || needsGit || teamHasNoPlace
+          }
           title={needs && `Connect ${needs.what} first`}
           className="ml-auto max-sm:mt-1 max-sm:w-full"
         >
@@ -730,6 +729,21 @@ export function NewSessionForm({
             </a>
           </p>
         )}
+      {teamHasNoPlace && (
+        <p className="border-t border-line px-5 py-2 text-caption text-fg-dim">
+          The team has no place to run yet.{" "}
+          {admin ? (
+            <a
+              className="text-accent underline"
+              href={scopedHref(true, "environments")}
+            >
+              Add a team Environment
+            </a>
+          ) : (
+            "An admin adds one in Team setup."
+          )}
+        </p>
+      )}
       <ErrorText size="caption" className="border-t border-line px-5 py-2">
         {error}
       </ErrorText>

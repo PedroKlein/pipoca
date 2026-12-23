@@ -9477,6 +9477,52 @@ test("signs in in the browser for the desktop app and hands it a link only it ca
   await context.close();
 });
 
+test("team work starts before the team has a Profile, and says when it has no place to run", async () => {
+  await page.route("**/api/profiles?scope=team", async (route) =>
+    route.fulfill({ json: [] }),
+  );
+
+  await page.route("**/api/environments?scope=team", async (route) =>
+    route.fulfill({ json: [] }),
+  );
+
+  await page.goto(new URL("/#team", server.url).href);
+  await page.reload();
+  await page.getByRole("button", { name: "Start team work" }).click();
+
+  const form = page.getByRole("dialog", { name: "Start team work" });
+  const start = form.getByRole("button", { name: "Start", exact: true });
+
+  await form.getByText("The team has no place to run yet.").waitFor();
+  expect(await start.isDisabled()).toBe(true);
+
+  await form.getByRole("link", { name: "Add a team Environment" }).click();
+  await page.getByRole("heading", { name: "Team Environments" }).waitFor();
+
+  await page.unroute("**/api/environments?scope=team");
+
+  await page.request.post(new URL("/api/environments", server.url).href, {
+    headers: { [versionHeader]: String(protocolVersion) },
+    data: { name: "team-first", team: true },
+  });
+
+  await page.goto(new URL("/#team", server.url).href);
+  await page.reload();
+  await page.getByRole("button", { name: "Start team work" }).click();
+  await form.getByLabel("What should Pi do?").fill("Say hello");
+  await start.click();
+  await page.waitForURL(/#team\/sessions\//);
+
+  const id = page.url().split("/").at(-1) ?? "";
+
+  await page.request.patch(new URL(`/api/sessions/${id}`, server.url).href, {
+    headers: { [versionHeader]: String(protocolVersion) },
+    data: { archived: true },
+  });
+
+  await page.unroute("**/api/profiles?scope=team");
+}, 30_000);
+
 test("opens the team hub from the sidebar and lists team work anyone can pick up", async () => {
   await page.goto(server.url.href);
 

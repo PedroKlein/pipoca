@@ -182,7 +182,7 @@ export function ProfilesPage({
       )}
       {selected === "" && team && profiles.length === 0 && (
         <EmptyState>
-          No team Profile yet. Team work can't start until there is one.
+          No team Profile yet. The first team Session makes a Default one.
         </EmptyState>
       )}
     </Page>
