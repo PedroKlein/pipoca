@@ -155,11 +155,13 @@ export function questionReplies(
       Number(fields["number"]),
     );
 
-    for (const row of rows) {
-      if (row.comment_url === fields["url"]) {
-        return false;
-      }
+    // Posted as its person, one question's comment could pass for the answer
+    // to another.
+    if (rows.some((row) => row.comment_url === fields["url"])) {
+      return false;
+    }
 
+    for (const row of rows) {
       if (fields["member"] !== true && !mayAnswer(row, host, author)) {
         continue;
       }

@@ -2641,6 +2641,34 @@ test("posts the question of a run acting as its person only once they chose to r
   expect(authors(t)).toEqual([]);
 });
 
+test("a question's own comment, posted as its person, doesn't answer another question", async () => {
+  await using run = await start(listed, [askServer, starterServer]);
+  const { t, fake } = run;
+
+  await createApp(t);
+  await connected(t);
+  await t.as("pedro").post("preferences", { autoFix: true, reply: true });
+
+  const first = await t.session({ owner: person("pedro") });
+  await askOnIssue(first);
+  await until(() => fake.commented.length === 1);
+
+  const second = await t.session({ owner: person("pedro") });
+  await askOnIssue(second);
+  await until(() => fake.commented.length === 2);
+
+  await commentOnIssue(
+    t,
+    "pedro-gh",
+    "MEMBER",
+    fake.commented[1]?.body ?? "",
+    `https://${host}/acme/dotfiles/issues/7#issuecomment-2`,
+  );
+
+  expect(first.delivered()).toEqual([]);
+  expect(authors(t)).toEqual(["pedro-gh"]);
+});
+
 test("a Session that proposes reads with the App's read-only token, and gets other tokens only to make its workspace", async () => {
   await using run = await start();
   const { t } = run;
