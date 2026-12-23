@@ -448,6 +448,32 @@ test("imports someone's own Pi folder without their logins or history", async ()
   ]);
 });
 
+test("refuses an archive that unpacks to more than the server takes", async () => {
+  const archive = await new Bun.Archive(
+    { "AGENTS.md": "Be brief.", "sessions/all.jsonl": new Uint8Array(110e6) },
+    { compress: "gzip" },
+  ).bytes();
+
+  const response = await fetch(
+    new URL("/api/profiles/archives?name=Big", server.url),
+    {
+      method: "POST",
+      headers: {
+        cookie: await server.signedIn(),
+        "content-type": "application/gzip",
+      },
+      body: archive,
+    },
+  );
+
+  expect(archive.length).toBeLessThan(1e6);
+  expect(response.status).toBe(400);
+
+  expect(await response.text()).toContain(
+    "the archive unpacks to more than 100 MB",
+  );
+});
+
 test("still imports a Profile file exported before Profiles were folders", async () => {
   const imported = await json<Profile>(
     server.api("/api/profiles", {

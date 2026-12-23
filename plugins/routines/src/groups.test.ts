@@ -536,6 +536,29 @@ async function filesOf(bytes: Uint8Array): Promise<Record<string, string>> {
   return found;
 }
 
+test("a group's archive that unpacks to more than the server takes isn't imported", async () => {
+  await using t = await started();
+  const factory = await profileWith(t, {});
+
+  const bytes = await new Bun.Archive(
+    {
+      "shop/group.json": JSON.stringify(shop),
+      "big.md": new Uint8Array(110e6),
+    },
+    { compress: "gzip" },
+  ).bytes();
+
+  const imported = await t
+    .as("ana")
+    .raw(`groups/archives?profile=${factory}`, { method: "POST", body: bytes });
+
+  expect(imported.status).toBe(400);
+
+  expect(await imported.text()).toContain(
+    "the archive unpacks to more than 100 MB",
+  );
+});
+
 test("a group exports as one archive with its routines and the agents and workflows they start, and imports into a Profile", async () => {
   await using t = await started();
 

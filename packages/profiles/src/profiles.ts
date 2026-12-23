@@ -1,6 +1,7 @@
 import { lstat, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import {
+  ArchiveTooBig,
   type ListedProfile,
   type PiPackage,
   type Profile,
@@ -10,6 +11,7 @@ import {
   emptyProfile,
   profilePath,
   type Log,
+  unzipped,
 } from "@pipoca/protocol";
 import {
   defaultProfileId,
@@ -521,9 +523,15 @@ export class Profiles {
     name: string,
     archive: Uint8Array,
   ): Promise<Profile> {
-    const entries = await new Bun.Archive(archive).files().catch(() => {
-      throw new InvalidProfile("that file isn't a .tar.gz");
-    });
+    const entries = await unzipped(archive)
+      .then(async (tar) => new Bun.Archive(tar).files())
+      .catch((error: unknown) => {
+        throw new InvalidProfile(
+          error instanceof ArchiveTooBig
+            ? error.message
+            : "that file isn't a .tar.gz",
+        );
+      });
 
     const files = new Map<string, Buffer>();
     for (const [path, file] of entries) {
