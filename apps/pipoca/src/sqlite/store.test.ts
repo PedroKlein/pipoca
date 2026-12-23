@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -18,6 +18,26 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
+});
+
+test("only its own user can read the database, one made before this too", async () => {
+  const modeOf = async (path: string): Promise<string> =>
+    ((await stat(path)).mode & 0o777).toString(8);
+
+  const folder = join(root, "data");
+  const path = join(folder, "server.db");
+  openStore(path).close();
+
+  expect(await modeOf(folder)).toBe("700");
+  expect(await modeOf(path)).toBe("600");
+
+  await chmod(path, 0o644);
+  const store = openStore(path);
+  store.environments.ensureEnvironment("vm", "team");
+
+  expect(await modeOf(path)).toBe("600");
+  expect(await modeOf(`${path}-wal`)).toBe("600");
+  store.close();
 });
 
 test("opens its own database again", () => {
