@@ -18,6 +18,7 @@ import {
 } from "@pipoca/testing";
 import type { Proposal, RoutineDetail, Run } from "./model";
 import { server } from "./server";
+import { minutesPass } from "./testdata/running";
 
 const people = [
   { id: "ana", name: "Ana", admin: true },
@@ -228,10 +229,10 @@ test("a run that asks waits for the answer, not counting the time limit, and the
     (o) => o === "running",
   );
 
-  await t.clock.advance("50m");
+  await minutesPass(t, 50);
   expect(await outcomeOf(t, "triage")).toBe("running");
 
-  await t.clock.advance("15m");
+  await minutesPass(t, 15);
 
   expect(await latest(t, "triage")).toMatchObject({
     outcome: "failed",

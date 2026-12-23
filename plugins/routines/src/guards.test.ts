@@ -11,6 +11,7 @@ import { person, type PluginTest, testPlugin } from "@pipoca/testing";
 import { usage } from "@pipoca/usage/plugin";
 import type { RoutineDetail, Run } from "./model";
 import { server } from "./server";
+import { minutesPass } from "./testdata/running";
 
 const people = [{ id: "ana", name: "Ana", admin: true }];
 
@@ -152,10 +153,13 @@ test("a run past its time limit is failed and its Session stopped; the limit is 
   const short = await runNow(t, "short");
   const usual = await runNow(t, "usual");
 
-  await t.clock.advance("29m");
+  await t.attach(short.sessionId ?? "");
+  await t.attach(usual.sessionId ?? "");
+
+  await minutesPass(t, 29);
   expect(await latest(t, "short")).toMatchObject({ outcome: "running" });
 
-  await t.clock.advance("1m");
+  await minutesPass(t, 1);
 
   expect(await latest(t, "short")).toMatchObject({
     outcome: "failed",
@@ -164,10 +168,10 @@ test("a run past its time limit is failed and its Session stopped; the limit is 
 
   expect(sessionOf(short).archivedAt).not.toBeNull();
 
-  await t.clock.advance("89m");
+  await minutesPass(t, 89);
   expect(await latest(t, "usual")).toMatchObject({ outcome: "running" });
 
-  await t.clock.advance("1m");
+  await minutesPass(t, 1);
 
   expect(await latest(t, "usual")).toMatchObject({
     outcome: "failed",
@@ -175,6 +179,33 @@ test("a run past its time limit is failed and its Session stopped; the limit is 
   });
 
   expect(sessionOf(usual).archivedAt).not.toBeNull();
+});
+
+test("a run's time limit leaves out the time the server was off or its machine slept", async () => {
+  await using t = await started();
+  await environment(t);
+
+  await save(t, "short", {
+    title: "Short",
+    when: [{ kind: "webhook" }],
+    do: work,
+    limits: { timeLimit: "30m" },
+  });
+
+  const run = await runNow(t, "short");
+  await t.attach(run.sessionId ?? "");
+  await minutesPass(t, 10);
+
+  // Asleep, the clock jumps.
+  await t.clock.advance("8h");
+  expect(await outcomes(t, "short")).toEqual(["running"]);
+
+  await t.restart();
+  await minutesPass(t, 15);
+  expect(await outcomes(t, "short")).toEqual(["running"]);
+
+  await minutesPass(t, 5);
+  expect(await outcomes(t, "short")).toEqual(["failed"]);
 });
 
 test("a run's time limit counts from when it starts running, not while it is queued", async () => {
@@ -200,10 +231,11 @@ test("a run's time limit counts from when it starts running, not while it is que
     { session: await t.attach(first.sessionId ?? "") },
   );
 
-  await t.clock.advance("59m");
+  await t.attach((await latest(t, "one"))?.sessionId ?? "");
+  await minutesPass(t, 59);
   expect(await outcomes(t, "one")).toEqual(["running", "ok"]);
 
-  await t.clock.advance("1m");
+  await minutesPass(t, 1);
   expect(await outcomes(t, "one")).toEqual(["failed", "ok"]);
 });
 

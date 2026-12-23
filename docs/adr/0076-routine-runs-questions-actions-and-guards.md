@@ -82,7 +82,7 @@ These were agreed on 2026-11-08. A routine's `limits` holds `maxRunning`, `daily
   - Usage rows exist today only for team runs that go through the key proxy, so the cap works for team routines first. Counting personal runs is new work.
 - **Running at once.** `maxRunning` caps runs across all of a routine's pieces of work. Others wait in turn, as today.
 - **Pull requests.** A run whose work is a pull request is done when the required checks pass at its head. Until then, pull request watching keeps fixing CI and answering reviews. A piece of work with an open pull request doesn't start a second run, even after the first run ended. New events for it go to the Session that opened the pull request. This overrides `sameWork` ([ADR 0075](0075-routines-groups-coordinators-and-agents.md#a-routine-has-five-parts)).
-- **Time.** `timeLimit` counts the time a run spends running, not waiting. Past it, the run's Session stops and the run is `failed`. A coordinator has no time limit.
+- **Time.** `timeLimit` counts the time a run spends running, not waiting, and not while the server is off or its machine sleeps. Past it, the run's Session stops and the run is `failed`. A coordinator has no time limit.
 - **Retries.** `retries` sets how many times a failed run, but not a blocked one, starts again, with a growing wait between tries. It is off unless set. A run and its retries count as one failure toward the rule that three failed runs in a row pause the routine.
 - **Windows.** A trigger's `windows` limit when it may fire, such as weekdays from 09:00 to 18:00. `outside` is `wait`, which holds a firing for the next window, or `skip`, which drops it.
 - **Expiry.** `stopAfter` is a date after which the routine pauses itself.
