@@ -1,3 +1,4 @@
+export { gitInstalled } from "./git-installed";
 export {
   sessionCredentials,
   gitCredentials,

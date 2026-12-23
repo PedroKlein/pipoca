@@ -301,6 +301,17 @@ export const routes = {
     auth: "person",
     response: Type.Union([profileFiles, Type.Null()]),
   },
+  // What a solo install's own machine is missing for Sessions to run on it
+  // (ADR 0089). Null on other servers.
+  "me.machine": {
+    method: "GET",
+    path: "/api/me/machine",
+    auth: "person",
+    response: Type.Union([
+      Type.Object({ git: Type.Boolean(), mac: Type.Boolean() }),
+      Type.Null(),
+    ]),
+  },
   "me.pinnedPages": {
     method: "GET",
     path: "/api/me/pinned-pages",

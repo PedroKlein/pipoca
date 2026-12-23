@@ -42,6 +42,7 @@ import { href, navigate } from "../router";
 import { useDone } from "../setup/step";
 import { StepDialog } from "../setup/step-dialog";
 import { personSteps } from "../setup/steps";
+import { useGit } from "./git-missing";
 import { accessLabels } from "../session/team-access";
 import {
   type Choices,
@@ -386,10 +387,13 @@ export function NewSessionForm({
     choices.where.length === 1 &&
     !choices.where.some(isRepository);
 
+  const git = useGit();
+  const needsGit = git.missing && choices.where.length > 0 && !sharing;
+
   const submit = (event?: SubmitEvent<HTMLFormElement>): void => {
     event?.preventDefault();
 
-    if (submitting) {
+    if (submitting || needsGit) {
       return;
     }
 
@@ -693,7 +697,7 @@ export function NewSessionForm({
         <Button
           variant="primary"
           type="submit"
-          disabled={submitting || needsModel}
+          disabled={submitting || needsModel || needsGit}
           title={needsModel ? "Connect a model first" : undefined}
           className="ml-auto"
         >
@@ -735,6 +739,7 @@ export function NewSessionForm({
           )}
         </p>
       )}
+      {git.notice}
       {connecting && needsModel && modelStep && (
         <StepDialog
           step={modelStep}
