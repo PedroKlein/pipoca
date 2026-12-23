@@ -480,7 +480,7 @@ export function followEvents(
   reader: FeedReader,
   connect: (url: string) => EventStream,
 ): () => void {
-  const path = apiPath("sessions.get", { params: { id: sessionId } });
+  const path = apiPath("sessions.events", { params: { id: sessionId } });
   let events: EventStream | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let failures = 0;
@@ -488,7 +488,11 @@ export function followEvents(
 
   const reopen = async (): Promise<void> => {
     const status = await fetch(path).then(
-      (response) => response.status,
+      (response) => {
+        void response.body?.cancel();
+
+        return response.status;
+      },
       () => undefined,
     );
 
@@ -515,9 +519,7 @@ export function followEvents(
   };
 
   const follow = (): void => {
-    const stream = connect(
-      apiPath("sessions.events", { params: { id: sessionId } }),
-    );
+    const stream = connect(path);
 
     events = stream;
 

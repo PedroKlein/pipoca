@@ -69,7 +69,7 @@ export function Header({
           id={primary ? "status" : undefined}
           className="shrink-0 text-caption text-fg-dim max-sm:sr-only @max-lg:sr-only"
         >
-          {statusText(feed)}
+          {session && describe(session)}
         </span>
       </div>
       {session && <StateBadge session={session} />}
@@ -100,14 +100,6 @@ function dotClass(session: Session | undefined): string {
     case undefined:
       return session?.archivedAt === null ? "bg-done" : "bg-line-strong";
   }
-}
-
-function statusText({ missing, session }: Feed): string {
-  if (missing) {
-    return "session not found";
-  }
-
-  return session ? describe(session) : "";
 }
 
 // Where the Session runs and who opens it, as the panel's last section.
