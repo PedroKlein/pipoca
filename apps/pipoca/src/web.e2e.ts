@@ -4633,23 +4633,33 @@ test("forks a session from a picked message and opens it with that message to ed
 }, 30_000);
 
 test("offers notifications in a browser and not in the desktop app, which can't show them", async () => {
-  await page.addInitScript({
-    content:
-      'Object.defineProperty(Notification, "permission", { get: () => "default" });',
+  const context = await browser.newContext({
+    storageState: await page.context().storageState(),
   });
 
-  await page.goto(server.url.href);
-  const offer = page.getByRole("button", { name: /^Notify me/ });
-  await offer.waitFor();
+  try {
+    const tab = await context.newPage();
 
-  await page.addInitScript(() => {
-    Object.assign(globalThis, { pipocaDesktop: { signIn: true } });
-  });
+    await tab.addInitScript({
+      content:
+        'Object.defineProperty(Notification, "permission", { get: () => "default" });',
+    });
 
-  await page.reload();
-  await page.getByRole("button", { name: "New session" }).waitFor();
+    await tab.goto(server.url.href);
+    const offer = tab.getByRole("button", { name: /^Notify me/ });
+    await offer.waitFor();
 
-  expect(await offer.count()).toBe(0);
+    await tab.addInitScript(() => {
+      Object.assign(globalThis, { pipocaDesktop: { signIn: true } });
+    });
+
+    await tab.reload();
+    await tab.getByRole("button", { name: "New session" }).waitFor();
+
+    expect(await offer.count()).toBe(0);
+  } finally {
+    await context.close();
+  }
 }, 30_000);
 
 test("finds sessions by search and notifies when one finishes", async () => {
