@@ -652,6 +652,7 @@ export function serve(options: ServeOptions): {
     auth,
     siteHosts,
     secure: options.url?.protocol === "https:",
+    timer: options.timer ?? systemTimer,
     log: options.log,
   });
 

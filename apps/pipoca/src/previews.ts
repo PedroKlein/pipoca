@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import type { ServerWebSocket } from "bun";
 import type { PreviewRequest, PreviewResponse } from "@pipoca/protocol";
-import type { Log } from "@pipoca/protocol";
+import type { Log, Timer } from "@pipoca/protocol";
 import { canSteer } from "@pipoca/people";
 import type { Sessions } from "@pipoca/sessions";
 import type { Auth } from "./server/http/deps";
@@ -31,7 +31,8 @@ interface Exchange {
   readonly head: PreviewRequest;
   readonly requestBody: ArrayBuffer;
   readonly answer: (response: Response) => void;
-  readonly timeout: ReturnType<typeof setTimeout>;
+  // Stops waiting for the Session.
+  readonly reached: () => void;
   host?: ServerWebSocket<PreviewData>;
   response?: ReadableStreamDefaultController<Uint8Array>;
   // A WebSocket's browser end, and its frames until the app's end is open.
@@ -77,6 +78,7 @@ export function previewBroker(options: {
   // The names Pipoca goes by; a preview's host is one of them with a prefix.
   readonly siteHosts: ReadonlySet<string>;
   readonly secure: boolean;
+  readonly timer: Timer;
   readonly log: Log;
 }): {
   readonly visit: (
@@ -90,7 +92,7 @@ export function previewBroker(options: {
   ) => Response | "upgraded" | undefined;
   readonly websocket: SocketHandler<PreviewData>;
 } {
-  const { sessions, auth, siteHosts, secure, log } = options;
+  const { sessions, auth, siteHosts, secure, timer, log } = options;
   const grants = new Map<string, Visit>();
   const visits = new Map<string, Visit>();
   const exchanges = new Map<string, Exchange>();
@@ -173,19 +175,26 @@ export function previewBroker(options: {
 
     const body = await request.arrayBuffer();
 
+    request.signal.addEventListener("abort", () => {
+      const exchange = exchanges.get(connectionId);
+      exchanges.delete(connectionId);
+      exchange?.reached();
+      exchange?.host?.close(1000, "browser went away");
+    });
+
     return new Promise((answer) => {
       exchanges.set(connectionId, {
         sessionId: target.sessionId,
         head,
         requestBody: body,
         answer,
-        timeout: setTimeout(() => {
-          const exchange = exchanges.get(connectionId);
+        reached: timer.after(hostTimeoutMs, async () => {
           exchanges.delete(connectionId);
           log("preview not answered", { ...target, connectionId });
-          exchange?.host?.close(1011, "the Session didn't answer");
           answer(new Response("The Session didn't answer.", { status: 504 }));
-        }, hostTimeoutMs),
+
+          return Promise.resolve();
+        }),
       });
     });
   };
@@ -222,13 +231,15 @@ export function previewBroker(options: {
       requestBody: new ArrayBuffer(0),
       answer: () => undefined,
       pending: [],
-      timeout: setTimeout(() => {
+      reached: timer.after(hostTimeoutMs, async () => {
         const exchange = exchanges.get(connectionId);
         exchanges.delete(connectionId);
         log("preview not answered", { ...target, connectionId });
         exchange?.host?.close(1011, "the Session didn't answer");
         exchange?.browser?.close(1011, "the Session didn't answer");
-      }, hostTimeoutMs),
+
+        return Promise.resolve();
+      }),
     });
 
     // The browser refuses a WebSocket that doesn't agree to one of its
@@ -246,7 +257,7 @@ export function previewBroker(options: {
     });
 
     if (!upgraded) {
-      clearTimeout(exchanges.get(connectionId)?.timeout);
+      exchanges.get(connectionId)?.reached();
       exchanges.delete(connectionId);
 
       return new Response("expected a websocket", { status: 400 });
@@ -397,6 +408,11 @@ export function previewBroker(options: {
           return;
         }
 
+        // The app takes as long as it needs, as a dev server's first build may.
+        if (exchange.head.websocket !== true) {
+          exchange.reached();
+        }
+
         exchange.host = ws;
         ws.send(JSON.stringify(exchange.head));
         ws.send(exchange.requestBody);
@@ -428,7 +444,7 @@ export function previewBroker(options: {
             return;
           }
 
-          clearTimeout(exchange.timeout);
+          exchange.reached();
           exchange.relaying = true;
           for (const frame of exchange.pending?.splice(0) ?? []) {
             ws.send(frame);
@@ -443,7 +459,6 @@ export function previewBroker(options: {
           return;
         }
 
-        clearTimeout(exchange.timeout);
         const head = JSON.parse(message) as PreviewResponse;
         const headers = new Headers();
         for (const [name, value] of head.headers) {
@@ -478,7 +493,7 @@ export function previewBroker(options: {
 
         if (ws.data.role === "browser") {
           exchanges.delete(ws.data.connectionId);
-          clearTimeout(exchange.timeout);
+          exchange.reached();
           exchange.host?.close(1000, "browser went away");
 
           return;
@@ -489,7 +504,7 @@ export function previewBroker(options: {
         }
 
         exchanges.delete(ws.data.connectionId);
-        clearTimeout(exchange.timeout);
+        exchange.reached();
 
         if (exchange.head.websocket === true) {
           exchange.browser?.close(
