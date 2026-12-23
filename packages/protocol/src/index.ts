@@ -162,6 +162,7 @@ export {
   actsAs,
   type ActsAs,
   checkoutName,
+  placesOf,
   recentPlaces,
   type ForkedSession,
   type ModelInfo,

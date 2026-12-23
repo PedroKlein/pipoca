@@ -33,6 +33,7 @@ import {
   UiActionNotice,
 } from "./session-notices";
 import { AccessDialog, steers, talks } from "./team-access";
+import { neverStarted, StartOver } from "./start-over";
 import { TerminalScreen, TerminalView } from "./terminal/terminal-view";
 import type { View } from "./view-switch";
 
@@ -104,6 +105,13 @@ export function SessionView({
   const typed = useTyping(sessionId, talk);
   const [replying, setReplying] = useState<Replying>();
   const nameOf = usePersonName();
+
+  const startsOver =
+    !watching &&
+    !archived &&
+    feed.items.length === 0 &&
+    session !== undefined &&
+    neverStarted(session);
 
   const limits =
     session?.ownedBy === "team" && (me.admin || session.startedBy === me.id);
@@ -261,7 +269,10 @@ export function SessionView({
                     })}
                 />
                 {session && !archived && (
-                  <StartFailedNotice session={session} />
+                  <StartFailedNotice
+                    session={session}
+                    startsOver={startsOver}
+                  />
                 )}
                 {!archived && (
                   <PagesNotice
@@ -290,6 +301,7 @@ export function SessionView({
                     setProblem(undefined);
                   }}
                 />
+                {session && startsOver && <StartOver session={session} />}
                 <div onInput={typed} className="contents">
                   <Composer
                     sessionId={sessionId}
@@ -298,7 +310,7 @@ export function SessionView({
                     models={environment?.models ?? []}
                     hiddenModels={environment?.hiddenModels ?? []}
                     unavailableModels={environment?.unavailableModels ?? []}
-                    hidden={archived || watching}
+                    hidden={archived || watching || startsOver}
                     report={reportError}
                     onSend={() => {
                       setProblem(undefined);

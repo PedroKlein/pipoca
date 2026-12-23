@@ -49,7 +49,7 @@ The **Pi** tab shows Pi's own terminal UI for the Session, so extensions that on
 
 ## When a Session doesn't start
 
-A Session that couldn't start, such as when a package of its Profile didn't install, says why above the composer, in full. Fix the cause, then press **Retry** to start the same Session again, with its workspace and chat. A package from a git host that the machine can't reach, or that needs a login you haven't connected, says which.
+A Session that couldn't start, such as when a package of its Profile didn't install, says why above the composer. If it never got going, its task, folder and model are back in the box: change what it needs and press **Try again**. One that had run before has **Retry**, which starts the same Session again with its workspace and chat. A package from a git host that the machine can't reach, or that needs a login you haven't connected, says which.
 
 ## Restart
 

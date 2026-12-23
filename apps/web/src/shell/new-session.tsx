@@ -227,6 +227,10 @@ function TeamForm({
 interface First {
   readonly text: string;
   readonly attachments: readonly Attachment[];
+  // Instead of the last ones made in this browser.
+  readonly choices?: Choices;
+  readonly startPoint?: string;
+  readonly steer?: Steer;
 }
 
 const noFirst: First = { text: "", attachments: [] };
@@ -239,6 +243,7 @@ export function NewSessionForm({
   first = noFirst,
   placeholder,
   boxed = false,
+  action = team ? "Start" : "Start session",
   onStarted,
   children,
 }: {
@@ -248,6 +253,7 @@ export function NewSessionForm({
   readonly placeholder: string;
   // On a page of its own rather than in a dialog.
   readonly boxed?: boolean;
+  readonly action?: string;
   readonly onStarted?: () => void;
   readonly children?: ReactNode;
 }): ReactElement {
@@ -263,7 +269,11 @@ export function NewSessionForm({
 
   const messageId = useId();
   const message = useRef<HTMLTextAreaElement>(null);
-  const [choices, setChoices] = useState(() => remembered(team));
+
+  const [choices, setChoices] = useState(
+    () => first.choices ?? remembered(team),
+  );
+
   const [text, setText] = useState(first.text);
 
   // A team Session takes none of the person's own.
@@ -275,11 +285,11 @@ export function NewSessionForm({
     ? first.attachments.filter((each) => each.personal === true)
     : [];
 
-  const [startPoint, setStartPoint] = useState("");
+  const [startPoint, setStartPoint] = useState(first.startPoint ?? "");
   const branches = useBranches(choices.where, team);
   const [invalid, setInvalid] = useState<string>();
   const [connecting, setConnecting] = useState(false);
-  const [steer, setSteer] = useState<Steer>("team");
+  const [steer, setSteer] = useState<Steer>(first.steer ?? "team");
 
   const start = useAction(
     async (body: ApiInput<"sessions.create">["body"], access: Steer) => {
@@ -687,7 +697,7 @@ export function NewSessionForm({
           title={needsModel ? "Connect a model first" : undefined}
           className="ml-auto"
         >
-          {team ? "Start" : "Start session"}
+          {action}
         </Button>
       </div>
 
