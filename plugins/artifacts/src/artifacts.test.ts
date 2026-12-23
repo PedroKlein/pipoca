@@ -1325,6 +1325,51 @@ test("Pi answers and resolves threads, once per person's word", async () => {
   );
 });
 
+test("a thread Pi read during its turn isn't told again when the turn ends", async () => {
+  const setup = await setUp();
+  const { host, part } = setup;
+  const { comment } = await shared(setup);
+
+  await host.report([{ type: "status", status: "running" }]);
+  const before = await comment("ana", "Add a title", { toPi: true });
+
+  const { text } = await part.tool("read_artifact_comments", {});
+  expect(text).toContain("Add a title");
+
+  const after = await comment("ana", "Name an owner", { toPi: true });
+  await host.turn([reply("Done")]);
+  await until(() => host.delivered().length > 0);
+
+  expect(host.delivered()).toHaveLength(1);
+  expect(host.delivered()[0]?.text).toContain(after.id);
+  expect(host.delivered()[0]?.text).not.toContain(before.id);
+});
+
+test("a thread Pi heard of is sent again when a person asks", async () => {
+  const setup = await setUp();
+  const { t, host, part } = setup;
+  const { id, comment } = await shared(setup);
+  const sent = await comment("ana", "Add a title", { toPi: true });
+
+  await until(() => host.delivered().length === 1);
+
+  await part.tool("resolve_artifact_comment", { thread: sent.id });
+
+  await t
+    .as("ana")
+    .post(`artifacts/${id}/comments/${sent.id}/resolve`, { resolved: false });
+
+  const again = { threads: [sent.id], again: true };
+
+  expect(
+    await t.as("ana").post(`artifacts/${id}/comments/send`, again),
+  ).toEqual({ sent: 1 });
+
+  await until(() => host.delivered().length === 2);
+
+  expect(host.delivered()[1]?.text).toContain(sent.id);
+});
+
 test("Pi answers and resolves any thread on an artifact it reaches, via whoever started its Session, not ones it can only view", async () => {
   const setup = await setUp();
   const { t, part } = setup;

@@ -8427,6 +8427,51 @@ test("Present shows the slide, the next one, the notes and a timer against the t
   }
 });
 
+test("a thread Pi was sent can be sent again", async () => {
+  const asked: Served[] = [];
+
+  const page = renderPart(
+    web,
+    "overlay",
+    {},
+    {
+      hash: "#session-1?artifact=a1&comments=1",
+      fetch: serving(
+        { ...artifact({ versions: 2 }), ...viewed(2), askable: true },
+        asked,
+        {
+          comments: () => [
+            thread({ id: "t1", body: "Shorter?", sentBy: "Ana" }),
+          ],
+        },
+      ),
+    },
+  );
+
+  await opened(asked);
+  await drawn(() => named(page, "Comment 1 by Ana") !== undefined);
+
+  act(() => {
+    named(page, "Comment 1 by Ana")?.click();
+  });
+
+  act(() => {
+    named(page, "Send again")?.click();
+  });
+
+  await drawn(
+    () =>
+      page.querySelector("[role=status]")?.textContent === "Sent to Pi again",
+  );
+
+  expect(asked.find(({ url }) => url.endsWith("/comments/send"))?.body).toEqual(
+    {
+      threads: ["t1"],
+      again: true,
+    },
+  );
+});
+
 test("the presenter's timer turns red once the talk runs over its length", async () => {
   const asked: Served[] = [];
   const now = Date.now();
