@@ -17,6 +17,22 @@ test("names a checkout after the last segment of its URL", () => {
   expect(checkoutName("C:\\code\\app")).toBe("app");
 });
 
+test("says a server that can't be reached in words, whatever the browser calls it", () => {
+  for (const said of [
+    "Failed to fetch",
+    "Load failed",
+    "NetworkError when attempting to fetch resource.",
+  ]) {
+    expect(errorText(new TypeError(said))).toBe(
+      "Pipoca can't be reached. Check your connection and try again.",
+    );
+  }
+
+  expect(errorText(new TypeError("x is not a function"))).toBe(
+    "x is not a function",
+  );
+});
+
 test("gives no name to a URL whose last segment can't be a folder", () => {
   expect(checkoutName("/home/me/app/.git")).toBeUndefined();
   expect(checkoutName("/home/me/app/.git/")).toBeUndefined();

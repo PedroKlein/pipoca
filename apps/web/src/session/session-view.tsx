@@ -1,4 +1,4 @@
-import { piTerminal } from "@pipoca/protocol";
+import { errorText, piTerminal } from "@pipoca/protocol";
 import {
   type EmbeddedSessionProps,
   hashParts,
@@ -6,14 +6,7 @@ import {
   FilesMenuHost,
   SessionPanel,
 } from "@pipoca/plugins/web";
-import {
-  type ReactElement,
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-} from "react";
+import { type ReactElement, useEffect, useEffectEvent, useState } from "react";
 import { request } from "../data/client";
 import { invalidate, useMe, usePersonName, useQuery } from "../data/hooks";
 import { shortName } from "../names";
@@ -32,8 +25,10 @@ import { SessionActions } from "./session-actions";
 import { sessionChannel } from "./session-channel";
 import { SessionNotFound } from "./session-not-found";
 import {
+  ConnectionNotice,
   PagesNotice,
   PiViewNotice,
+  ProblemNotice,
   StartFailedNotice,
   UiActionNotice,
 } from "./session-notices";
@@ -60,16 +55,16 @@ export function SessionView({
   const [moving, setMoving] = useState(false);
   const { user, admin, team: hasTeam } = useMe();
   const me = { id: user.id, admin, team: hasTeam };
-  const report = useRef<(error: unknown) => void>(() => undefined);
+  const [problem, setProblem] = useState<string>();
   const [channel] = useState(() => sessionChannel(sessionId));
 
   const sessionChanged = useEffectEvent(() => {
     invalidate(["sessions"]);
   });
 
-  const reportError = useCallback((error: unknown) => {
-    report.current(error);
-  }, []);
+  const reportError = (error: unknown): void => {
+    setProblem(errorText(error));
+  };
 
   useEffect(() => {
     const reader = feedReader({
@@ -79,8 +74,6 @@ export function SessionView({
         sessionChanged();
       },
     });
-
-    report.current = reader.report;
 
     return followEvents(sessionId, reader, (url) => new EventSource(url));
   }, [sessionId, channel]);
@@ -290,6 +283,13 @@ export function SessionView({
                   />
                 )}
                 {!archived && <PresenceLine people={present} me={me.id} />}
+                <ConnectionNotice lost={!feed.connected} />
+                <ProblemNotice
+                  problem={problem}
+                  onDismiss={() => {
+                    setProblem(undefined);
+                  }}
+                />
                 <div onInput={typed} className="contents">
                   <Composer
                     sessionId={sessionId}
@@ -300,6 +300,9 @@ export function SessionView({
                     unavailableModels={environment?.unavailableModels ?? []}
                     hidden={archived || watching}
                     report={reportError}
+                    onSend={() => {
+                      setProblem(undefined);
+                    }}
                     team={team}
                     talk={talk}
                     replying={replying}
