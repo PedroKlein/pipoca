@@ -268,6 +268,7 @@ fn spawn(
     let pipoca = std::env::current_exe()?.with_file_name("pipoca");
     let mut command = Command::new(pipoca);
 
+    outside::clean(&mut command);
     command
         .args(args)
         .stdin(Stdio::null())
@@ -600,7 +601,10 @@ fn home() -> String {
 fn login_path() -> Option<String> {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_owned());
     let marker = "__PIPOCA_PATH__";
-    let output = Command::new(shell)
+    let mut command = Command::new(shell);
+
+    outside::clean(&mut command);
+    let output = command
         .args(["-ilc", &format!("printf '{marker}%s{marker}' \"$PATH\"")])
         .stdin(Stdio::null())
         .output()
