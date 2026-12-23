@@ -1274,6 +1274,66 @@ test("keeps a pull request's news on its card when the person turned auto-fix of
   expect(notices(session)).toEqual([]);
 });
 
+test("turning auto-fix on sends the Session what is wrong already", async () => {
+  await using run = await start();
+  const { t, fake } = run;
+
+  await t.as("pedro").post("preferences", { autoFix: false, reply: false });
+  await connected(t);
+  const session = await t.session({ owner: person("pedro") });
+  await t.tool("git_hosts_watch", { url: pullUrl }, { session });
+
+  fake.pull.checks = "failure";
+  fake.pull.mergeable = false;
+  await t.clock.advance("60s");
+
+  const [{ id } = { id: "" }] = (await watched(t, session)) as {
+    id: string;
+  }[];
+
+  await t.as("pedro").post(`pull-requests/${id}/auto-fix`, { on: true });
+  await t.clock.advance(0);
+  await t.clock.advance("60s");
+
+  expect(notices(session)).toEqual([
+    expect.stringMatching(/Checks failed on[^]*merge conflict/) as string,
+  ]);
+});
+
+test("a pull request the Session stopped watching, or that merged, stays unwatched when the Session starts again", async () => {
+  await using run = await start();
+  const { t, fake } = run;
+
+  const session = await watching(t);
+
+  const report = async (): Promise<unknown> =>
+    session.api.post("pull-requests", { url: pullUrl });
+
+  await t.tool("git_hosts_unwatch", { url: pullUrl }, { session });
+  await report();
+
+  expect(await watched(t, session)).toEqual([]);
+
+  await t.tool("git_hosts_watch", { url: pullUrl }, { session });
+
+  expect(await watched(t, session)).toMatchObject([{ url: pullUrl }]);
+
+  await t.clock.advance(0);
+  fake.pull.merged = true;
+  await t.clock.advance("60s");
+
+  expect(notices(session)).toEqual([
+    expect.stringContaining("It merged.") as string,
+  ]);
+
+  fake.pull.checks = "failure";
+  await report();
+  await t.clock.advance("60s");
+
+  expect(await watched(t, session)).toEqual([]);
+  expect(notices(session)).toHaveLength(1);
+});
+
 test("tells a Session that was offline its pull request's news once it is back", async () => {
   await using run = await start();
   const { t, fake } = run;

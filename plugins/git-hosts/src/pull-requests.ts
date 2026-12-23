@@ -147,18 +147,21 @@ export function pullRequests(
         throw new ToolError(`this Session doesn't watch ${url}`);
       }
 
-      watches.remove(found.id);
+      watches.stop(found.id);
       routes.topic("pull-requests");
 
       return `Stopped watching ${found.url}.`;
     },
   });
 
-  // The Session part watches what /pr opened.
+  // The Session part watches what /pr opened, and reports it again each time
+  // the Session starts.
   routes.post(
     "pull-requests",
     { auth: "session", body: watchBody, status: 201 },
-    ({ caller, body }) => watch(caller.session, body.url).view,
+    ({ caller: { session }, body }) =>
+      (watches.stopped(session.id, body.url.trim()) ?? watch(session, body.url))
+        .view,
   );
 
   routes.get("preferences", { auth: "person" }, ({ caller }) =>
@@ -212,7 +215,15 @@ export function pullRequests(
     ({ caller, params, body }) => {
       const found = owned(params.id, caller.person.id);
 
-      watches.update(found.id, { autoFix: body.on });
+      // What was wrong while it was off only showed on the card, so the
+      // Session hears of what still is.
+      const untold =
+        body.on && !found.autoFix && found.seen !== null
+          ? { seen: { ...found.seen, failedHead: null, conflicts: null } }
+          : {};
+
+      watches.update(found.id, { autoFix: body.on, ...untold });
+      poller.soon(found.id);
 
       return { ...found.view, autoFix: body.on };
     },
