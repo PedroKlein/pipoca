@@ -19,7 +19,6 @@ const checkout = {
   fileCount: 1,
   stat: " notes.txt | 2 +-",
   patch,
-  truncated: false,
 };
 
 const opened = {
@@ -62,6 +61,39 @@ test("the panel's Changes section shows what the Session part last published und
   expect(page.querySelector("[role=complementary] h3")?.textContent).toContain(
     "Changes (1 file)",
   );
+});
+
+test("the files a patch leaves out for their size are listed under it", () => {
+  const page = rendered([
+    {
+      plugin: "changes",
+      key: "changes",
+      data: [
+        {
+          ...checkout,
+          files: [
+            ...checkout.files,
+            {
+              status: "A",
+              path: "bun.lock",
+              lines: { added: 9000, removed: 4 },
+            },
+            { status: "A", path: "logo.png" },
+          ],
+          fileCount: 3,
+        },
+      ],
+    },
+  ]);
+
+  const panel = page.querySelector("[role=complementary]");
+
+  expect(panel?.querySelector("h3")?.textContent).toContain("+9001 −5");
+  expect(panel?.querySelector("summary")?.textContent).toContain("notes.txt");
+
+  expect(
+    [...(panel?.querySelectorAll("li") ?? [])].map((each) => each.textContent),
+  ).toEqual(["bun.lock+9000 −4", "logo.png"]);
 });
 
 test("a Session that changed nothing has no Changes section", () => {

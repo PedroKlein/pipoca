@@ -84,7 +84,6 @@ test("reports added, edited, deleted, renamed and mode-changed files with their 
   expect(changes?.patch).toContain("new mode 100755");
   expect(changes?.patch).toContain("+new notes");
   expect(changes?.stat).toContain("5 files changed");
-  expect(changes?.truncated).toBe(false);
 
   expect(await git(repo, "status", "--porcelain")).toBe(
     [
@@ -206,4 +205,33 @@ test("shows a conflicted file with its conflict markers", async () => {
 
   expect(changes?.files).toEqual([{ status: "M", path: "c.txt" }]);
   expect(changes?.patch).toContain("+>>>>>>> side");
+});
+
+test("a file too large for the patch leaves the others in it and comes with its line counts", async () => {
+  const large = "x".repeat(100).concat("\n").repeat(5000);
+
+  const repo = await repository("large", {
+    "a.txt": "one\n",
+    "old lock.txt": large,
+    "z.txt": "one\n",
+  });
+
+  await writeFile(join(repo, "a.txt"), "two\n");
+  await writeFile(join(repo, "bun.lock"), "y\n".repeat(200_000));
+  await rename(join(repo, "old lock.txt"), join(repo, "new lock.txt"));
+  await writeFile(join(repo, "z.txt"), "three\n");
+
+  const changes = await workspaceChanges(repo, null);
+
+  expect(changes?.files).toEqual([
+    { status: "M", path: "a.txt" },
+    { status: "A", path: "bun.lock", lines: { added: 200_000, removed: 0 } },
+    { status: "R", path: "new lock.txt" },
+    { status: "M", path: "z.txt" },
+  ]);
+
+  expect(changes?.patch).toContain("+two");
+  expect(changes?.patch).toContain("rename from old lock.txt");
+  expect(changes?.patch).toContain("+three");
+  expect(changes?.patch).not.toContain("bun.lock");
 });

@@ -87,9 +87,6 @@ function trackChanges({
             name: relative(cwd, path),
             branched: base !== null,
             ...checkout,
-            // The view doesn't show a patch it can't show whole, so its head
-            // stays off the live queue.
-            patch: checkout.truncated ? "" : checkout.patch,
           });
         }
       } catch (error) {
@@ -102,7 +99,6 @@ function trackChanges({
 
       log("workspace changes", {
         files: found.reduce((sum, { fileCount }) => sum + fileCount, 0),
-        truncated: found.some(({ truncated }) => truncated),
         ms: clock.now() - started,
       });
     }
