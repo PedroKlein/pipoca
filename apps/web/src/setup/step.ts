@@ -33,16 +33,20 @@ export function hasContent(profile: Profile): boolean {
 
 // Runners come online and report models without a topic, so a step that
 // isn't done yet looks again every few seconds.
-export function useDone({ id, phase, step }: WizardStep): boolean | undefined {
+export function useDone(about: WizardStep | undefined): boolean | undefined {
   const [waiting, setWaiting] = useState(true);
 
   const { data } = useLoad(
-    `setup ${phase} ${id}`,
-    async () => step.done(pluginClient({ id })),
+    about === undefined ? "setup" : `setup ${about.phase} ${about.id}`,
+    async () =>
+      about?.step.done(pluginClient({ id: about.id })) ?? Promise.resolve(true),
     {
+      enabled: about !== undefined,
       topics: [
-        ...(step.topics ?? []),
-        ...(step.changes ?? []).map((name) => `${id}.${name}`),
+        ...(about?.step.topics ?? []),
+        ...(about?.step.changes ?? []).map(
+          (name) => `${about?.id ?? ""}.${name}`,
+        ),
       ],
       ...(waiting && { everyMs: 2000 }),
     },

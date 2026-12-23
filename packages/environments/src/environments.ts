@@ -299,9 +299,9 @@ export class Environments {
         reaches: reachesOf(runners),
         models: uniqueModels([
           ...offer.models,
-          ...runners
-            .filter(({ online }) => online)
-            .flatMap(({ inventory }) => inventory.models),
+          ...reporting(runners, plugin !== undefined).flatMap(
+            ({ inventory }) => inventory.models,
+          ),
           ...this.#store.registeredModels(environment.provider),
         ]),
         hiddenModels: offer.hidden ?? [],
@@ -546,4 +546,15 @@ function repositoryHostsOf(
 
     return host === undefined ? [] : [host];
   });
+}
+
+// While a plugin starts runners on demand, the last one says what the next
+// will offer.
+function reporting(
+  runners: readonly PolledRunner[],
+  onDemand: boolean,
+): readonly PolledRunner[] {
+  const online = runners.filter((runner) => runner.online);
+
+  return online.length > 0 || !onDemand ? online : runners.slice(-1);
 }

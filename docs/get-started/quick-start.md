@@ -55,7 +55,7 @@ There is no runner to start by hand: the server starts one on this machine when 
 
 ## 3. Go through setup
 
-The first time, a short setup asks which plugins to keep on, what your default Profile starts from (your own `~/.pi/agent`, a git repository, or Pi's defaults) and which models you use. In **Your models**, sign in to a provider with your account or paste its key.
+The first time, a short setup asks which plugins to keep on, what your default Profile starts from (your own `~/.pi/agent`, a git repository, or Pi's defaults) and which models you use. In **Connect a model**, sign in to a provider with your account or paste its key.
 
 You can change every answer later in Settings. A step you skip comes back as a reminder on the home screen.
 

@@ -40,9 +40,10 @@ On first run, ask only for what the first Session can't run without, where the p
 - The assistant keeps its sidebar entry and its one long conversation.
 - This is the personal Home on every server. The team's Home stays its dashboard.
 
-### The folder picker works before the runner starts
+### Folders and models show before the first Session
 
-- On a solo install the picker lists the shared folders, and the repositories one level inside them, without waiting for a runner.
+- A solo install's runner starts with the server, once, and exits when idle as before. So the shared folders, the repositories inside them and the models this machine has can be picked before the first Session.
+- An Environment that starts runners on demand keeps offering its last runner's models after that runner exits.
 - What someone types is offered as a folder only when it looks like a path.
 - **No folder** keeps its meaning: a Session in an empty folder of its own.
 
