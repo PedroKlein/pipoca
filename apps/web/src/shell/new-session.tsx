@@ -711,7 +711,7 @@ export function NewSessionForm({
           type="submit"
           disabled={submitting || needs !== undefined || needsGit}
           title={needs && `Connect ${needs.what} first`}
-          className="ml-auto"
+          className="ml-auto max-sm:mt-1 max-sm:w-full"
         >
           {action}
         </Button>

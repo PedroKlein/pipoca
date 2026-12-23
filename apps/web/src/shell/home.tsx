@@ -32,7 +32,7 @@ export function Home({
         <MenuButton onMenu={onMenu} />
       </div>
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-4 py-12 md:py-24">
-        <h1 className="text-center font-serif text-hero font-light text-fg-strong">
+        <h1 className="text-center font-serif text-display font-light sm:text-hero text-fg-strong">
           What should Pi work on?
         </h1>
         {asking ? (

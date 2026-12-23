@@ -100,22 +100,24 @@ function Reminder({
           : step.step.summary
       }
     >
-      <a
-        href={href("getStarted", { step: step.id })}
-        className="inline-flex h-control items-center rounded-md border border-line bg-elevated px-3 text-label font-medium text-fg shadow-xs hover:border-line-strong"
-      >
-        {brings ? "Review" : (step.step.action ?? "Set up")}
-      </a>
-      {step.step.optional === true && !blocks(step) && (
-        <Button
-          variant="ghost"
-          iconOnly
-          aria-label={`Dismiss ${step.step.heading}`}
-          onClick={onDismiss}
+      <span className="flex items-center gap-1.5">
+        <a
+          href={href("getStarted", { step: step.id })}
+          className="inline-flex h-control items-center rounded-md border border-line bg-elevated px-3 text-label font-medium text-fg shadow-xs hover:border-line-strong"
         >
-          <Icon name="x" />
-        </Button>
-      )}
+          {brings ? "Review" : (step.step.action ?? "Set up")}
+        </a>
+        {step.step.optional === true && !blocks(step) && (
+          <Button
+            variant="ghost"
+            iconOnly
+            aria-label={`Dismiss ${step.step.heading}`}
+            onClick={onDismiss}
+          >
+            <Icon name="x" />
+          </Button>
+        )}
+      </span>
     </Row>
   );
 }
