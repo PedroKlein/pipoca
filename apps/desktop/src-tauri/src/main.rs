@@ -181,6 +181,10 @@ fn free_port() -> Option<u16> {
     (7520..7620).find(|port| TcpListener::bind(("127.0.0.1", *port)).is_ok())
 }
 
+// The code `pipoca up` exits with to be started again, when
+// PIPOCA_SUPERVISED told it that something would.
+const RESTART: i32 = 75;
+
 fn start(app: &AppHandle, id: &str, show: bool) -> Result<(), String> {
     let desktop = app.state::<Desktop>();
 
@@ -276,7 +280,7 @@ fn spawn(
 
     outside::clean(&mut command);
     command
-        .args(args)
+        .args(&args)
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log)
@@ -284,6 +288,10 @@ fn spawn(
 
     if let Some(path) = &desktop.path {
         command.env("PATH", path);
+    }
+
+    if args.first().is_some_and(|command| command == "up") {
+        command.env("PIPOCA_SUPERVISED", "1");
     }
 
     Ok((command.spawn()?, reader))
@@ -336,6 +344,16 @@ fn watch(app: &AppHandle, id: &str, mut child: std::process::Child, mut log: Fil
 
         if let Some(status) = exited {
             let desktop = app.state::<Desktop>();
+
+            if status.code() == Some(RESTART) {
+                let wanted = desktop.running.lock().unwrap().remove(id).is_some();
+
+                if wanted {
+                    let _ = start(app, id, false);
+                }
+
+                return;
+            }
 
             // `pipoca up` hands over to a server that was already running,
             // and that one keeps serving.
