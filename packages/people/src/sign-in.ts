@@ -407,8 +407,13 @@ function cookieOptions(request: Request): Bun.CookieInit {
 
 // Browsers refuse a __Host- cookie that names a Domain, so a preview page on
 // a subdomain can't plant one for Pipoca's host. The prefix needs Secure.
+// Browsers share cookies between the ports of a host, and one machine can
+// serve several Pipocas, so the port tells their cookies apart.
 function cookieNameOf(request: Request): string {
-  return secure(request) ? `__Host-${cookieName}` : cookieName;
+  const { port } = new URL(request.url);
+  const name = port === "" ? cookieName : `${cookieName}-${port}`;
+
+  return secure(request) ? `__Host-${name}` : name;
 }
 
 // Two session cookies mean one was planted, and browsers send the planted

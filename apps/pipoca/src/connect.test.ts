@@ -168,7 +168,7 @@ test("connect joins this machine as a runner of a solo server through an SSH tun
 
     let laptop: Environment | undefined;
     for (let i = 0; i < 200 && laptop === undefined; i++) {
-      const response = await fetch(new URL("/api/environments", remote), {
+      const response = await fetch(new URL("/api/environments", url), {
         headers: { cookie },
       });
 

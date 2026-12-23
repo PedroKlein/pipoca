@@ -4584,6 +4584,7 @@ test("keeps a session process working when its extensions print JSON", async () 
 const cookiesOfApp = [
   "theme=dark; Path=/",
   "pipoca-session=planted; Path=/api",
+  "pipoca-session-7420=planted; Path=/api",
   "__Host-pipoca-session=planted; Secure; Path=/",
   "pipoca-preview=planted; Path=/",
   "tracker=1; Path=/; domain=localhost",

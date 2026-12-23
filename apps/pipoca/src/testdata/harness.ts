@@ -1,6 +1,11 @@
 import type { Clock, Timer } from "@pipoca/protocol";
 import { serve, type ServeOptions } from "../serve";
-import { firstUserCookie, firstUserLogin, setupTokenOf } from "./sign-in";
+import {
+  cookieAt,
+  firstUserCookie,
+  firstUserLogin,
+  setupTokenOf,
+} from "./sign-in";
 
 // Moving the clock fires the timers it passes and waits for what they run.
 export interface TestClock extends Clock, Timer {
@@ -94,8 +99,8 @@ export interface TestServer {
 }
 
 // The first user is made on first use, unless a cookie from an earlier
-// server on the same database is given. A clock from an earlier server keeps
-// its time.
+// server on the same database is given, which then takes the name this
+// server's port gives it. A clock from an earlier server keeps its time.
 export function testServer(
   options: Partial<Omit<ServeOptions, "clock" | "timer">> & {
     readonly cookie?: string;
@@ -118,7 +123,9 @@ export function testServer(
   });
 
   let signedIn: Promise<string> | undefined =
-    cookie === undefined ? undefined : Promise.resolve(cookie);
+    cookie === undefined
+      ? undefined
+      : Promise.resolve(cookieAt(server.url, cookie));
 
   const firstUser = async (): Promise<string> => {
     signedIn ??= firstUserCookie(fetch, server.url, setupTokenOf(logs));

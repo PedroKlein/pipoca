@@ -34,6 +34,7 @@ import {
 import { changeFeed } from "../changes";
 import { openStore } from "../sqlite/store";
 import { testClock, testServer, type TestServer } from "./harness";
+import { cookieAt } from "./sign-in";
 
 const password = "correct horse";
 const longest = 2 ** 31 - 1;
@@ -283,7 +284,7 @@ export async function pluginTest(
     const headers = new Headers(init.headers);
 
     if (cookie !== undefined) {
-      headers.set("cookie", cookie);
+      headers.set("cookie", cookieAt(server.url, cookie));
     }
 
     return fetch(url(path), { redirect: "manual", ...init, headers });

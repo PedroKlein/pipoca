@@ -34,3 +34,9 @@ export async function firstUserCookie(
 
   return cookie;
 }
+
+// A cookie an earlier server on the same database gave, under the name it has
+// at this server's port.
+export function cookieAt(server: URL, cookie: string): string {
+  return cookie.replace(/-\d+=/, `-${server.port}=`);
+}
