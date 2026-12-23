@@ -10,8 +10,6 @@ export interface Footing {
   // Optional and not required for this person.
   readonly skippable: boolean;
   readonly label: string;
-  // Beside the buttons while there is no step to go back to.
-  readonly note?: string;
 }
 
 export const FooterContext = createContext<Footing>({
@@ -30,8 +28,7 @@ export function StepFooter({
 }: {
   readonly answer?: (() => Promise<void>) | undefined;
 }): ReactElement {
-  const { back, next, done, skippable, label, note } =
-    useContext(FooterContext);
+  const { back, next, done, skippable, label } = useContext(FooterContext);
 
   const ready = done === true || answer !== undefined;
 
@@ -46,36 +43,22 @@ export function StepFooter({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-3">
-        {back === undefined ? (
-          <span className="flex-1 text-caption text-fg-dim">{note}</span>
-        ) : (
-          <>
-            <Button variant="ghost" onClick={back}>
-              Back
-            </Button>
-            <span className="flex-1" />
-          </>
-        )}
-        {skippable && !ready && (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              void go.run(false);
-            }}
-          >
-            Skip for now
+        {back !== undefined && (
+          <Button variant="ghost" onClick={back}>
+            Back
           </Button>
         )}
+        <span className="flex-1" />
         <Button
           variant="primary"
-          disabled={!ready || go.pending}
-          title={ready ? undefined : "Finish this step first"}
+          disabled={!(ready || skippable) || go.pending}
+          title={ready || skippable ? undefined : "Finish this step first"}
           onClick={() => {
-            void go.run(true);
+            void go.run(ready);
           }}
           size="lg"
         >
-          {label}
+          {skippable && !ready ? "Skip for now" : label}
         </Button>
       </div>
       <ErrorText size="caption">{go.error}</ErrorText>

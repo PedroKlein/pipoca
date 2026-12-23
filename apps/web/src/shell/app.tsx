@@ -73,7 +73,7 @@ function Screens(): ReactElement {
   // The wizard stays until it is left, while finishing the server's setup
   // and then the person's changes what the server says is left to do.
   const [settingUp, setSettingUp] = useState(
-    setup !== undefined && (!setup.finished || setup.serverPending),
+    setup !== undefined && !setup.finished,
   );
 
   // A solo install has no wizard: Home lists what is left (ADR 0089).

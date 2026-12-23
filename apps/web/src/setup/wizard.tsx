@@ -1,5 +1,5 @@
-import { Badge, cn, Hero, SetupShell, Spinner } from "@pipoca/ui";
-import { type ReactElement, useState } from "react";
+import { Badge, Button, cn, Hero, SetupShell, Spinner } from "@pipoca/ui";
+import type { ReactElement } from "react";
 import { request } from "../data/client";
 import { seed, useMe, useQuery } from "../data/hooks";
 import { href, navigate } from "../router";
@@ -24,6 +24,11 @@ const keyOf = (screen: Screen): string =>
 const phaseOf = (screen: Screen | undefined): Phase =>
   screen?.kind === "step" ? screen.step.phase : "person";
 
+// Each screen has its own address, so a reload stays on it.
+const goTo = (screen: Screen): void => {
+  navigate(href("getStarted", { step: keyOf(screen) }));
+};
+
 const asScreen = (step: WizardStep): Screen => ({ kind: "step", step });
 
 // A full-screen setup after the account step on the sign-in page (ADR 0063).
@@ -34,7 +39,7 @@ export function SetupWizard({
   start,
   onLeave,
 }: {
-  // The personal step a reminder on home opened.
+  // The screen the address names, such as the step a reminder on home opened.
   readonly start: string | undefined;
   readonly onLeave: () => void;
 }): ReactElement {
@@ -46,7 +51,6 @@ export function SetupWizard({
   }).data;
 
   const newcomers = useNewcomers();
-  const [at, setAt] = useState<string>();
 
   // Unanswered, a server is for a team, as its first step preselects.
   const solo = admin && server?.usedBy === "me";
@@ -69,9 +73,10 @@ export function SetupWizard({
   // server:git-hosts when a plugin's flow comes back to its server step.
   const opened = screens.find(
     (screen) =>
-      screen.kind === "step" &&
-      ((screen.step.phase === "person" && screen.step.id === start) ||
-        keyOf(screen) === start),
+      keyOf(screen) === start ||
+      (screen.kind === "step" &&
+        screen.step.phase === "person" &&
+        screen.step.id === start),
   );
 
   const first =
@@ -80,14 +85,8 @@ export function SetupWizard({
       ? screens[0]
       : screens.find((screen) => phaseOf(screen) === "person"));
 
-  const current = at ?? (first === undefined ? undefined : keyOf(first));
-
-  const index = Math.max(
-    0,
-    screens.findIndex((each) => keyOf(each) === current),
-  );
-
-  const screen = screens[index] ?? { kind: "ready" };
+  const screen = first ?? { kind: "ready" };
+  const index = screens.indexOf(screen);
   const following = screens[index + 1];
   const phase = phaseOf(screen);
   const finishing = phase === "server" && phaseOf(following) === "person";
@@ -102,7 +101,7 @@ export function SetupWizard({
         seed("me.setup", {
           dismissed: setup?.dismissed ?? [],
           finished: true,
-          serverPending: false,
+          serverPending: setup?.serverPending ?? false,
         });
       },
     );
@@ -114,11 +113,13 @@ export function SetupWizard({
     onLeave();
   };
 
+  const previous = screens[index - 1];
+
   const back =
-    index === 0
+    previous === undefined
       ? undefined
       : () => {
-          setAt(keyOf(screens[index - 1] ?? screen));
+          goTo(previous);
         };
 
   const next = async (): Promise<void> => {
@@ -133,7 +134,7 @@ export function SetupWizard({
     }
 
     if (following !== undefined) {
-      setAt(keyOf(following));
+      goTo(following);
     }
   };
 
@@ -158,7 +159,6 @@ export function SetupWizard({
     back,
     next,
     label: labelOf(screen, finishing),
-    note: "Leave anytime: the rest waits on Home.",
   };
 
   return (
@@ -168,8 +168,25 @@ export function SetupWizard({
       }
       {...(position !== -1 && {
         steps: { total: counted.length, at: position },
-        aside: `Step ${String(position + 1)} of ${String(counted.length)}`,
       })}
+      aside={
+        <span className="flex items-center gap-3">
+          {position !== -1 && (
+            <span>
+              Step {position + 1} of {counted.length}
+            </span>
+          )}
+          {screen.kind !== "ready" && (
+            <Button
+              variant="ghost"
+              title="What's left waits on Home"
+              onClick={leave}
+            >
+              Finish later
+            </Button>
+          )}
+        </span>
+      }
     >
       <main
         className={cn(
@@ -187,7 +204,8 @@ export function SetupWizard({
             footing={{
               ...footing,
               skippable:
-                screen.step.step.optional === true &&
+                (screen.step.step.optional === true ||
+                  screen.step.step.canWait === true) &&
                 !(
                   screen.step.phase === "person" &&
                   newcomers.required.includes(screen.step.id)
