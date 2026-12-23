@@ -203,6 +203,53 @@ test("takes a command the server sends again once, and acknowledges what it took
   expect(acked).toContainEqual({ generation: 1, seq: 3 });
 });
 
+test("acknowledges what it took again when the server didn't hear it", async () => {
+  const acked: unknown[] = [];
+
+  const server = Bun.serve({
+    port: 0,
+    fetch: async (request) => {
+      if (new URL(request.url).pathname.endsWith("/acks")) {
+        acked.push(await request.json());
+
+        return new Response(null, { status: acked.length === 1 ? 503 : 204 });
+      }
+
+      return new Response(
+        new ReadableStream({
+          start: (controller) => {
+            controller.enqueue(
+              new TextEncoder().encode(
+                `id: 1\ndata: ${JSON.stringify(context(1))}\n\n`,
+              ),
+            );
+          },
+        }),
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    },
+  });
+
+  const stop = httpSessionStream(
+    server.url.href,
+    assignment,
+    () => undefined,
+    () => undefined,
+  ).commands(() => undefined);
+
+  try {
+    await until(() => acked.length > 1, Boolean, 3000);
+  } finally {
+    stop();
+    await server.stop(true);
+  }
+
+  expect(acked).toEqual([
+    { generation: 1, seq: 1 },
+    { generation: 1, seq: 1 },
+  ]);
+});
+
 const assignment = {
   token: "pct_test",
   sessionId: "s1",
