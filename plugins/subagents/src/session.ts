@@ -426,7 +426,7 @@ function extension(s: SessionContext, pi: ExtensionAPI): void {
     parameters,
     prepareArguments: withoutEmptyFields,
     annotations: { destructiveHint: false },
-    execute: async (_toolCallId, params, _signal, _onUpdate, ctx) => {
+    execute: async (_toolCallId, params, signal, _onUpdate, ctx) => {
       if (readOnly()) {
         throw new Error(
           "This Session can't change files, so it can't start subagents.",
@@ -475,7 +475,17 @@ function extension(s: SessionContext, pi: ExtensionAPI): void {
       }
 
       if (params.wait === true) {
+        const stop = (): void => {
+          void runs.stop(run.id);
+        };
+
+        if (signal?.aborted === true) {
+          stop();
+        }
+
+        signal?.addEventListener("abort", stop, { once: true });
         const ended = await run.ended;
+        signal?.removeEventListener("abort", stop);
 
         return {
           content: [{ type: "text", text: outputs(ended) }],

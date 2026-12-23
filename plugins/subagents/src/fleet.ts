@@ -227,6 +227,7 @@ export function fleet({
     state: WorkflowHost["state"],
   ): Promise<void> => {
     const calls = new Map<string, number>();
+    const steps: Promise<string>[] = [];
 
     const keyOf = ({ key, agent }: WorkflowStep): string => {
       if (key !== undefined) {
@@ -287,7 +288,13 @@ export function fleet({
     };
 
     const result = await runWorkflow(workflow.script, workflow.args, {
-      run: step,
+      run: async (asked) => {
+        const running = step(asked);
+
+        steps.push(running);
+
+        return running;
+      },
       steer: async (key, message) => {
         const { session } =
           run.children.find((c) => c.key === key && c.state === "running") ??
@@ -309,6 +316,10 @@ export function fleet({
     if (result.error !== undefined) {
       run.error = run.stopped === true ? "Stopped." : result.error;
     }
+
+    // Nothing reads what the steps still running would say.
+    await stopChildren(run);
+    await Promise.allSettled(steps);
   };
 
   // Runs the run's queued children, in order for a chain.
@@ -479,13 +490,7 @@ export function fleet({
     }
   };
 
-  const stop = async (runId: string): Promise<boolean> => {
-    const run = runs.get(runId);
-    if (!run || run.endedAt !== undefined) {
-      return false;
-    }
-
-    run.stopped = true;
+  const stopChildren = async (run: Running): Promise<void> => {
     stopQueued(run);
 
     const running = run.children.filter(({ state }) => state === "running");
@@ -496,6 +501,16 @@ export function fleet({
     changed();
 
     await Promise.all(running.map(async ({ session }) => session?.abort()));
+  };
+
+  const stop = async (runId: string): Promise<boolean> => {
+    const run = runs.get(runId);
+    if (!run || run.endedAt !== undefined) {
+      return false;
+    }
+
+    run.stopped = true;
+    await stopChildren(run);
 
     return true;
   };

@@ -59,6 +59,8 @@ export async function runWorkflow(
   });
 
   const logged: string[] = [];
+  // Steps the script didn't wait for can end after the sandbox closed.
+  let closed = false;
 
   // Runs guest code, counting the time it computes.
   const guest = <T>(work: () => T): T => {
@@ -83,6 +85,10 @@ export async function runWorkflow(
 
     work().then(
       (value) => {
+        if (closed) {
+          return;
+        }
+
         if (host.stopped()) {
           deferred.reject(vm.newError("The run was stopped."));
         } else {
@@ -92,6 +98,10 @@ export async function runWorkflow(
         guest(() => vm.executePendingJobs());
       },
       (error: unknown) => {
+        if (closed) {
+          return;
+        }
+
         deferred.reject(
           vm.newError(error instanceof Error ? error.message : String(error)),
         );
@@ -205,6 +215,7 @@ export async function runWorkflow(
       error: messageOf(error),
     };
   } finally {
+    closed = true;
     vm.dispose();
   }
 }
