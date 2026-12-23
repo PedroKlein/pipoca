@@ -753,6 +753,31 @@ test("keeps a Profile as a Pi agent folder people can edit by hand", async () =>
   });
 });
 
+test("refuses to edit over a file with a typo in it, which would drop the rest", async () => {
+  await server.api("/api/profiles", { body: { name: "Work", ...content } });
+
+  const folder = join(root, "config", "profiles", "work");
+
+  const edits = [
+    { file: "settings.json", body: { packages: ["npm:pi-review"] } },
+    { file: "mcp.json", body: { mcpServers: {} } },
+  ];
+
+  for (const { file, body } of edits) {
+    const typed = `{ "kept": "by hand", }`;
+    await writeFile(join(folder, file), typed);
+
+    const refused = await server.api("/api/profiles/work", {
+      method: "PATCH",
+      body,
+    });
+
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toContain(`${file} isn't valid JSON`);
+    expect(await readFile(join(folder, file), "utf8")).toBe(typed);
+  }
+});
+
 test("only admins create, change or delete shared Profiles", async () => {
   const shared = await json<Profile>(
     server.api("/api/profiles", { body: { name: "Team", shared: true } }),

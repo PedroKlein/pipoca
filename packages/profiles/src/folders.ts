@@ -363,6 +363,7 @@ export class ProfileFolders {
   ): void {
     const dir = join(this.#root, id);
     mkdirSync(dir, { recursive: true });
+    this.#checkEdits(dir, [metaFile, ...edited(content)]);
 
     const off = offOf(this.#json(join(dir, metaFile))["off"]);
 
@@ -385,6 +386,7 @@ export class ProfileFolders {
   writeContent(id: string, content: Partial<ProfileContent>): void {
     const dir = join(this.#root, id);
     mkdirSync(dir, { recursive: true });
+    this.#checkEdits(dir, edited(content));
 
     if (content.settings !== undefined || content.packages !== undefined) {
       const { packages: old, ...settings } = this.#json(
@@ -445,7 +447,30 @@ export class ProfileFolders {
     rmSync(join(this.#root, id), { recursive: true, force: true });
   }
 
+  // An edit keeps what else a file holds, so one with a typo has to be fixed
+  // before it, or the edit would drop the rest.
+  #checkEdits(dir: string, files: readonly string[]): void {
+    for (const file of files) {
+      if (this.#read(join(dir, file)) === undefined) {
+        throw new InvalidProfile(
+          `${file} isn't valid JSON, so nothing was changed. Fix it in the Profile's files first.`,
+        );
+      }
+    }
+  }
+
   #json(path: string): Record<string, unknown> {
+    const value = this.#read(path);
+
+    if (value === undefined) {
+      this.#log("profile file unreadable", { file: path });
+    }
+
+    return value ?? {};
+  }
+
+  // Empty when there is no file, undefined when it holds no JSON object.
+  #read(path: string): Record<string, unknown> | undefined {
     let source: string;
     try {
       source = readFileSync(path, "utf8");
@@ -453,18 +478,17 @@ export class ProfileFolders {
       return {};
     }
 
-    try {
-      const value: unknown = JSON.parse(source);
-      if (isRecord(value)) {
-        return value;
-      }
-    } catch {
-      // Logged below, as is a file that holds something other than an object.
+    if (source.trim() === "") {
+      return {};
     }
 
-    this.#log("profile file unreadable", { file: path });
+    try {
+      const value: unknown = JSON.parse(source);
 
-    return {};
+      return isRecord(value) ? value : undefined;
+    } catch {
+      return undefined;
+    }
   }
 }
 
@@ -601,4 +625,15 @@ function sourceOf(value: unknown): RepositorySource | null {
     typeof value["commit"] === "string"
     ? { url: value["url"], path: value["path"], commit: value["commit"] }
     : null;
+}
+
+// The JSON files an edit of the content rewrites.
+function edited(content: Partial<ProfileContent>): readonly string[] {
+  return [
+    ...(content.settings !== undefined || content.packages !== undefined
+      ? ["settings.json"]
+      : []),
+    ...(content.mcpServers === undefined ? [] : ["mcp.json"]),
+    ...(content.off === undefined ? [] : [metaFile]),
+  ];
 }
