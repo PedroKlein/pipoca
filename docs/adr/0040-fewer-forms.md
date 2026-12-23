@@ -1,6 +1,6 @@
 # 0040: Fewer Forms
 
-- Status: accepted, first-run checklist and Settings layout amended by [ADR 0063](0063-settings-and-first-run-setup.md) (a setup wizard, with the checklist only for skipped steps; Settings grouped by who it is for)
+- Status: accepted, first-run checklist and Settings layout amended by [ADR 0063](0063-settings-and-first-run-setup.md) (a setup wizard, with the checklist only for skipped steps; Settings grouped by who it is for), and the home screen by [ADR 0089](0089-solo-first-run-and-home.md)
 - Date: 2026-10-26
 
 ## Context
