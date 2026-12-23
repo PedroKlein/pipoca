@@ -4728,6 +4728,37 @@ test("previews a page the Session opened in a browser at its own origin", async 
   await app.stop(true);
 });
 
+test("waits for a previewed app that is slow to answer", async () => {
+  const asked = Promise.withResolvers<undefined>();
+  const built = Promise.withResolvers<Response>();
+
+  const app = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: async (): Promise<Response> => {
+      asked.resolve(undefined);
+
+      return built.promise;
+    },
+  });
+
+  const port = app.port ?? 0;
+  const session = await openedPage(`http://localhost:${String(port)}/`);
+  const preview = await visitPreview(session.id, port, "/");
+
+  const answer = fetch(new URL("/", server.url), {
+    headers: { host: preview.host, cookie: preview.cookie },
+  });
+
+  await asked.promise;
+  await server.clock.advance(60_000);
+  built.resolve(new Response("built"));
+
+  expect(await (await answer).text()).toBe("built");
+
+  await app.stop(true);
+});
+
 test("previews under localhost when Pipoca is opened at its loopback address", async () => {
   const app = localApp();
   const port = app.port ?? 0;
