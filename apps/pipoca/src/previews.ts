@@ -31,7 +31,7 @@ interface Exchange {
   readonly head: PreviewRequest;
   readonly requestBody: ArrayBuffer;
   readonly answer: (response: Response) => void;
-  // Stops waiting for the Session to connect.
+  // Stops waiting for the Session.
   readonly reached: () => void;
   host?: ServerWebSocket<PreviewData>;
   response?: ReadableStreamDefaultController<Uint8Array>;
@@ -235,6 +235,7 @@ export function previewBroker(options: {
         const exchange = exchanges.get(connectionId);
         exchanges.delete(connectionId);
         log("preview not answered", { ...target, connectionId });
+        exchange?.host?.close(1011, "the Session didn't answer");
         exchange?.browser?.close(1011, "the Session didn't answer");
 
         return Promise.resolve();
@@ -408,7 +409,10 @@ export function previewBroker(options: {
         }
 
         // The app takes as long as it needs, as a dev server's first build may.
-        exchange.reached();
+        if (exchange.head.websocket !== true) {
+          exchange.reached();
+        }
+
         exchange.host = ws;
         ws.send(JSON.stringify(exchange.head));
         ws.send(exchange.requestBody);
@@ -440,6 +444,7 @@ export function previewBroker(options: {
             return;
           }
 
+          exchange.reached();
           exchange.relaying = true;
           for (const frame of exchange.pending?.splice(0) ?? []) {
             ws.send(frame);
@@ -499,6 +504,7 @@ export function previewBroker(options: {
         }
 
         exchanges.delete(ws.data.connectionId);
+        exchange.reached();
 
         if (exchange.head.websocket === true) {
           exchange.browser?.close(
