@@ -6211,9 +6211,30 @@ test("queues a message while Pi works, takes one back and sends one now", async 
   await box.fill("not yet");
   await box.press("Enter");
   const takeBack = page.getByRole("button", { name: 'Take back "not yet"' });
+
+  const otherTab = await browser.newContext({
+    storageState: await page.context().storageState(),
+  });
+
+  const elsewhere = await otherTab.newPage();
+  await elsewhere.goto(page.url());
+
+  await elsewhere
+    .getByRole("button", { name: 'Take back "not yet"' })
+    .waitFor();
+
+  await elsewhere.locator("#prompt-text").fill("theirs");
+  await box.fill("something else");
   await takeBack.click();
   await takeBack.waitFor({ state: "detached" });
-  expect(await box.inputValue()).toBe("not yet");
+
+  await elsewhere
+    .getByRole("button", { name: 'Take back "not yet"' })
+    .waitFor({ state: "detached" });
+
+  expect(await box.inputValue()).toBe("not yet\nsomething else");
+  expect(await elsewhere.locator("#prompt-text").inputValue()).toBe("theirs");
+  await otherTab.close();
 
   await box.fill("right away");
   await box.press("Enter");

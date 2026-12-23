@@ -54,7 +54,7 @@ export interface Feed {
     readonly steering: readonly string[];
     readonly followUp: readonly string[];
   };
-  readonly editorText: { readonly text: string } | undefined;
+  readonly editorText: Extract<LiveEvent, { type: "editor_text" }> | undefined;
   readonly commands: readonly SlashCommand[];
   readonly files: readonly string[];
   readonly settings: Settings | undefined;
@@ -325,7 +325,7 @@ export function feedReader({
 
         return;
       case "editor_text":
-        update({ editorText: { text: event.text } });
+        update({ editorText: event });
 
         return;
       case "plugin":

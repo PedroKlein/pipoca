@@ -199,6 +199,28 @@ const statusEvent = Type.Object({
   transcriptLength: Type.Optional(Type.Integer({ minimum: 0 })),
 });
 
+export const imageTypes = [
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+] as const;
+
+export const imageLimits = { count: 5, bytes: 5 * 1024 * 1024 } as const;
+
+// Base64 image data sent to the model with a message (ADR 0006).
+const imageAttachment = Type.Object({
+  mimeType: Type.Enum(imageTypes),
+  data: Type.Refine(
+    Type.String({ pattern: "^[A-Za-z0-9+/]*={0,2}$" }),
+    (data) => Buffer.byteLength(data, "base64") <= imageLimits.bytes,
+    () =>
+      `must be at most ${String(imageLimits.bytes / 1024 / 1024)} MB of base64`,
+  ),
+});
+
+export type ImageAttachment = Wire<typeof imageAttachment>;
+
 const liveEvent = Type.Union([
   statusEvent,
   Type.Object({ type: Type.Literal("prompt"), prompt }),
@@ -271,7 +293,14 @@ const liveEvent = Type.Union([
     steering: strings,
     followUp: strings,
   }),
-  Type.Object({ type: Type.Literal("editor_text"), text: Type.String() }),
+  // Replaces the composer's text, or gives a message back to the client whose
+  // unqueue command had this requestId.
+  Type.Object({
+    type: Type.Literal("editor_text"),
+    text: Type.String(),
+    images: Type.Optional(Type.Array(imageAttachment)),
+    requestId: Type.Optional(Type.String()),
+  }),
   // Sent by the server, never by a runner, and not replayed.
   Type.Object({ type: Type.Literal("ui_action"), action: uiAction }),
   // The Session's model and reasoning level, the levels its model takes
@@ -399,28 +428,6 @@ export const toolResult = Type.Object({
 
 export type ToolResult = Wire<typeof toolResult>;
 
-export const imageTypes = [
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-  "image/webp",
-] as const;
-
-export const imageLimits = { count: 5, bytes: 5 * 1024 * 1024 } as const;
-
-// Base64 image data sent to the model with a message (ADR 0006).
-const imageAttachment = Type.Object({
-  mimeType: Type.Enum(imageTypes),
-  data: Type.Refine(
-    Type.String({ pattern: "^[A-Za-z0-9+/]*={0,2}$" }),
-    (data) => Buffer.byteLength(data, "base64") <= imageLimits.bytes,
-    () =>
-      `must be at most ${String(imageLimits.bytes / 1024 / 1024)} MB of base64`,
-  ),
-});
-
-export type ImageAttachment = Wire<typeof imageAttachment>;
-
 // The custom message type that carries a NoticeTag in its details.
 export const noticeType = "pipoca-notice";
 
@@ -459,13 +466,15 @@ const browserCommands = [
     columns: Type.Integer({ minimum: 1, maximum: 1000 }),
   }),
   // Takes a queued message back before Pi reads it; the text returns to the
-  // composer as editor_text. With sendNow it moves to the steering queue
-  // instead, so Pi reads it after its current step.
+  // composer as editor_text, with the same requestId. With sendNow it moves to
+  // the steering queue instead, so Pi reads it after its current step, or
+  // starts a turn when Pi is idle.
   Type.Object({
     type: Type.Literal("unqueue"),
     delivery,
     text: Type.String(),
     sendNow: Type.Optional(Type.Boolean()),
+    requestId: Type.Optional(Type.String()),
   }),
   Type.Object({
     type: Type.Literal("explain"),

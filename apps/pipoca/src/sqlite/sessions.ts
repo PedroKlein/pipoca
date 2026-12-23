@@ -551,7 +551,7 @@ function outboxStore(db: DatabaseSync): OutboxStore {
   );
 
   const deleteUnsent = db.prepare(
-    "delete from session_outbox where seq = (select seq from session_outbox where session_id = ? and acked_at is null and sent_at is null and kind = 'message' and actor like 'user:%' and text = ? order by seq limit 1)",
+    "delete from session_outbox where seq = (select seq from session_outbox where session_id = ? and acked_at is null and sent_at is null and kind = 'message' and actor like 'user:%' and text = ? order by seq limit 1) returning *",
   );
 
   return {
@@ -609,8 +609,11 @@ function outboxStore(db: DatabaseSync): OutboxStore {
       ),
     unsent: (sessionId) =>
       (selectUnsent.all(sessionId) as unknown as OutboxRow[]).map(queuedOf),
-    takeBack: (sessionId, text) =>
-      deleteUnsent.run(sessionId, text).changes > 0,
+    takeBack: (sessionId, text) => {
+      const row = deleteUnsent.get(sessionId, text) as OutboxRow | undefined;
+
+      return row && queuedOf(row);
+    },
   };
 }
 
