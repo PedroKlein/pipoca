@@ -399,6 +399,16 @@ test("a coordinator has at most atOnce runs going, one per piece of work", async
   });
 });
 
+test("a paused coordinator starts no runs", async () => {
+  await using t = await started();
+  const { host: coordinator } = await withPlanner(t);
+  await t.as("ana").post("routines/planner/pause");
+
+  expect(await failureOf(startRun(t, coordinator, "a"))).toBe(
+    "no run starts while this is paused: Paused by you",
+  );
+});
+
 test("starting more than askAbove runs in one turn asks a person first", async () => {
   await using t = await started();
   const { run, host: coordinator } = await withPlanner(t, { askAbove: 1 });

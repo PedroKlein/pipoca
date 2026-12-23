@@ -1344,12 +1344,21 @@ export function routinesEngine(context: Context): Routines {
         .reverse()
         .find(({ key }) => goingFor(owner, name, key) === undefined);
 
-      if (next === undefined || !hasRoom(owner, name)) {
+      if (
+        next === undefined ||
+        !hasRoom(owner, name) ||
+        pausedOf(owner, name) !== null
+      ) {
         return;
       }
 
       deliver(next);
     }
+  };
+
+  const takeUp = (each: Loaded): void => {
+    plan(each);
+    startQueued(each.owner, each.name);
   };
 
   // Starts a failed run again later, while its routine has retries left.
@@ -2011,6 +2020,13 @@ export function routinesEngine(context: Context): Routines {
       workflow: last?.workflow,
     };
 
+    if (pausedOf(owner, name) !== null) {
+      record({ ...firing, inputs: {} }, "skipped", "the routine is paused");
+      changed();
+
+      return;
+    }
+
     const held = outside(firing, routine.when[batch.trigger ?? 0], (at) => {
       schedule.at(batchKey(batch, key), at, batch);
     });
@@ -2099,7 +2115,7 @@ export function routinesEngine(context: Context): Routines {
     const each = loaded.get(idOf(owner, name));
 
     if (each !== undefined) {
-      plan(each);
+      takeUp(each);
     }
 
     changed();
@@ -2115,10 +2131,7 @@ export function routinesEngine(context: Context): Routines {
       clock.now(),
     );
 
-    for (const each of membersOf(owner, name)) {
-      plan(each);
-    }
-
+    membersOf(owner, name).forEach(takeUp);
     changed();
   });
 
@@ -3228,6 +3241,11 @@ export function routinesEngine(context: Context): Routines {
   const startRun = (session: Session, request: StartRequest): string => {
     const { run, each, group } = coordinatorOf(session);
     const { atOnce, askAbove } = coordinatorLimitsOf(group.group);
+    const paused = pausedOf(each.owner, each.name);
+
+    if (paused !== null) {
+      throw new BadRequest(`no run starts while this is paused: ${paused}`);
+    }
 
     if (request.agent !== undefined && request.workflow !== undefined) {
       throw new BadRequest("name an agent or a workflow, not both");
@@ -3477,10 +3495,7 @@ export function routinesEngine(context: Context): Routines {
 
       schedule.cancel(groupResumeKey({ owner, name }));
 
-      for (const each of membersOf(owner, name)) {
-        plan(each);
-      }
-
+      membersOf(owner, name).forEach(takeUp);
       changed();
     },
     exportGroup,
@@ -3777,7 +3792,7 @@ export function routinesEngine(context: Context): Routines {
       );
 
       schedule.cancel(resumeKey(each));
-      plan(each);
+      takeUp(each);
       changed();
     },
     hookSecret: (id) => {
