@@ -23,6 +23,8 @@ interface Pair {
 }
 
 const hostTimeoutMs = 10_000;
+// A Session that sleeps, or still starts, loads first.
+const startTimeoutMs = 90_000;
 
 // A browser this far behind is closed instead of buffered without bound. The
 // shell keeps running, and opening the terminal again replays its last output.
@@ -81,6 +83,9 @@ export function terminalBroker(
     const terminalId =
       asked !== null && terminalIdPattern.test(asked) ? asked : randomUUID();
 
+    const status = sessions.get(sessionId)?.status;
+    const loaded = status === "idle" || status === "running";
+
     const sent = sessions.send(sessionId, {
       actor: `user:${user.id}`,
       type: "terminal",
@@ -99,9 +104,12 @@ export function terminalBroker(
 
     pairs.set(key, {
       pending: [],
-      timeout: setTimeout(() => {
-        end(key, "session host did not open the terminal");
-      }, hostTimeoutMs),
+      timeout: setTimeout(
+        () => {
+          end(key, "session host did not open the terminal");
+        },
+        loaded ? hostTimeoutMs : startTimeoutMs,
+      ),
     });
 
     log("terminal requested", { sessionId, terminalId });

@@ -324,6 +324,9 @@ export class Sessions {
   // clones the repository at its next start.
   readonly #restartAfterTurn = new Map<string, () => void>();
   readonly #outbox: Outbox;
+  // What else a person sent a Session while it had no host, such as another
+  // model. A server restart forgets it.
+  readonly #early = new Map<string, readonly Command[]>();
   readonly #hostedGeneration = new Map<string, number>();
   readonly #surfaces = new Map<
     string,
@@ -1031,6 +1034,7 @@ export class Sessions {
 
     this.#hosts.get(id)?.end();
     this.#requestIds.delete(id);
+    this.#early.delete(id);
     this.#outbox.drop(id, "archived");
     this.#update(archived);
     this.#environments.wake(session.provider);
@@ -1574,17 +1578,21 @@ export class Sessions {
       return { ok: true, value: undefined };
     }
 
-    if (session.status === "sleeping") {
-      session = this.#wake(session);
+    if (session.status === "sleeping" && command.type === "abort") {
+      return { ok: true, value: undefined };
     }
 
     if (!this.#online(session)) {
       return { ok: false, reason: "offline" };
     }
 
+    if (session.status === "sleeping" && waitsForHost(command)) {
+      session = this.#wake(session);
+    }
+
     const held =
       !host &&
-      command.type === "message" &&
+      waitsForHost(command) &&
       unhosted.includes(session.status) &&
       this.#hostedGeneration.get(id) !== session.generation;
 
@@ -1635,6 +1643,13 @@ export class Sessions {
       if (view.unsent.length > 0) {
         this.#emit(id, { type: "session", session: view });
       }
+    } else if (held) {
+      this.#early.set(id, [
+        ...(this.#early.get(id) ?? []).filter(
+          (each) => !replaces(command, each),
+        ),
+        command,
+      ]);
     } else if (
       !told.every(
         (each, at) =>
@@ -1832,6 +1847,13 @@ export class Sessions {
     this.#hosts.get(id)?.end();
     this.#hosts.set(id, host);
     this.#hostedGeneration.set(id, generation);
+
+    const early = this.#early.get(id) ?? [];
+    this.#early.delete(id);
+
+    for (const command of early) {
+      send(command);
+    }
 
     this.#outbox.attached(id, acked);
     this.#emit(id, { type: "session", session: this.#view(current.value) });
@@ -2318,6 +2340,22 @@ function voiceOf({
   ...voice
 }: StoredVoice): Voice {
   return { ...voice, person: personOf(actor) ?? "pi" };
+}
+
+// What an attempt that hasn't started yet can still do once it has.
+function waitsForHost({ type }: Command): boolean {
+  return (
+    type === "message" ||
+    type === "set_model" ||
+    type === "set_thinking" ||
+    type === "terminal"
+  );
+}
+
+function replaces(later: Command, earlier: Command): boolean {
+  return later.type === "terminal" && earlier.type === "terminal"
+    ? later.terminalId === earlier.terminalId
+    : later.type === earlier.type;
 }
 
 function commandOf(message: Queued): Command {
