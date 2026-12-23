@@ -222,6 +222,89 @@ test("gives a runner no more Sessions than its capacity has room for", async () 
   expect(ids(await claimed("mac-2"))).toEqual([second]);
 });
 
+async function report(
+  { sessionId, generation }: Assignment,
+  status: "idle" | "running",
+): Promise<void> {
+  await fetch(new URL(`/runner/sessions/${sessionId}/events`, server.url), {
+    method: "POST",
+    headers: {
+      [versionHeader]: String(protocolVersion),
+      authorization: `Bearer ${await runners.token("mac-1", "laptops")}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      generation,
+      events: [{ type: "status", status }],
+    }),
+  });
+}
+
+async function shown(id: string): Promise<Session> {
+  return json(server.api(`/api/sessions/${id}`));
+}
+
+test("puts the Session idle longest to sleep when one waits for a place, and never a busy one", async () => {
+  await claimed("mac-1", { capacity: 2 });
+  await startSession("/srv/a");
+  await startSession("/srv/b");
+  const running = await claimed("mac-1", { capacity: 2 });
+  const [older, newer] = running;
+
+  if (older === undefined || newer === undefined) {
+    throw new Error("the Sessions weren't assigned");
+  }
+
+  await report(older, "running");
+  await report(newer, "running");
+  const waiting = await startSession("/srv/c");
+  const busy = await poll("mac-1", { capacity: 2, running });
+
+  expect(busy).toMatchObject({ start: [], unload: [] });
+
+  expect((await shown(waiting)).waitsFor).toBe(
+    "a free place, as many Sessions as its runner takes are open",
+  );
+
+  await report(older, "idle");
+  await server.clock.advance(1000);
+  await report(newer, "idle");
+
+  const full = await poll("mac-1", { capacity: 2, running });
+  const unloading = await poll("mac-1", { capacity: 2, running });
+
+  const freed = await poll("mac-1", { capacity: 2, running: [newer] });
+
+  expect(full.unload.map(({ sessionId }) => sessionId)).toEqual([
+    older.sessionId,
+  ]);
+
+  expect(unloading.unload).toEqual(full.unload);
+  expect((await shown(older.sessionId)).status).toBe("sleeping");
+  expect((await shown(newer.sessionId)).status).toBe("idle");
+  expect(ids(freed.start)).toEqual([waiting]);
+});
+
+test("leaves idle Sessions be where a plugin starts another runner for one that waits", async () => {
+  startsRunners = true;
+  await claimed("mac-1", { capacity: 1 });
+  await startSession("/srv/a");
+  const running = await claimed("mac-1", { capacity: 1 });
+  const [open] = running;
+
+  if (open === undefined) {
+    throw new Error("the Session wasn't assigned");
+  }
+
+  await report(open, "idle");
+  await startSession("/srv/b");
+
+  expect(await poll("mac-1", { capacity: 1, running })).toMatchObject({
+    start: [],
+    unload: [],
+  });
+});
+
 test("sends an interrupted Session back to the runner it ran on", async () => {
   await claimed("mac-1");
 

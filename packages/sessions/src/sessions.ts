@@ -99,6 +99,7 @@ interface SessionEnvironments {
   readonly online: (provider: string, runner: string) => boolean;
   readonly leaseLapsed: (provider: string, runner: string) => boolean;
   readonly onDemand: (provider: string) => boolean;
+  readonly grows: (provider: string) => boolean;
   readonly unreached: (
     provider: string,
     workspace: Workspace | WorkspaceRequest,
@@ -1305,9 +1306,7 @@ export class Sessions {
     });
 
     const work = (): Omit<Claim, "interrupted"> => ({
-      start: signal.aborted
-        ? []
-        : this.#claimNext(runner, capacity, running.length),
+      start: signal.aborted ? [] : this.#claimNext(runner, capacity, running),
       unload: this.#stale(running),
       remove: this.#removals(runner),
     });
@@ -1437,6 +1436,15 @@ export class Sessions {
 
         if (event.status === "idle") {
           this.#idleSince.set(id, this.#clock.now());
+
+          // It can make room for one that waits, which its runner hears of
+          // only as its poll answers.
+          if (
+            this.#store.byEnvironment(session.provider, claimableStatuses)
+              .length > 0
+          ) {
+            this.#environments.wake(session.provider);
+          }
         } else {
           this.#idleSince.delete(id);
         }
@@ -1612,6 +1620,9 @@ export class Sessions {
     // The outbox keeps it until the host acknowledges it, since a connection
     // that is already dead still takes a write.
     if (command.type === "message" && seq === undefined) {
+      // Its turn hasn't begun, so it only looks idle.
+      this.#idleSince.delete(id);
+
       for (const { text, hidden, actor } of context) {
         this.#outbox.enqueue(id, {
           kind: "context",
@@ -1934,27 +1945,100 @@ export class Sessions {
       }));
   }
 
+  // Sessions that wait take the places of the ones idle longest, when no
+  // other runner has or gets room for them. The places of the ones the
+  // runner is about to unload are free already.
+  #makeRoom(
+    runner: { readonly name: string; readonly environment: string },
+    waiting: readonly StoredSession[],
+    unloading: number,
+  ): void {
+    const { environment } = runner;
+
+    if (this.#environments.grows(environment)) {
+      return;
+    }
+
+    const wanted =
+      waiting.filter((session) => this.#full(session)).length - unloading;
+
+    if (wanted <= 0) {
+      return;
+    }
+
+    const sleeps = this.#environments
+      .all()
+      .some(
+        ({ provider, sleepMinutes }) =>
+          provider === environment && sleepMinutes > 0,
+      );
+
+    if (!sleeps) {
+      return;
+    }
+
+    this.#store
+      .byRunner(environment, runner.name, ["idle"])
+      .flatMap((session) => {
+        const since = this.#idleSince.get(session.id);
+
+        return since === undefined || this.#awake(session)
+          ? []
+          : [{ session, since }];
+      })
+      .toSorted((a, b) => a.since - b.since)
+      .slice(0, wanted)
+      .forEach(({ session }) => {
+        this.#sleep(session);
+      });
+  }
+
+  // Whether every online runner that may take the Session has no room.
+  #full(session: StoredSession): boolean {
+    const { provider } = session;
+
+    const takers = this.#environments
+      .runners(provider)
+      .filter(
+        ({ name, online }) =>
+          online && this.#environments.mayTake(provider, session, name),
+      );
+
+    return (
+      takers.length > 0 &&
+      takers.every(
+        ({ name, capacity }) =>
+          capacity !== null && this.running(provider, name) >= capacity,
+      )
+    );
+  }
+
   // A Session loads what its Profile holds at each start (ADR 0031).
   #claimNext(
     runner: { readonly name: string; readonly environment: string },
     capacity: number | undefined,
-    running: number,
+    running: readonly Attempt[],
   ): Assignment[] {
-    const free = capacity === undefined ? Infinity : capacity - running;
+    const free = Math.max(
+      capacity === undefined ? Infinity : capacity - running.length,
+      0,
+    );
 
     // A Session still attempting on another runner is claimable only once
     // that runner's lease lapsed.
-    const claimable = this.#store
+    const takeable = this.#store
       .byEnvironment(runner.environment, [...claimableStatuses, ...attempting])
       .filter(
         (session) =>
           (claimableStatuses.includes(session.status) ||
             session.runner !== runner.name) &&
           this.#environments.mayTake(runner.environment, session, runner.name),
-      )
-      .slice(0, Math.max(free, 0));
+      );
 
-    return claimable
+    this.#makeRoom(runner, takeable.slice(free), this.#stale(running).length);
+
+    return takeable
+      .slice(0, free)
       .map((session) => this.#moveOff(session))
       .flatMap((next) => {
         let profile: ProfileFiles | undefined;
@@ -2275,8 +2359,12 @@ export class Sessions {
       session.workspace,
     );
 
-    return unreached.length > 0
-      ? `a runner that reaches ${unreached.join(", ")}`
+    if (unreached.length > 0) {
+      return `a runner that reaches ${unreached.join(", ")}`;
+    }
+
+    return !this.#environments.grows(session.provider) && this.#full(session)
+      ? "a free place, as many Sessions as its runner takes are open"
       : null;
   }
 

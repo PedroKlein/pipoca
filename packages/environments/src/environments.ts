@@ -419,6 +419,14 @@ export class Environments {
     );
   }
 
+  // Whether a plugin starts another runner once the ones there are full.
+  grows(provider: string): boolean {
+    const environment = this.all().find((each) => each.provider === provider);
+    const from = environment && this.#startsRunners(environment);
+
+    return from !== undefined && from.oneRunner !== true;
+  }
+
   leaseLapsed(provider: string, runner: string): boolean {
     return this.#polls.leaseLapsed(provider, runner);
   }

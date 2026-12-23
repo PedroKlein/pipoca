@@ -1745,6 +1745,7 @@ export function startPlugins(
           plugin: found.plugin,
           ...found.kind,
           ...(found.sharesFolders === false && { sharesFolders: false }),
+          ...(found.oneRunner === true && { oneRunner: true }),
         }
       );
     },
