@@ -15,10 +15,11 @@ import {
   type PluginTest,
   person,
   testPlugin,
+  type TestSession,
   testSession,
 } from "@pipoca/testing";
 import { until } from "@pipoca/testing/until";
-import { blobRoutes, type Session } from "@pipoca/protocol";
+import { blobRoutes, type Session, type SessionAccess } from "@pipoca/protocol";
 import {
   type ActivityItem,
   type ArtifactSummary,
@@ -439,12 +440,11 @@ test("the + menu offers only artifacts the Session's Pi can read", async () => {
   expect((await titles("")).toSorted()).toEqual(["page.html", "plan.md"]);
   expect(await titles(`?for=${team.id}`)).toEqual(["plan.md"]);
 
-  // One bo started reaches what bo opens.
-  const bos = await t.session({
-    owner: "team",
-    startedBy: "bo",
-    access: { kind: "team" },
-  });
+  const bosTeam = await t.session({ owner: "team", startedBy: "bo" });
+
+  expect(await titles(`?for=${bosTeam.id}`)).toEqual(["plan.md"]);
+
+  const bos = await t.session({ owner: person("bo") });
 
   expect((await titles(`?for=${bos.id}`)).toSorted()).toEqual([
     "page.html",
@@ -4999,6 +4999,42 @@ test("a built-in template's files open for its preview, in the artifacts' sandbo
       ).status,
     ).toBe(404);
   }
+});
+
+test("team work's Pi reads what the whole team opens, never its starter's own or a private Session's", async () => {
+  const { t } = await setUp();
+
+  const titled = async (title: string): Promise<{ id: string }> =>
+    t.as("ana").post("templates/decision-record/start", { title });
+
+  const team = async (access?: SessionAccess): Promise<TestSession> =>
+    t.session({
+      owner: "team",
+      startedBy: "ana",
+      ...(access !== undefined && { access }),
+    });
+
+  const hash = await uploaded(t, "ana", "# Notes");
+
+  const publish = async (from: TestSession, title: string): Promise<void> => {
+    await from.api.post("session/artifacts", { name: "notes.md", hash, title });
+  };
+
+  const own = await titled("Notes of my own");
+  const open = await team();
+  await publish(await team({ kind: "view" }), "Shown notes");
+  await publish(await team({ kind: "named", people: [] }), "Private notes");
+
+  const found = await open.api.get<{
+    artifacts: readonly { title: string }[];
+  }>("session/artifacts?query=notes");
+
+  const answered = await open.api.raw(`session/artifacts/${own.id}/file`, {
+    method: "GET",
+  });
+
+  expect(found.artifacts.map(({ title }) => title)).toEqual(["Shown notes"]);
+  expect(answered.status).toBe(404);
 });
 
 test("team work is no one's: its Pi has only the built-in and server templates, and saves none", async () => {
