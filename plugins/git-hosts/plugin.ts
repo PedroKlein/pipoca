@@ -225,6 +225,11 @@ create table git_hosts_questions (
 ) strict;
 create index git_hosts_questions_thread on git_hosts_questions (host, repository, number);
 `,
+    // 5: a watch that was stopped, or whose pull request ended, is kept, so
+    // the Session part's next report of it doesn't start it again.
+    `
+alter table git_hosts_watches add column stopped integer not null default 0 check (stopped in (0, 1));
+`,
   ],
   events: {
     issue: event({

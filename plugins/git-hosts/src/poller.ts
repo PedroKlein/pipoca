@@ -142,17 +142,13 @@ export function startPoller(
     const reply =
       watch.userId !== null && watches.preferences(watch.userId).reply;
 
-    if (watch.autoFix) {
-      deliver(
-        watch,
-        [...news, ...(watch.seen === null ? [] : final)],
-        ends,
-        reply,
-      );
+    // One that had ended before its first poll is nothing to act on.
+    if (watch.autoFix && !(ends && watch.seen === null)) {
+      deliver(watch, [...news, ...final], ends, reply);
     }
 
     if (ends) {
-      watches.remove(watch.id);
+      watches.stop(watch.id);
     }
 
     if (changed || ends) {

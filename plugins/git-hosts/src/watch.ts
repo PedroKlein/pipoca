@@ -34,7 +34,11 @@ export interface WatchStore {
     ref: PullRef,
     autoFix: boolean,
   ) => Watch;
+  // A watch of the Session's that was stopped, which only someone asking
+  // for it again starts.
+  readonly stopped: (sessionId: string, url: string) => Watch | undefined;
   readonly update: (id: string, change: Partial<Watch>) => void;
+  readonly stop: (id: string) => void;
   readonly remove: (id: string) => void;
   readonly preferences: (userId: string) => Preferences;
   readonly prefer: (userId: string, preferences: Preferences) => void;
@@ -97,11 +101,23 @@ export function watchStore(store: Store): WatchStore {
     store.all<Row>(`select * from ${watches} ${where}`, ...params).map(watchOf);
 
   return {
-    all: () => select("order by id"),
-    get: (id) => select("where id = ?", id)[0],
+    all: () => select("where stopped = 0 order by id"),
+    get: (id) => select("where id = ? and stopped = 0", id)[0],
     ofSession: (sessionId) =>
-      select("where session_id = ? order by url", sessionId),
+      select("where session_id = ? and stopped = 0 order by url", sessionId),
+    stopped: (sessionId, url) =>
+      select(
+        "where session_id = ? and url = ? and stopped = 1",
+        sessionId,
+        url,
+      )[0],
     add: (sessionId, userId, url, ref, autoFix) => {
+      store.run(
+        `delete from ${watches} where session_id = ? and url = ? and stopped = 1`,
+        sessionId,
+        url,
+      );
+
       store.run(
         `insert into ${watches} (id, session_id, user_id, url, host, repository, number, auto_fix) values (?, ?, ?, ?, ?, ?, ?, ?) on conflict (session_id, url) do nothing`,
         Bun.randomUUIDv7(),
@@ -154,6 +170,9 @@ export function watchStore(store: Store): WatchStore {
           id,
         );
       }
+    },
+    stop: (id) => {
+      store.run(`update ${watches} set stopped = 1 where id = ?`, id);
     },
     remove: (id) => {
       store.run(`delete from ${watches} where id = ?`, id);
