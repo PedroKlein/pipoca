@@ -114,6 +114,10 @@ export const server = defineServer(
     const sender = { store, clock, log, keys, network };
 
     const tell = (userId: string, notice: Notice, urgent: boolean): void => {
+      if (people.get(userId)?.accessOff === true) {
+        return;
+      }
+
       const subscriptions = store.all<Subscription>(
         "select endpoint, p256dh, auth from push_subscriptions where user_id = ?",
         userId,

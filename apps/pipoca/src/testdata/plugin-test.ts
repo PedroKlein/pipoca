@@ -744,8 +744,17 @@ export async function pluginTest(
   return {
     as: (personId) =>
       pluginClient(plugin, {
-        fetch: async (path, init) =>
-          request(path, init, await cookieOf(personId)),
+        fetch: async (path, init) => {
+          const response = await request(path, init, await cookieOf(personId));
+
+          if (response.status !== 401) {
+            return response;
+          }
+
+          cookies.delete(personId);
+
+          return request(path, init, await cookieOf(personId));
+        },
       }),
     public: () => ({
       ...pluginClient(plugin, {

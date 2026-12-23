@@ -700,6 +700,44 @@ test("tells a person they were mentioned, asked to review or answered on an arti
   ]);
 });
 
+test("tells a person nothing while their access is off", async () => {
+  const { sent, fetch } = services();
+
+  await using t = await testPlugin(server, {
+    people,
+    fetch,
+    plugins: [artifactsServer],
+  });
+
+  const mention = (text: string): void => {
+    telling?.events.emit(
+      "activity",
+      {
+        kind: "mention",
+        artifact: "a1",
+        headline: "Rui mentioned you",
+        text,
+        url: "/#plugin/artifacts/a1/comments",
+      },
+      { to: [person("ana")] },
+    );
+  };
+
+  const { subscription, read } = await browser();
+  await subscribe(t, "ana", subscription);
+
+  await t.as("boss").patch("/api/people/ana", { access: false });
+  mention("while it is off");
+  await t.as("boss").patch("/api/people/ana", { access: true });
+  mention("once it is back");
+
+  await delivered(sent, 1);
+
+  expect(sent).toHaveLength(1);
+
+  expect(await read(sent[0]?.body)).toMatchObject({ body: "once it is back" });
+});
+
 // A plugin that starts work whose questions wait past the turn, as routines
 // do.
 let waits: Questions | undefined;

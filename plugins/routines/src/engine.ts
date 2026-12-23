@@ -589,8 +589,21 @@ export function routinesEngine(context: Context): Routines {
           group,
         );
 
-  // A routine is paused itself, or with its group.
+  // A routine is paused itself, or with its group, or while its person has no
+  // access to the server.
   const pauseOf = (owner: Owner, name: string): GroupPause | undefined => {
+    const person = owners.personId(owner);
+
+    if (
+      person !== undefined &&
+      context.people.get(person)?.accessOff === true
+    ) {
+      return {
+        paused_reason: "Paused while your access to this server is off.",
+        paused_until: null,
+      };
+    }
+
     const state = stateOf(owner, name);
 
     return state?.paused_reason === null || state === undefined
@@ -2630,6 +2643,13 @@ export function routinesEngine(context: Context): Routines {
           approved.some((each) => each.action.type === action),
       );
   };
+
+  context.events.on("PersonAccessChanged", ({ person }) => {
+    const owner = owners.of(person.id);
+
+    [...loaded.values()].filter((each) => each.owner === owner).forEach(takeUp);
+    changed();
+  });
 
   context.events.on("SessionStateChanged", ({ session }) => {
     const run =

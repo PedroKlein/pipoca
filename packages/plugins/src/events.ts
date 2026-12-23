@@ -77,6 +77,13 @@ export type KernelEvent =
       readonly tool: string;
       readonly actor: Actor;
     }
+  // An admin turned a person's access to the server off, or on again. While it
+  // is off nothing of theirs runs.
+  | {
+      readonly type: "PersonAccessChanged";
+      readonly person: { readonly id: string; readonly name: string };
+      readonly access: boolean;
+    }
   // An admin invited someone by email, whose link works once (ADR 0063).
   | {
       readonly type: "PersonInvited";
@@ -107,6 +114,16 @@ export interface EventBus {
   readonly on: (type: string, listener: (event: Heard) => void) => () => void;
 }
 
+function ownerOf(event: KernelEvent): Owner {
+  if ("session" in event) {
+    return event.session.ownedBy;
+  }
+
+  return owners.of(
+    event.type === "PersonInvited" ? event.invitedBy.id : event.person.id,
+  );
+}
+
 export function eventBus(
   onError: (type: string, error: unknown) => void,
 ): EventBus {
@@ -126,10 +143,7 @@ export function eventBus(
     publish: (event) => {
       deliver({
         ...event,
-        to:
-          "session" in event
-            ? [event.session.ownedBy]
-            : [owners.of(event.invitedBy.id)],
+        to: [ownerOf(event)],
       });
     },
     emit: deliver,
