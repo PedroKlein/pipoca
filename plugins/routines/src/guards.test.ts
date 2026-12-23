@@ -827,3 +827,26 @@ test("work with an open pull request goes to the Session that opened it, even af
   expect(again).toMatchObject({ outcome: "running" });
   expect(again?.sessionId).not.toBe(first?.sessionId ?? null);
 });
+
+test("a person's routines stand still while their access is off, and go on once it is back", async () => {
+  await using t = await testPlugin(server, {
+    people: [...people, { id: "boss", name: "Boss", admin: true }],
+    plugins,
+  });
+
+  await save(t, "hourly", {
+    title: "Hourly",
+    when: [{ kind: "schedule", cron: "0 * * * *", timeZone: "UTC" }],
+    do: work,
+  });
+
+  await t.as("boss").patch("/api/people/ana", { access: false });
+  await t.clock.advance("3h");
+  await t.as("boss").patch("/api/people/ana", { access: true });
+
+  expect(await detail(t, "hourly")).toMatchObject({ paused: null, runs: [] });
+
+  await environment(t);
+  await t.clock.advance("1h");
+  expect(await outcomes(t, "hourly")).toEqual(["running"]);
+});

@@ -79,6 +79,13 @@ export function peopleRoutes({
         people.changeAccess(id, access) !== "not_found"
       ) {
         sessions.accessChanged(id);
+
+        plugins.publish({
+          type: "PersonAccessChanged",
+          person: { id, name: people.userById(id)?.name ?? "" },
+          access,
+        });
+
         log("access changed", { userId: id, access });
       }
 

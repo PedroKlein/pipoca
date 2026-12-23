@@ -102,8 +102,13 @@ export interface Person {
   readonly admin: boolean;
   readonly email?: string;
   readonly username?: string;
+  // An admin turned their access off: nothing of theirs runs, and nobody
+  // tells them anything.
+  readonly accessOff?: true;
 }
 
+// list and byName are for naming someone now, so they leave out people
+// without access. get still finds them, for their name on what they made.
 export interface People {
   readonly get: (id: string) => Person | undefined;
   readonly list: () => readonly Person[];

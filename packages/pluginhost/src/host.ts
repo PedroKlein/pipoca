@@ -563,6 +563,9 @@ export function startPlugins(
   const personOf = (id: string): Person | undefined =>
     deps.auth.users().find((each) => each.id === id);
 
+  const withAccess = (): readonly Person[] =>
+    deps.auth.users().filter(({ accessOff }) => accessOff !== true);
+
   const servedTool = (
     session: Session,
     name: string,
@@ -866,10 +869,19 @@ export function startPlugins(
         recorded(touched, {
           id,
           people: {
-            get: personOf,
-            list: () => deps.auth.users(),
-            byName: (name) =>
-              deps.auth.users().find((each) => each.name === name),
+            get: (personId) => {
+              const person = personOf(personId);
+
+              if (person?.accessOff !== true) {
+                return person;
+              }
+
+              const { email: _, ...rest } = person;
+
+              return rest;
+            },
+            list: withAccess,
+            byName: (name) => withAccess().find((each) => each.name === name),
           },
           sessions: sessionsFor(deps.sessions, id, (other) => {
             usedBy(id, other, "technical users");
@@ -905,7 +917,7 @@ export function startPlugins(
                 };
               }
 
-              const onBehalf = ownerOf(session, deps.auth.users());
+              const onBehalf = ownerOf(session, withAccess());
 
               return onBehalf === undefined
                 ? nobodyToActAs
@@ -1630,7 +1642,7 @@ export function startPlugins(
       const routed = routedTool(session, name);
 
       if (routed !== undefined) {
-        const onBehalf = ownerOf(session, deps.auth.users());
+        const onBehalf = ownerOf(session, withAccess());
 
         return onBehalf && routeToolQuestion(routed, input, onBehalf, deps.api);
       }
@@ -1652,7 +1664,7 @@ export function startPlugins(
 
       const result = async (): Promise<ToolResult> => {
         if (routed !== undefined) {
-          const onBehalf = ownerOf(session, deps.auth.users());
+          const onBehalf = ownerOf(session, withAccess());
 
           if (onBehalf === undefined) {
             return nobodyToActAs;
