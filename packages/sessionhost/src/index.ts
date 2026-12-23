@@ -10,6 +10,7 @@ export {
 export type { PreviewExchange } from "./pages";
 export { type ListedModels, modelLister, type SessionOptions } from "./session";
 export {
+  installDependencies,
   installPackage,
   listProviders,
   syncFolder,

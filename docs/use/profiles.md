@@ -29,6 +29,8 @@ Then edit it on its page. Each tab is a part of the folder:
 | **Settings**     | Pi's `settings.json`, such as `defaultModel` and `defaultThinkingLevel`.                                                                     |
 | **Files**        | Every file in the folder, as Pi reads them from `~/.pi/agent`, such as `themes/`.                                                            |
 
+An extension or skill folder with npm dependencies in its `package.json` gets them installed on each machine, so its `node_modules` stays out of the Profile. A script needs a `#!` line to be run by its path.
+
 Overview also lists the subagents in `agents/` and the workflows in `workflows/` ([Subagents](subagents.md)).
 
 Settings a Session changes from inside Pi, such as with `/settings`, last until its next start: the Profile on the server is what every start uses.
