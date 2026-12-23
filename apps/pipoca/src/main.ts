@@ -480,11 +480,10 @@ switch (command) {
       await uninstallService(olderService);
     }
 
-    const path = await installService(
-      name,
-      unit,
-      what === "agent" && key !== undefined ? { PIPOCA_KEY: key } : {},
-    );
+    const path = await installService(name, unit, {
+      ...(what === "up" && { PIPOCA_SUPERVISED: "1" }),
+      ...(what === "agent" && key !== undefined && { PIPOCA_KEY: key }),
+    });
 
     process.stdout.write(`installed ${path}\n`);
 

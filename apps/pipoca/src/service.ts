@@ -81,11 +81,11 @@ function launchdLabel(name: string): string {
 export async function installService(
   name: string,
   command: readonly string[],
-  secrets: Readonly<Record<string, string>> = {},
+  variables: Readonly<Record<string, string>>,
 ): Promise<string> {
   const { folder, file, unit, start, stop } = manager();
   const path = join(folder, file(name));
-  const environment = { PATH: process.env["PATH"] ?? "", ...secrets };
+  const environment = { PATH: process.env["PATH"] ?? "", ...variables };
 
   await mkdir(dirname(path), { recursive: true });
   await runAll(stop(name), false);

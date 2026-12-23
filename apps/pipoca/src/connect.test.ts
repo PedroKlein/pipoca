@@ -578,18 +578,30 @@ test("a solo server and runners of other servers each keep their own service", a
     await run("install", "up");
     const afterUp = await names();
 
+    const restarted: string[] = [];
+
+    for (const name of afterUp) {
+      const unit = await readFile(join(units, `pipoca-${name}.service`));
+
+      if (unit.includes("PIPOCA_SUPERVISED=1")) {
+        restarted.push(name);
+      }
+    }
+
     const ambiguous = await run("uninstall");
     const removed = await run("uninstall", "agent-team.example_8443");
 
     expect({
       beforeUp,
       afterUp,
+      restarted,
       ambiguous: ambiguous.code,
       removed: removed.output,
       left: await names(),
     }).toEqual({
       beforeUp: ["agent-personal.example", "agent-team.example_8443", "pipoca"],
       afterUp: ["agent-personal.example", "agent-team.example_8443", "up"],
+      restarted: ["up"],
       ambiguous: 2,
       removed: `removed ${join(units, "pipoca-agent-team.example_8443.service")}\n`,
       left: ["agent-personal.example", "up"],

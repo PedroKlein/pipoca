@@ -63,6 +63,6 @@ A plugin runs with the server's own access, and nothing sandboxes it, so turn on
 
 A change to the plugins takes effect when the server next starts. **Restart now** on the Plugins page makes the server exit with code 75 for whatever runs it to start it again: systemd with `Restart=on-failure`, `pipoca server --supervise`, or `bun run dev`. It asks first while a Session on the server's own runner is mid-turn, since that turn is interrupted.
 
-The container image runs the server with `--supervise`, so in Kubernetes it restarts inside its container and the kubelet doesn't count a restart as a crash. The server knows systemd by `INVOCATION_ID`; `--supervise` and the dev loop set `PIPOCA_SUPERVISED=1` for the server they start, which you can set for any other supervisor that restarts on exit. Elsewhere it says to restart the server yourself.
+The container image runs the server with `--supervise`, so in Kubernetes it restarts inside its container and the kubelet doesn't count a restart as a crash. The server knows when systemd started it (version 248 or newer). `--supervise`, `pipoca service install` and the dev loop set `PIPOCA_SUPERVISED=1` for the server they start, which you can set for any other supervisor that restarts on exit. Elsewhere it says to restart the server yourself.
 
 To write a plugin of your own, see [Build plugins](../build-plugins/overview.md).

@@ -7,16 +7,16 @@ import type { Log } from "@pipoca/protocol";
 // container image, or the dev loop (ADR 0022).
 export const restartExitCode = 75;
 
-// Whether something starts the server again when it exits: systemd sets
-// INVOCATION_ID, and supervise sets PIPOCA_SUPERVISED.
-// Both are taken out of the environment, so a server started inside a
-// Session doesn't think it is supervised too.
+// Whether something starts the server again when it exits: supervise and an
+// installed service set PIPOCA_SUPERVISED, and systemd names the process it
+// started. Everything on a Linux desktop inherits systemd's variables, so they
+// count for that process alone, and PIPOCA_SUPERVISED is taken out of the
+// environment for a server started inside a Session.
 export function supervised(env: NodeJS.ProcessEnv): boolean {
   const found =
-    env["INVOCATION_ID"] !== undefined ||
+    env["SYSTEMD_EXEC_PID"] === String(process.pid) ||
     env["PIPOCA_SUPERVISED"] !== undefined;
 
-  delete env["INVOCATION_ID"];
   delete env["PIPOCA_SUPERVISED"];
 
   return found;
