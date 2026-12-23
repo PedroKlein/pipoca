@@ -13,6 +13,7 @@ import {
   type Questions,
   type Session,
   type Sessions,
+  Unreachable,
 } from "@pipoca/plugins";
 import {
   person,
@@ -85,6 +86,14 @@ interface Pull {
 
 type Item = Record<string, unknown>;
 
+// The page of a list the request asks for.
+function paged(items: Item[], url: URL): Item[] {
+  const size = Number(url.searchParams.get("per_page"));
+  const page = Number(url.searchParams.get("page") ?? 1);
+
+  return items.slice((page - 1) * size, page * size);
+}
+
 // acme/aicore-bot, which the App is installed on, as polling reads it. Each
 // list answers 304 to the ETag it last gave.
 function polledRepository() {
@@ -96,6 +105,9 @@ function polledRepository() {
     reviewComments: [] as Item[],
     branches: { main: "aaa" } as Record<string, string>,
     compares: new Map<string, Item[]>(),
+    // Compares of branches that share no history, which the host answers
+    // 404 to.
+    unrelated: new Set<string>(),
     tags: [] as string[],
     releases: [] as Item[],
     deployments: [] as Item[],
@@ -124,14 +136,20 @@ function polledRepository() {
       case "/pulls/comments":
         return since(repo.reviewComments, url);
       case "/branches":
-        return Object.entries(repo.branches).map(([name, sha]) => ({
-          name,
-          commit: { sha },
-        }));
+        return paged(
+          Object.entries(repo.branches).map(([name, sha]) => ({
+            name,
+            commit: { sha },
+          })),
+          url,
+        );
       case "/tags":
-        return repo.tags.map((name) => ({ name }));
+        return paged(
+          repo.tags.map((name) => ({ name })),
+          url,
+        );
       case "/releases":
-        return repo.releases;
+        return paged(repo.releases, url);
       case "/deployments":
         return repo.deployments;
       case `/pulls/${String(number)}`:
@@ -143,7 +161,9 @@ function polledRepository() {
     const compared = /^\/compare\/(.+)$/.exec(path)?.[1];
 
     if (compared !== undefined) {
-      return { files: repo.compares.get(compared) ?? [], commits: [] };
+      return repo.unrelated.has(compared)
+        ? undefined
+        : { files: repo.compares.get(compared) ?? [], commits: [] };
     }
 
     const sha = /^\/commits\/(\w+)\/check-runs$/.exec(path)?.[1];
@@ -177,6 +197,9 @@ function polledRepository() {
 // The host's REST API, which knows one person's token and one App.
 function fakeHost(now: () => number) {
   let firstToken: number | undefined;
+  const outage = { on: false };
+  // Repositories the App is installed on before the polled one.
+  const others: Item[] = [];
 
   // A new installation token each hour after the first.
   const hoursOf = (time: number): string => {
@@ -217,6 +240,10 @@ function fakeHost(now: () => number) {
     const authorization = request.headers.get("authorization");
 
     asked.push(`${request.method} ${url.pathname}`);
+
+    if (outage.on) {
+      throw new Unreachable(host, "no runner that reaches it is online");
+    }
 
     if (url.origin !== `https://${host}`) {
       return Response.json({ message: "Not Found" }, { status: 404 });
@@ -267,12 +294,16 @@ function fakeHost(now: () => number) {
       case "/api/v3/installation/repositories":
         return authorization === "Bearer ghs_installation"
           ? Response.json({
-              repositories: [
-                {
-                  ...(repository("acme/aicore-bot") as Item),
-                  default_branch: "main",
-                },
-              ],
+              repositories: paged(
+                [
+                  ...others,
+                  {
+                    ...(repository("acme/aicore-bot") as Item),
+                    default_branch: "main",
+                  },
+                ],
+                url,
+              ),
             })
           : Response.json({ message: "Bad credentials" }, { status: 401 });
     }
@@ -454,6 +485,8 @@ function fakeHost(now: () => number) {
     commented,
     written,
     answer,
+    outage,
+    others,
     repo: polled.repo,
   };
 }
@@ -2393,6 +2426,106 @@ test("polls an App the host can't send webhooks to and publishes each event once
   expect(published(t)).toMatchObject({ issue: 1, comment: 1, push: 1 });
   expect(repo.answered.length).toBeGreaterThanOrEqual(7);
   expect(repo.answered.filter((each) => !each.startsWith("304"))).toEqual([]);
+});
+
+test("keeps polling a repository after a branch with no shared history is pushed", async () => {
+  await using run = await start();
+  const { t, fake } = run;
+
+  await createApp(t);
+  await t.clock.advance("60s");
+
+  fake.repo.branches["gh-pages"] = "ccc";
+  fake.repo.unrelated.add("aaa...ccc");
+  fake.repo.tags.push("v2.0.0");
+  await t.clock.advance("60s");
+
+  expect(fieldsOf(t, "push")).toMatchObject([
+    { branch: "gh-pages", sha: "ccc", paths: [] },
+  ]);
+
+  expect(fieldsOf(t, "tag")).toMatchObject([{ tag: "v2.0.0" }]);
+});
+
+test("a deleted release, tag or branch doesn't make an old one news", async () => {
+  await using run = await start();
+  const { t, fake } = run;
+  const { repo } = fake;
+
+  const release = (number: number): Item => ({
+    id: number,
+    tag_name: `v${String(number)}`,
+    draft: false,
+    published_at: "2020-01-01T00:00:00Z",
+  });
+
+  const names = Array.from({ length: 101 }, (_, at) => `v${String(at)}`);
+
+  repo.releases.push(
+    ...Array.from({ length: 31 }, (_, at) => release(31 - at)),
+  );
+
+  repo.tags.push(...names);
+
+  for (const name of names) {
+    repo.branches[name] = "aaa";
+  }
+
+  await createApp(t);
+  await t.clock.advance("60s");
+
+  repo.releases.shift();
+  repo.tags.shift();
+  Reflect.deleteProperty(repo.branches, "main");
+  await t.clock.advance("60s");
+
+  expect(published(t)).toMatchObject({ release: 0, tag: 0 });
+
+  expect(fieldsOf(t, "push")).not.toContainEqual(
+    expect.objectContaining({ branch: "v100" }),
+  );
+
+  repo.tags.push("v101");
+  await t.clock.advance("60s");
+
+  expect(fieldsOf(t, "tag")).toMatchObject([{ tag: "v101" }]);
+});
+
+test("polls every repository an App is installed on, past the first 100", async () => {
+  await using run = await start();
+  const { t, fake } = run;
+
+  fake.others.push(
+    ...Array.from({ length: 100 }, (_, at) => ({
+      full_name: `acme/other-${String(at)}`,
+    })),
+  );
+
+  await createApp(t);
+  await t.clock.advance("60s");
+
+  expect(fake.asked).toContain("GET /api/v3/repos/acme/aicore-bot/branches");
+});
+
+test("an App has tokens again after its host was out of reach for hours", async () => {
+  await using run = await start();
+  const { t, fake } = run;
+
+  await createApp(t);
+
+  fake.outage.on = true;
+
+  for (let half = 0; half < 6; half++) {
+    await t.clock.advance("30m");
+  }
+
+  fake.outage.on = false;
+  fake.asked.length = 0;
+  await t.clock.advance("5m");
+
+  expect(fake.asked).toContain(
+    "POST /api/v3/app/installations/7/access_tokens",
+  );
 });
 
 test("publishes an event an App's webhook and its poll both tell only once", async () => {

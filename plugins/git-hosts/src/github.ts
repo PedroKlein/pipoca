@@ -3,7 +3,14 @@ import type { HostConfig, OAuthApp } from "./hosts";
 import type { HostEmails } from "./model";
 
 // What a host answered, in words for the person connecting.
-export class HostRefused extends Error {}
+export class HostRefused extends Error {
+  readonly status: number | undefined;
+
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 const timeoutMs = 15_000;
 
