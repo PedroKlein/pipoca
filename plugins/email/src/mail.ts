@@ -179,9 +179,8 @@ function imapOf(mailbox: Mailbox): ImapFlow {
   return client;
 }
 
-// A date that can't be read comes as the text the mail has, whatever its
-// type says.
-function dateOf(date: Date | undefined, now: number): string {
+// A date that can't be read comes as the text the mail has.
+function dateOf(date: Date | string | undefined, now: number): string {
   const time = new Date(date ?? now).getTime();
 
   return new Date(Number.isNaN(time) ? now : time).toISOString();
