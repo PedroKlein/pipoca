@@ -2,7 +2,7 @@ import type { Session } from "@pipoca/protocol";
 import { Button, Checkbox, Icon, Mark } from "@pipoca/ui";
 import type { ReactElement } from "react";
 import { useMe, useQuery } from "../data/hooks";
-import type { NavEntry } from "../plugins";
+import { type NavEntry, sessionHref } from "../plugins";
 import type { Route } from "../router";
 import {
   EnvironmentStatus,
@@ -34,9 +34,16 @@ export function Sidebar({
 }: SidebarProps): ReactElement {
   const me = useMe();
   const environments = useQuery("environments.list").data ?? [];
-  const search = useSessionSearch("Search sessions");
+  const search = useSessionSearch("Search sessions", { plugins: true });
   const opened = route.name === "session" ? route.params.id : undefined;
-  const shown = listedSessions(sessions, search.query, environments);
+
+  const shown = listedSessions(
+    search.sessions ?? sessions,
+    search.query,
+    environments,
+  );
+
+  const [first] = shown;
 
   return (
     <nav aria-label="Pipoca" className="flex h-full flex-col bg-panel">
@@ -77,7 +84,7 @@ export function Sidebar({
         />
       </div>
 
-      {search.field}
+      {search.field(first && sessionHref(first))}
 
       <SessionList
         id="sessions"

@@ -12,11 +12,18 @@ import {
   Button,
   Icon,
   type IconName,
+  isComposing,
   SessionRow,
   StatusDot,
   TextInput,
 } from "@pipoca/ui";
-import { type ReactElement, type ReactNode, useState } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useNow } from "@pipoca/plugins/web";
 import {
   ago,
@@ -25,8 +32,9 @@ import {
   shortName,
   workspaceName,
 } from "../names";
-import { useMe, usePersonName } from "../data/hooks";
+import { useMe, usePersonName, useQuery } from "../data/hooks";
 import { matches } from "../notices";
+import { navigate } from "../router";
 import { enabledPlugins, pageLabel, sessionHref } from "../plugins";
 
 export function ownedByEnabled({ plugin }: Session): boolean {
@@ -84,14 +92,27 @@ export function NavRow({
   );
 }
 
-// A sidebar's Session search: the button that opens it, and the field.
-export function useSessionSearch(placeholder: string): {
+// A sidebar's Session search: the button that opens it, and the field. It
+// finds archived Sessions too, whatever the list shows.
+export function useSessionSearch(
+  placeholder: string,
+  among: { readonly scope?: "team"; readonly plugins?: true },
+): {
   readonly query: string;
+  // What to search, undefined until there is a query and an answer.
+  readonly sessions: readonly Session[] | undefined;
   readonly toggle: ReactElement;
-  readonly field: ReactElement | null;
+  // Enter opens first, the first Session the search finds.
+  readonly field: (first: string | undefined) => ReactElement | null;
 } {
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
+
+  const sessions = useQuery(
+    "sessions.list",
+    { query: { ...among, archived: true } },
+    { enabled: query !== "" },
+  ).data;
 
   const close = (): void => {
     setSearching(false);
@@ -100,6 +121,7 @@ export function useSessionSearch(placeholder: string): {
 
   return {
     query,
+    sessions,
     toggle: (
       <Button
         variant="ghost"
@@ -114,26 +136,35 @@ export function useSessionSearch(placeholder: string): {
         <Icon name="search" />
       </Button>
     ),
-    field: searching ? (
-      <div className="px-3 pb-2">
-        <TextInput
-          type="search"
-          aria-label="Search sessions"
-          placeholder={placeholder}
-          autoFocus
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              close();
-            }
-          }}
-          className="w-full py-1 text-label"
-        />
-      </div>
-    ) : null,
+    field: (first) =>
+      searching ? (
+        <div className="px-3 pb-2">
+          <TextInput
+            type="search"
+            aria-label="Search sessions"
+            placeholder={placeholder}
+            autoFocus
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                close();
+              } else if (
+                event.key === "Enter" &&
+                !isComposing(event) &&
+                query !== "" &&
+                first !== undefined
+              ) {
+                navigate(first);
+                close();
+              }
+            }}
+            className="w-full py-1 text-label"
+          />
+        </div>
+      ) : null,
   };
 }
 
@@ -179,8 +210,19 @@ export function SessionList({
   readonly link?: (session: Session) => string;
   readonly className?: string;
 }): ReactElement {
+  const list = useRef<HTMLUListElement>(null);
+  const shown = sessions.some((session) => session.id === opened);
+
+  useEffect(() => {
+    if (shown) {
+      list.current
+        ?.querySelector("[aria-current=page]")
+        ?.scrollIntoView({ block: "nearest" });
+    }
+  }, [opened, shown]);
+
   return (
-    <ul id={id} className={className}>
+    <ul ref={list} id={id} className={className}>
       {sessions.length === 0 && (
         <li className="px-3 py-2 text-caption text-fg-dim">
           {searched ? "No sessions match." : none}
