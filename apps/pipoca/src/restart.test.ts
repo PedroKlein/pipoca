@@ -404,9 +404,19 @@ test("shows a waiting Session's open prompt again after the server restarts", as
 }, 30_000);
 
 test("leaves no supervisor mark for a server started inside a Session", () => {
-  const env: NodeJS.ProcessEnv = { INVOCATION_ID: "abc", PATH: "/bin" };
+  const env: NodeJS.ProcessEnv = { PIPOCA_SUPERVISED: "1", PATH: "/bin" };
 
   expect(supervised(env)).toBe(true);
   expect(env).toEqual({ PATH: "/bin" });
   expect(supervised(env)).toBe(false);
+});
+
+test("counts on systemd only for the process it started", () => {
+  const inherited = { INVOCATION_ID: "abc", SYSTEMD_EXEC_PID: "1" };
+
+  expect(supervised(inherited)).toBe(false);
+
+  expect(
+    supervised({ ...inherited, SYSTEMD_EXEC_PID: String(process.pid) }),
+  ).toBe(true);
 });
