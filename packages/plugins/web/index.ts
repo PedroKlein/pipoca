@@ -156,6 +156,8 @@ interface SetupStepAbout {
   readonly heading: string;
   readonly description: string;
   readonly optional?: boolean;
+  // What the button on Home that opens the step says, "Set up" by default.
+  readonly action?: string;
   // Gives the step's page more room, such as for a grid of providers.
   readonly wide?: boolean;
   // The step that gives Pi a model, which a new Session's message box opens

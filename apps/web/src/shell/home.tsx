@@ -10,8 +10,11 @@ const modeKey = "pipoca.home";
 // Home starts a Session, and one line switches its message box to the
 // assistant's, which a plugin draws (ADR 0089).
 export function Home({
+  step,
   onMenu,
 }: {
+  // The setup step open over it, on a solo install.
+  readonly step: string | undefined;
   readonly onMenu: () => void;
 }): ReactElement {
   const assistant = fillsOf("home")[0];
@@ -56,7 +59,7 @@ export function Home({
             {!asking && ". It can set up Projects and routines for you."}
           </p>
         )}
-        <SetupReminders />
+        <SetupReminders opened={step} />
       </div>
     </div>
   );

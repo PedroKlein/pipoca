@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-A solo install is a Pipoca server for one person, on their own machine ([ADR 0053](../adr/0053-ways-to-run-pipoca.md)). It has no other users, no People page and no setup link.
+A solo install is a Pipoca server for one person, on their own machine ([ADR 0053](../adr/0053-ways-to-run-pipoca.md)). It has no other users, no People page, no setup link and no setup wizard: it opens on the home screen, which lists what is left to set up ([ADR 0089](../adr/0089-solo-first-run-and-home.md)).
 
 ## Install
 
@@ -17,7 +17,7 @@ Install it with `curl -fsSL https://pipoca.dev/install.sh | sh`, with Homebrew (
 cd ~/code && pipoca up
 ```
 
-`pipoca up` starts the server and opens the browser signed in. It makes an Environment named **This machine**, whose runner the server starts when a Session needs one and stops after five idle minutes, so there is no agent to start by hand. Its Sessions work in the folder you ran `up` in, or in the folders you pass with `--folder`, and in any folder inside them.
+`pipoca up` starts the server and opens the browser signed in. It makes an Environment named **This machine**, whose runner starts with the server and when a Session needs one, and stops after five idle minutes, so there is no agent to start by hand. Its Sessions work in the folder you ran `up` in, or in the folders you pass with `--folder`, and in any folder inside them.
 
 When the server is already running, `pipoca up` only opens it. `pipoca link` prints a one-time sign-in link instead, say for your phone, and `pipoca link --open` opens it. The link works once, within ten minutes, and only your own system user can get one, through a socket next to the database.
 

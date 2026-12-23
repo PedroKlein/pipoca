@@ -73,6 +73,7 @@ export const modelStep: SetupStep = {
   description:
     "Sign in to any provider with your own account or key. Your logins stay on this server and work on every machine you connect.",
   optional: true,
+  action: "Connect",
   connectsModel: true,
   done: hasModel,
   topics: ["environments"],

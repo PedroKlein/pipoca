@@ -1,14 +1,30 @@
 import { Button, Icon, Row, Rows } from "@pipoca/ui";
 import type { ReactElement } from "react";
 import { request } from "../data/client";
-import { seed, useQuery } from "../data/hooks";
-import { href } from "../router";
+import { seed, useMe, useQuery } from "../data/hooks";
+import { href, navigate } from "../router";
 import { type WizardStep, useDone } from "./step";
+import { StepDialog } from "./step-dialog";
 import { personSteps } from "./steps";
 
 // The steps someone skipped, or never did before the setup existed, stay on
-// home until they're done or dismissed (ADR 0063).
-export function SetupReminders(): ReactElement {
+// home until they're done or dismissed (ADR 0063). A solo install has no
+// wizard, so each opens over home instead (ADR 0089).
+export function SetupReminders({
+  opened,
+}: {
+  readonly opened: string | undefined;
+}): ReactElement {
+  const { solo } = useMe();
+
+  const steps = personSteps(solo).toSorted((a, b) => rank(a) - rank(b));
+
+  // A plugin's flow may come back to its server step, which on a solo
+  // install its personal one covers.
+  const open = solo
+    ? steps.find(({ id }) => id === opened?.replace(/^server:/, ""))
+    : undefined;
+
   const dismissed = useQuery("me.setup").data?.dismissed ?? [];
 
   return (
@@ -18,8 +34,8 @@ export function SetupReminders(): ReactElement {
     >
       <h2 className="text-label font-medium text-fg-dim">Finish setting up</h2>
       <Rows>
-        {personSteps()
-          .filter(({ id }) => !dismissed.includes(id))
+        {steps
+          .filter((step) => blocks(step) || !dismissed.includes(step.id))
           .map((step) => (
             <Reminder
               key={step.id}
@@ -34,8 +50,29 @@ export function SetupReminders(): ReactElement {
             />
           ))}
       </Rows>
+      {open && (
+        <StepDialog
+          key={open.id}
+          step={open}
+          onClose={() => {
+            navigate(href("home"));
+          }}
+        />
+      )}
     </section>
   );
+}
+
+// Pi can't answer without a model, so that step can't be put away.
+const blocks = ({ step }: WizardStep): boolean => step.connectsModel === true;
+
+// What Pi can't do without, then what every Session gets, then the rest.
+function rank(step: WizardStep): number {
+  if (blocks(step)) {
+    return 0;
+  }
+
+  return step.id === "profile" ? 1 : 2;
 }
 
 function Reminder({
@@ -57,9 +94,9 @@ function Reminder({
         href={href("getStarted", { step: step.id })}
         className="inline-flex h-control items-center rounded-md border border-line bg-elevated px-3 text-label font-medium text-fg shadow-xs hover:border-line-strong"
       >
-        Set up
+        {step.step.action ?? "Set up"}
       </a>
-      {step.step.optional === true && (
+      {step.step.optional === true && !blocks(step) && (
         <Button
           variant="ghost"
           iconOnly

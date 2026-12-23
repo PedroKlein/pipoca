@@ -462,7 +462,7 @@ async function setUpServerAndPerson(): Promise<void> {
 
   // No git host is listed yet, which isn't done until the person goes on
   // without one.
-  await page.getByRole("heading", { name: "Connect your code" }).waitFor();
+  await page.getByRole("heading", { name: "Connect a code host" }).waitFor();
   await page.getByText("No code host is set up on this server yet").waitFor();
   expect(await continueButton().isDisabled()).toBe(true);
   await page.getByLabel("Go on without a code host").check();
@@ -1689,14 +1689,14 @@ test("keeps a setup step on home until it's done, and opens it from there", asyn
 
   await page.unroute("**/api/environments");
   await page.reload();
-  await reminders.getByText("Connect your code").waitFor();
+  await reminders.getByText("Connect a code host").waitFor();
 
   // Pi's defaults, picked in setup, finished the Profile step.
   expect(await reminders.getByText("Connect a model").count()).toBe(0);
   expect(await reminders.getByText("Make Pi yours").count()).toBe(0);
 
   await reminders
-    .getByRole("button", { name: "Dismiss Connect your code" })
+    .getByRole("button", { name: "Dismiss Connect a code host" })
     .click();
 
   await reminders.waitFor({ state: "hidden" });
@@ -1737,7 +1737,7 @@ test("a person with no model pastes a key of their own in setup, and adds a prov
     .getByRole("region", { name: "Finish setting up" })
     .getByRole("listitem")
     .filter({ hasText: "Connect a model" })
-    .getByRole("link", { name: "Set up" })
+    .getByRole("link", { name: "Connect" })
     .click();
 
   await page.getByRole("heading", { name: "Connect a model" }).waitFor();
@@ -3038,7 +3038,7 @@ test("an admin adds a host with its sign-in in server setup, and people find it 
     .waitFor();
 
   await page.goto(new URL("/#get-started/git-hosts", server.url).href);
-  await page.getByRole("heading", { name: "Connect your code" }).waitFor();
+  await page.getByRole("heading", { name: "Connect a code host" }).waitFor();
 
   const mine = page.getByRole("list", { name: "Corp Git" });
   await mine.getByRole("button", { name: "Sign in with Corp Git" }).waitFor();
@@ -10709,3 +10709,56 @@ async function confirmIn(name: string): Promise<void> {
     .getByRole("button", { name, exact: true })
     .click();
 }
+
+test("a solo install opens on home without a wizard, and its setup steps open over it", async () => {
+  const socket = join(root, "solo", "pipoca.sock");
+
+  const own = serve({
+    port: 0,
+    database: ":memory:",
+    configDir: join(root, "solo", "config"),
+    solo: { name: "pedro", socket },
+    log: () => undefined,
+  });
+
+  const context = await browser.newContext();
+
+  try {
+    const { url } = (await (
+      await fetch("http://localhost/link", { method: "POST", unix: socket })
+    ).json()) as { url: string };
+
+    const tab = await context.newPage();
+    tab.setDefaultTimeout(10_000);
+    await tab.goto(url);
+
+    await tab
+      .getByRole("heading", { name: "What should Pi work on?" })
+      .waitFor();
+
+    const left = tab.getByRole("region", { name: "Finish setting up" });
+    const model = left.getByRole("listitem").filter({ hasText: "a model" });
+    await model.getByRole("link", { name: "Connect" }).click();
+
+    const dialog = tab.getByRole("dialog", { name: "Connect a model" });
+    await dialog.getByLabel("Search providers").waitFor();
+    await tab.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+
+    expect(await model.getByRole("button").count()).toBe(0);
+
+    // A code host's sign-in comes back to its step.
+    await tab.goto(new URL("/#get-started/server:git-hosts", own.url).href);
+    const host = tab.getByRole("dialog", { name: "Connect a code host" });
+    await host.getByRole("button", { name: "Close" }).click();
+
+    await left
+      .getByRole("button", { name: "Dismiss Connect a code host" })
+      .click();
+
+    await left.getByText("Connect a code host").waitFor({ state: "hidden" });
+  } finally {
+    await context.close();
+    await own.stop();
+  }
+}, 30_000);
