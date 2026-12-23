@@ -1,5 +1,12 @@
 import type { Log } from "@pipoca/protocol";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  readFile,
+  rename,
+  rm,
+  rmdir,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join, normalize, sep } from "node:path";
 import {
   DefaultPackageManager,
@@ -76,17 +83,20 @@ export async function syncFolder(
 
   await options.prepare?.(folder);
 
-  for (const [path, content] of files) {
-    await mkdir(dirname(join(dir, path)), { recursive: true });
-    await replace(join(dir, path), Buffer.from(content, "base64"));
-  }
-
   const dropped = (copy?.files ?? options.earlier ?? []).filter(
     (path) => !paths.includes(path),
   );
 
+  // First, since a new file may stand where a dropped folder was, or the
+  // other way around, and a Mac takes skills/Review for skills/review.
   for (const path of dropped) {
     await rm(join(dir, safePath(path)), { force: true });
+    await removeEmptyFolders(dir, dirname(safePath(path)));
+  }
+
+  for (const [path, content] of files) {
+    await mkdir(dirname(join(dir, path)), { recursive: true });
+    await replace(join(dir, path), Buffer.from(content, "base64"));
   }
 
   await replace(
@@ -95,6 +105,21 @@ export async function syncFolder(
   );
 
   log("folder files written", { dir, files: paths.length });
+}
+
+async function removeEmptyFolders(dir: string, folder: string): Promise<void> {
+  if (folder === ".") {
+    return;
+  }
+
+  const removed = await rmdir(join(dir, folder)).then(
+    () => true,
+    () => false,
+  );
+
+  if (removed) {
+    await removeEmptyFolders(dir, dirname(folder));
+  }
 }
 
 type InstallPackage = (dir: string, source: string) => Promise<void>;

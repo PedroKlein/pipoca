@@ -68,8 +68,32 @@ test("writes a Profile's files and removes what it dropped", async () => {
   );
 
   expect(await readdir(dir)).not.toContain("SYSTEM.md");
-  expect(await readdir(join(dir, "skills/review"))).toEqual([]);
+  expect(await readdir(dir)).not.toContain("skills");
   expect(await readFile(join(dir, "AGENTS.md"), "utf8")).toBe("Be thorough.");
+});
+
+test("takes a file that became a folder and a folder that became a file", async () => {
+  const dir = join(root, "profile");
+
+  await syncProfile(
+    dir,
+    "h1",
+    profileOf("h1", { "prompts/fix": "Fix it.", "skills/a/SKILL.md": "# A" }),
+    quiet,
+  );
+
+  await syncProfile(
+    dir,
+    "h2",
+    profileOf("h2", { "prompts/fix/bug.md": "Fix the bug.", skills: "none" }),
+    quiet,
+  );
+
+  expect(await readFile(join(dir, "prompts/fix/bug.md"), "utf8")).toBe(
+    "Fix the bug.",
+  );
+
+  expect(await readFile(join(dir, "skills"), "utf8")).toBe("none");
 });
 
 test("downloads a Profile only when its hash changed", async () => {
