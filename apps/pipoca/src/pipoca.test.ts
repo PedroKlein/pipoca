@@ -1967,6 +1967,30 @@ test("stops a runner the server let go when its Environment got a new key", asyn
   expect(stopped).toEqual(new Error("the server let this runner go"));
 });
 
+test("refuses a second agent on a data folder one already runs from", async () => {
+  const key = await runners.key("pool");
+  const stop = startMac(key, []);
+  await untilMacOnline(true);
+
+  const second = startMac(key, []);
+
+  const refused = await second().then(
+    () => undefined,
+    (error: unknown) => String(error),
+  );
+
+  agents.pop();
+  await stop();
+
+  const logs: string[] = [];
+  startMac(key, logs);
+  await until(() => logs.includes("provider polling for work"));
+
+  expect(refused).toContain(
+    `another pipoca agent already runs from ${join(root, "mac")}`,
+  );
+});
+
 // An agent on runner mac that joins the pool Environment with its key.
 function startMac(key: string, logs: string[]): () => Promise<void> {
   const controller = new AbortController();

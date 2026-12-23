@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { HostPort, Joined, Log } from "@pipoca/protocol";
 import type { SessionOptions } from "@pipoca/sessionhost";
 import { findCheckouts } from "@pipoca/workspaces";
+import { holdFolder } from "./lock";
 import { httpControlPlane, joinPool, type UnsupportedVersion } from "./client";
 import { docsFolder, profileFolders } from "./folders";
 import { type Logins, machineModels } from "./models";
@@ -48,7 +49,7 @@ export interface AgentOptions {
 }
 
 export async function runAgent(options: AgentOptions): Promise<void> {
-  const { credential, log } = options;
+  const { credential } = options;
 
   if ("token" in credential) {
     await runAs(options, credential.token).then(stopIfUnknown);
@@ -56,10 +57,22 @@ export async function runAgent(options: AgentOptions): Promise<void> {
     return;
   }
 
+  const release = holdFolder(options.dataDir);
+
+  try {
+    await runJoined(options, credential.key);
+  } finally {
+    release();
+  }
+}
+
+async function runJoined(options: AgentOptions, key: string): Promise<void> {
+  const { log } = options;
+
   // A restart comes back with the token it joined with, which is no join, so
   // the runner isn't refused its own name while it still shows online
   // (ADR 0032). Only a token the server no longer knows makes it join again.
-  const saved = await savedToken(options, credential.key);
+  const saved = await savedToken(options, key);
   if (saved !== undefined) {
     if ((await runAs(options, saved)) !== "unknown_token") {
       return;
@@ -70,7 +83,7 @@ export async function runAgent(options: AgentOptions): Promise<void> {
 
   const joined = await joinPool(
     options.server,
-    credential.key,
+    key,
     { name: options.provider },
     log,
     options.signal,
@@ -80,7 +93,7 @@ export async function runAgent(options: AgentOptions): Promise<void> {
     return;
   }
 
-  await saveToken(options, credential.key, joined);
+  await saveToken(options, key, joined);
   await runAs(options, joined.token).then(stopIfUnknown);
 }
 
