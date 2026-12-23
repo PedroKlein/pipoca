@@ -30,6 +30,7 @@ import { usePluginSections } from "./plugin-parts";
 import { PresenceLine, usePresence, useTyping } from "./presence";
 import { SessionActions } from "./session-actions";
 import { sessionChannel } from "./session-channel";
+import { SessionNotFound } from "./session-not-found";
 import {
   PagesNotice,
   PiViewNotice,
@@ -175,6 +176,10 @@ export function SessionView({
     }
   };
 
+  if (feed.missing) {
+    return <SessionNotFound primary={primary} crumb={crumb} onMenu={onMenu} />;
+  }
+
   return (
     <PrimaryView value={primary}>
       <div className="flex min-h-0 min-w-0 flex-1">
@@ -186,7 +191,7 @@ export function SessionView({
               className="flex min-h-0 min-w-0 flex-1 flex-col"
             >
               <FilesMenu />
-              {pluginSections}
+              {session && pluginSections}
               <RepositoriesSection session={session} archived={archived} />
               <AboutSection feed={feed} environments={environments} />
               <Header
