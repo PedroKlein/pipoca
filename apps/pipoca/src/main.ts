@@ -24,7 +24,7 @@ import { stderrLog } from "./log";
 import { parseSecretKey } from "./sqlite/secret-box";
 import { openInBrowser } from "./browser";
 import { connect } from "./connect";
-import { serve } from "./serve";
+import { serve, type ServeOptions } from "./serve";
 import {
   installedServices,
   installService,
@@ -208,7 +208,7 @@ switch (command) {
 
     let restarting: Promise<never> | undefined;
 
-    const server = serve({
+    const server = listen({
       hostname: values.host,
       ...(values.url !== undefined && { url: new URL(values.url) }),
       port: Number(values.port),
@@ -773,6 +773,22 @@ function credentialOf(
 }
 
 // A typo in --folder would otherwise only show up as a failed session.
+function listen(options: ServeOptions): ReturnType<typeof serve> {
+  try {
+    return serve(options);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") {
+      throw error;
+    }
+
+    process.stderr.write(
+      `Another program is using port ${String(options.port)}. Stop it, or pick another port with --port.\n`,
+    );
+
+    process.exit(1);
+  }
+}
+
 async function checkFolders(folders: readonly string[]): Promise<void> {
   for (const folder of folders) {
     const path = folder.startsWith("~/")

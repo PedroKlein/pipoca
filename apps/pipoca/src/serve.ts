@@ -705,6 +705,8 @@ export function serve(options: ServeOptions): {
   const server = Bun.serve<SocketData>({
     hostname: options.hostname ?? "127.0.0.1",
     port: options.port,
+    // Without development, Bun shares the port with another server by default.
+    reusePort: false,
     idleTimeout: options.idleTimeout ?? 30,
     development: false,
     routes: webRoutes(web, webPath),
