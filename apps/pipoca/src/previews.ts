@@ -314,7 +314,11 @@ export function previewBroker(options: {
         return notFound();
       }
 
-      const host = request.headers.get("host") ?? "";
+      const host = (request.headers.get("host") ?? "").replace(
+        /^(127\.0\.0\.1|\[::1\])(?=:|$)/,
+        "localhost",
+      );
+
       const { hostname } = new URL(`http://${host}`);
       if (isIP(hostname.replace(/^\[|\]$/g, "")) !== 0) {
         return errorReply(
