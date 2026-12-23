@@ -495,6 +495,30 @@ test("a run ends when its Session is archived or stopped, so the next firing run
   ]);
 });
 
+test("a new routine doesn't replace one with its name", async () => {
+  await using t = await started();
+
+  const routine = {
+    title: "Tidy",
+    when: [{ kind: "webhook" }],
+    do: { kind: "session", prompt: "Tidy up.", workspace: folder() },
+  };
+
+  const create = async (title: string): Promise<unknown> =>
+    t.as("ana").put("routines/tidy?create=true", { ...routine, title });
+
+  await create("Tidy");
+
+  expect(create("Another")).rejects.toThrow(
+    "There is a routine named tidy already. Give this one another name.",
+  );
+
+  expect((await detail(t, "tidy")).routine?.title).toBe("Tidy");
+
+  await save(t, "tidy", { ...routine, title: "Tidier" });
+  expect((await detail(t, "tidy")).routine?.title).toBe("Tidier");
+});
+
 test("firings missed while time jumped ahead become one catch-up run", async () => {
   await using t = await started();
   await environment(t);

@@ -954,16 +954,14 @@ function DraftCard({
     }
 
     const query = new URLSearchParams({
+      create: "true",
       ...(group !== undefined && { group }),
       ...(testedOn !== undefined &&
         made.testOn === testedOn.id && { test: testedOn.id }),
     }).toString();
 
     api
-      .put(
-        `${prefix}routines/${encodeURIComponent(target)}${query === "" ? "" : `?${query}`}`,
-        routine,
-      )
+      .put(`${prefix}routines/${encodeURIComponent(target)}?${query}`, routine)
       .then(
         () => {
           location.hash = pageHref(routines, `${prefix}${target}`);

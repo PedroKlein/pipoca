@@ -1,6 +1,7 @@
 import {
   BadRequest,
   defineServer,
+  HttpError,
   NotFound,
   owners,
   StringEnum,
@@ -54,6 +55,8 @@ const into = Type.Object(
     group: Type.Optional(Type.String()),
     // A recent event to test a new routine on (ADR 0076).
     test: Type.Optional(Type.String({ minLength: 1 })),
+    // Refused when a routine has the name already.
+    create: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );
@@ -497,6 +500,14 @@ export const server = defineServer(routines, (context) => {
       changes: ["routines"],
     },
     ({ caller, params, body, query }) => {
+      if (query.create === true && engine.exists(caller.owner, params.name)) {
+        throw new HttpError(
+          409,
+          `There is a routine named ${params.name} already. Give this one another name.`,
+          "name_taken",
+        );
+      }
+
       engine.save(
         caller.owner,
         params.name,
