@@ -86,7 +86,7 @@ A Project is one goal: a coordinator Session, thread Sessions for each piece of 
 
 ### Assistant
 
-Each person's own Project with no repositories, which the home screen talks to ([ADR 0052](../adr/0052-the-assistant-as-a-project.md)). It is part of the `projects` plugin. Older docs call its conversations meta-sessions.
+Each person's own Project with no repositories, which you ask from the home screen or the sidebar ([ADR 0052](../adr/0052-the-assistant-as-a-project.md)). It is part of the `projects` plugin. Older docs call its conversations meta-sessions.
 
 ### Team work
 

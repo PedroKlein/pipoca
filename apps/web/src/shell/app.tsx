@@ -1,4 +1,3 @@
-import { Button, Icon, Mark } from "@pipoca/ui";
 import {
   type ReactElement,
   type ReactNode,
@@ -9,6 +8,7 @@ import {
 import { useMe, useQuery } from "../data/hooks";
 import { useSettledNotices } from "./settled-notices";
 import { Drawer } from "./drawer";
+import { Home } from "./home";
 import { NewSessionDialog } from "./new-session";
 import { type FirstMessage, listenNewSession } from "./new-session-text";
 import { PluginBoundary } from "../plugin-boundary";
@@ -16,11 +16,10 @@ import { fillsOf, navEntries, PluginShell, sessionHref } from "../plugins";
 import { href, navigate, type Route, useRoute } from "../router";
 import { SessionView } from "../session/session-view";
 import { SettingsLayout } from "../settings/layout";
-import { SetupReminders } from "../setup/reminders";
 import { SetupWizard } from "../setup/wizard";
 import { Sidebar } from "./sidebar";
 import { TeamHub } from "../team/hub";
-import { isBare, MenuButton, PluginPage } from "./plugin-page";
+import { isBare, PluginPage } from "./plugin-page";
 
 export function App(): ReactElement {
   const { user, team } = useMe();
@@ -199,7 +198,7 @@ function Work({ route }: { readonly route: Route }): ReactElement {
       return <div className="flex-1" />;
     }
 
-    return <Home onMenu={openDrawer} onNewSession={newSession} />;
+    return <Home onMenu={openDrawer} />;
   };
 
   if (route.name === "plugin" && isBare(route.params.name, route.params.path)) {
@@ -241,51 +240,5 @@ function Work({ route }: { readonly route: Route }): ReactElement {
         }}
       />
     </Area>
-  );
-}
-
-function Home({
-  onMenu,
-  onNewSession,
-}: {
-  readonly onMenu: () => void;
-  readonly onNewSession: () => void;
-}): ReactElement {
-  const home = fillsOf("home")[0];
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="hidden p-2 drawer:block">
-        <MenuButton onMenu={onMenu} />
-      </div>
-      <SetupReminders />
-      {home ? (
-        <PluginBoundary name={home.plugin}>
-          <home.Component onNewSession={onNewSession} />
-        </PluginBoundary>
-      ) : (
-        <Empty onNewSession={onNewSession} />
-      )}
-    </div>
-  );
-}
-
-function Empty({
-  onNewSession,
-}: {
-  readonly onNewSession: () => void;
-}): ReactElement {
-  return (
-    <div className="m-auto flex max-w-sm flex-col items-center gap-4 p-8 text-center">
-      <Mark className="size-16" />
-      <h1 className="font-serif text-hero font-light text-fg-strong">pipoca</h1>
-      <p className="text-fg-dim">
-        Pick a session, or start a new one on one of your machines.
-      </p>
-      <Button variant="primary" onClick={onNewSession}>
-        <Icon name="plus" />
-        Start a session
-      </Button>
-    </div>
   );
 }

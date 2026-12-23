@@ -39,12 +39,11 @@ export function DoneStep({
             <Summary key={step.id} step={step} />
           ))}
       </Rows>
-      <div className="rounded-xl border border-line bg-elevated pt-2 shadow-xs">
-        <NewSessionForm
-          placeholder="What should Pi do first?"
-          onStarted={onStarted}
-        />
-      </div>
+      <NewSessionForm
+        boxed
+        placeholder="What should Pi do first?"
+        onStarted={onStarted}
+      />
       <div className="flex items-center gap-3">
         <Button
           variant="ghost"

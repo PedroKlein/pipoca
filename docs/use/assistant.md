@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-The home screen and the sidebar's **Assistant** entry ask the Pipoca assistant (part of the `projects` plugin, [ADR 0052](../adr/0052-the-assistant-as-a-project.md)). Ask it to start a Session, set up a Project, an Environment or a Profile, find a Session you ran last week, or write a plugin.
+Choose **Ask the assistant instead** under the message box on the home screen, or the sidebar's **Assistant** entry, to ask the Pipoca assistant (part of the `projects` plugin, [ADR 0052](../adr/0052-the-assistant-as-a-project.md)). Ask it to start a Session, set up a Project, an Environment or a Profile, find a Session you ran last week, or write a plugin.
 
 ## How it works
 
@@ -16,7 +16,7 @@ Each person has one assistant: a [Project](projects.md) of their own with no rep
 - For work you'll iterate on, such as building a Profile or a plugin, it starts a thread with all of Pi's tools in an empty workspace of its own. The thread builds the Profile or plugin as a folder in its workspace, then installs it with `install_profile` or `install_plugin`.
 - It never sees secret values, runner keys or what a Profile's MCP servers hold.
 
-When it starts or opens something, a wide screen goes there, a phone shows a notice with an **Open** button, and the chat keeps a card for it. When the assistant starts fresh, its earlier conversations stay listed behind **Earlier conversations** on the home screen and under the Assistant entry. **Start a session yourself** opens the New session form.
+When it starts or opens something, a wide screen goes there, a phone shows a notice with an **Open** button, and the chat keeps a card for it. When the assistant starts fresh, its earlier conversations stay listed behind **Earlier conversations** on the home screen and under the Assistant entry. **Start a Session in a folder instead** switches the home screen back to starting Sessions, and your browser remembers which you used last.
 
 ## What asks first
 

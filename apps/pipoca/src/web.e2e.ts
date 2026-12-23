@@ -514,6 +514,25 @@ async function switchWorkspace(name: RegExp): Promise<void> {
   await page.getByRole("menuitemradio", { name }).click();
 }
 
+// Home remembers which message box it showed last.
+async function homeAssistant(): Promise<Locator> {
+  await page.goto(server.url.href);
+
+  const ask = page.getByLabel("Ask the Pipoca assistant");
+
+  const instead = page.getByRole("button", {
+    name: "Ask the assistant instead",
+  });
+
+  await ask.or(instead).waitFor();
+
+  if (await instead.isVisible()) {
+    await instead.click();
+  }
+
+  return ask;
+}
+
 // Picks the e2e Environment and the folder in the New session composer.
 // A folder is shared unless share is false, which makes a worktree of it.
 async function pickWorkspace(
@@ -1061,13 +1080,7 @@ test("chats from Pi's own TUI and goes back to the chat when Pi quits", async ()
 test("asks the assistant from the home screen with the model picked, then continues there", async () => {
   faux.setResponses([fauxAssistantMessage([fauxText("Happy to help")])]);
 
-  await page.goto(server.url.href);
-
-  await page
-    .getByRole("heading", { name: "What do you want to build today?" })
-    .waitFor();
-
-  const ask = page.getByLabel("Ask the Pipoca assistant");
+  const ask = await homeAssistant();
 
   const model = page
     .locator("form", { has: ask })
@@ -1184,8 +1197,7 @@ test("goes where the assistant opens on a wide screen, and offers it on a phone"
   ]);
 
   const ask = async (text: string): Promise<void> => {
-    await page.goto(server.url.href);
-    const composer = page.getByLabel("Ask the Pipoca assistant");
+    const composer = await homeAssistant();
     await composer.fill(text);
     await composer.press("Enter");
 
@@ -1243,8 +1255,7 @@ test("asks in words before the assistant changes an Environment, and can allow i
     fauxAssistantMessage([fauxText("renamed it twice")]),
   ]);
 
-  await page.goto(server.url.href);
-  const composer = page.getByLabel("Ask the Pipoca assistant");
+  const composer = await homeAssistant();
   await composer.fill("Rename my Environment and back");
   await composer.press("Enter");
 
@@ -1303,8 +1314,7 @@ test("shows a routine the assistant wants to create as a card, which Create allo
     fauxAssistantMessage([fauxText("made the routine")]),
   ]);
 
-  await page.goto(server.url.href);
-  const composer = page.getByLabel("Ask the Pipoca assistant");
+  const composer = await homeAssistant();
   await composer.fill("Write notes after triage");
   await composer.press("Enter");
 
@@ -1357,8 +1367,7 @@ test("shows a Project the assistant makes as a card that stays in the chat, with
     fauxAssistantMessage([fauxText("on it")]),
   ]);
 
-  await page.goto(server.url.href);
-  const composer = page.getByLabel("Ask the Pipoca assistant");
+  const composer = await homeAssistant();
   await composer.fill("Make a Project that checks the READMEs");
   await composer.press("Enter");
 
@@ -1560,6 +1569,37 @@ test("starts a session with the task from the New session form", async () => {
   await page
     .locator('#chat li[data-role="assistant"]', { hasText: "on it" })
     .waitFor();
+}, 30_000);
+
+test("starts a session from home, and remembers a switch to the assistant", async () => {
+  faux.setResponses([fauxAssistantMessage([fauxText("on it")])]);
+  await page.goto(server.url.href);
+
+  await page
+    .getByRole("heading", { name: "What should Pi work on?" })
+    .waitFor();
+
+  const form = page.locator("main form");
+  await pickWorkspace(form, root);
+  const task = form.getByLabel("What should Pi do?");
+  await task.fill("Sort the imports");
+  await task.press("Enter");
+
+  await page
+    .locator('#chat li[data-role="user"]', { hasText: "Sort the imports" })
+    .waitFor();
+
+  await page.goto(server.url.href);
+  await page.getByRole("button", { name: "Ask the assistant instead" }).click();
+  await page.getByLabel("Ask the Pipoca assistant").waitFor();
+  await page.reload();
+  await page.getByLabel("Ask the Pipoca assistant").waitFor();
+
+  await page
+    .getByRole("button", { name: "Start a Session in a folder instead" })
+    .click();
+
+  await task.waitFor();
 }, 30_000);
 
 test("starts a session in an empty folder when the New session form picks none", async () => {

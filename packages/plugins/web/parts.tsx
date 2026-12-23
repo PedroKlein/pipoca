@@ -17,7 +17,6 @@ import type {
   EmbeddedSessionProps,
   EnvironmentSectionProps,
   FileActionsProps,
-  HomeProps,
   LinkProps,
   MountedSession,
   NavItemsProps,
@@ -56,7 +55,8 @@ export interface Slots {
   [notice: `notice:${string}`]: NoticeProps;
   [link: `link:${string}`]: LinkProps;
   [block: `codeBlock:${string}`]: CodeBlockProps;
-  home: HomeProps;
+  // The assistant's message box, which home switches to.
+  home: Nothing;
   // A Project's artifacts, by the Sessions of the Project.
   "project.artifacts": { readonly sessions: readonly string[] };
   // Where else a person is told of artifact activity on that topic, such as
