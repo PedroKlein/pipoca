@@ -1,7 +1,11 @@
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { GitLogin, Log, SessionStart } from "@pipoca/protocol";
-import { syncFolder, syncProfile } from "@pipoca/sessionhost";
+import {
+  installDependencies,
+  syncFolder,
+  syncProfile,
+} from "@pipoca/sessionhost";
 import { gitCredentials } from "@pipoca/workspaces";
 import { fetchFolder } from "./client";
 import type { MachineModels } from "./models";
@@ -70,6 +74,23 @@ export async function profileFolders(options: {
       const { profile } = assignment;
       const dir = join(root, profile.id);
 
+      const env = {
+        ...process.env,
+        ...gitCredentials(gitLogins, process.env),
+      };
+
+      const hinted =
+        (source: string) =>
+        (error: unknown): never => {
+          throw new Error(
+            installHint(
+              error instanceof Error ? error.message : String(error),
+              source,
+              gitLogins,
+            ),
+          );
+        };
+
       const synced = (syncs.get(profile.id) ?? Promise.resolve())
         .catch(() => undefined)
         .then(async () =>
@@ -79,18 +100,11 @@ export async function profileFolders(options: {
             async () => fetchFolder(options.server, assignment, "profile"),
             sessionLog,
             async (into, source) =>
-              installPackageApart(options.binary, into, source, {
-                ...process.env,
-                ...gitCredentials(gitLogins, process.env),
-              }).catch((error: unknown) => {
-                throw new Error(
-                  installHint(
-                    error instanceof Error ? error.message : String(error),
-                    source,
-                    gitLogins,
-                  ),
-                );
-              }),
+              installPackageApart(options.binary, into, source, env).catch(
+                hinted(source),
+              ),
+            async (folder) =>
+              installDependencies(folder, env).catch(hinted(folder)),
           ),
         );
 

@@ -43,11 +43,42 @@ export async function syncProfile(
   download: () => Promise<ProfileFiles>,
   log: Log,
   install: InstallPackage = installPackage,
+  installOwn: InstallDependencies = installDependencies,
 ): Promise<void> {
   await syncFolder(dir, hash, download, log, {
     earlier: earlierFiles,
     prepare: async (profile) =>
       installPackages(dir, packagesOf(profile), log, install),
+    finish: async (profile) => {
+      for (const folder of foldersWithDependencies(profile)) {
+        log("installing dependencies", { folder });
+
+        await installOwn(join(dir, folder)).catch((error: unknown) => {
+          throw new Error(
+            `the npm dependencies of ${folder} failed to install: ${errorText(error)}`,
+            { cause: error },
+          );
+        });
+      }
+    },
+  });
+}
+
+// The extensions and skills with npm packages of their own. A Profile leaves
+// their node_modules out.
+function foldersWithDependencies(profile: ProfileFiles): readonly string[] {
+  return Object.entries(profile.files).flatMap(([path, content]) => {
+    if (!/^(?:extensions|skills)\/.+\/package\.json$/.test(path)) {
+      return [];
+    }
+
+    const { dependencies } = objectIn(content);
+
+    return typeof dependencies === "object" &&
+      dependencies !== null &&
+      Object.keys(dependencies).length > 0
+      ? [dirname(path)]
+      : [];
   });
 }
 
@@ -64,6 +95,7 @@ export async function syncFolder(
     // What the folder held before it kept a list of its files.
     readonly earlier?: readonly string[];
     readonly prepare?: (files: ProfileFiles) => Promise<void>;
+    readonly finish?: (files: ProfileFiles) => Promise<void>;
   } = {},
 ): Promise<void> {
   await mkdir(dir, { recursive: true });
@@ -106,6 +138,8 @@ export async function syncFolder(
     );
   }
 
+  await options.finish?.(folder);
+
   await replace(
     join(dir, copyFile),
     JSON.stringify({ hash: folder.hash, files: paths, scripts: true }),
@@ -130,6 +164,30 @@ async function removeEmptyFolders(dir: string, folder: string): Promise<void> {
 }
 
 type InstallPackage = (dir: string, source: string) => Promise<void>;
+type InstallDependencies = (dir: string) => Promise<void>;
+
+// As Pi installs those of a package from git: Pi itself provides the peers.
+export async function installDependencies(
+  dir: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<void> {
+  const npm = Bun.which("npm", { PATH: env["PATH"] ?? "" });
+
+  if (npm === null) {
+    throw new Error('Executable not found in $PATH: "npm"');
+  }
+
+  const child = Bun.spawn(
+    [npm, "install", "--omit=dev", "--legacy-peer-deps", "--no-save"],
+    { cwd: dir, env, stdio: ["ignore", "ignore", "pipe"] },
+  );
+
+  const errors = await new Response(child.stderr).text();
+
+  if ((await child.exited) !== 0) {
+    throw new Error(errors.trim().slice(-2000));
+  }
+}
 
 // Installs one package into a Profile's folder, with the git credentials of
 // this process's environment.
@@ -260,11 +318,10 @@ async function installPackages(
     log("installing profile package", { source });
 
     await install(dir, source).catch((error: unknown) => {
-      const why = error instanceof Error ? error.message : String(error);
-
-      throw new Error(`package ${source} failed to install: ${why}`, {
-        cause: error,
-      });
+      throw new Error(
+        `package ${source} failed to install: ${errorText(error)}`,
+        { cause: error },
+      );
     });
 
     installed.add(source);
@@ -272,6 +329,10 @@ async function installPackages(
   }
 
   log("profile packages installed", { count: missing.length });
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function packagesOf(profile: ProfileFiles): readonly PiPackage[] {
@@ -282,20 +343,21 @@ function packagesOf(profile: ProfileFiles): readonly PiPackage[] {
 
 function settingsOf(profile: ProfileFiles): Readonly<Record<string, unknown>> {
   const settings = profile.files["settings.json"];
-  if (settings === undefined) {
-    return {};
-  }
 
+  return settings === undefined ? {} : objectIn(settings);
+}
+
+function objectIn(content: string): Readonly<Record<string, unknown>> {
   try {
     const parsed: unknown = JSON.parse(
-      Buffer.from(settings, "base64").toString("utf8"),
+      Buffer.from(content, "base64").toString("utf8"),
     );
 
     return typeof parsed === "object" && parsed !== null
       ? (parsed as Record<string, unknown>)
       : {};
   } catch {
-    // Pi reports a settings.json it can't read when the Session starts.
+    // Pi reports a file it can't read when the Session starts.
     return {};
   }
 }

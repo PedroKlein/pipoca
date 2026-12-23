@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ProfileFiles } from "@pipoca/protocol";
@@ -114,6 +122,67 @@ test("makes a skill's script runnable", async () => {
 
   expect(checked.stdout.toString()).toBe("checked\n");
   expect(skill.mode & 0o111).toBe(0);
+});
+
+test("installs the npm packages an extension needs, which a Profile leaves out", async () => {
+  const dir = join(root, "profile");
+  const greeting = join(root, "greeting");
+  await mkdir(greeting);
+
+  await writeFile(
+    join(greeting, "package.json"),
+    JSON.stringify({ name: "greeting", version: "1.0.0", main: "index.js" }),
+  );
+
+  await writeFile(join(greeting, "index.js"), 'module.exports = "hello";');
+
+  await syncProfile(
+    dir,
+    "h1",
+    profileOf("h1", {
+      "extensions/greet/index.ts":
+        'import greeting from "greeting"; console.log(greeting);',
+      "extensions/greet/package.json": JSON.stringify({
+        dependencies: { greeting: `file:${greeting}` },
+        peerDependencies: { "@earendil-works/pi-coding-agent": "*" },
+      }),
+      "extensions/plain/package.json": JSON.stringify({ name: "plain" }),
+    }),
+    quiet,
+  );
+
+  const greeted = Bun.spawnSync([
+    process.execPath,
+    join(dir, "extensions/greet/index.ts"),
+  ]);
+
+  expect(greeted.stdout.toString()).toBe("hello\n");
+
+  const modules = await readdir(join(dir, "extensions/greet/node_modules"));
+
+  expect(modules).toContain("greeting");
+  expect(modules).not.toContain("@earendil-works");
+});
+
+test("names the extension whose npm packages don't install", async () => {
+  const dir = join(root, "profile");
+
+  const sync = async (): Promise<void> =>
+    syncProfile(
+      dir,
+      "h1",
+      profileOf("h1", {
+        "extensions/greet/package.json": JSON.stringify({
+          dependencies: { greeting: `git+file://${join(root, "missing")}` },
+        }),
+      }),
+      quiet,
+    );
+
+  const said = "the npm dependencies of extensions/greet failed to install";
+
+  expect(await failure(sync())).toContain(said);
+  expect(await failure(sync())).toContain(said);
 });
 
 test("downloads a Profile only when its hash changed", async () => {
