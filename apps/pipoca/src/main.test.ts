@@ -4,6 +4,7 @@ import { once } from "node:events";
 import {
   mkdir,
   mkdtemp,
+  readFile,
   realpath,
   rm,
   stat,
@@ -133,6 +134,56 @@ test("logs a promise nothing awaited that rejects, and keeps serving", async () 
   expect(code).toBe(0);
   expect(log).toContain('"message":"unhandled rejection"');
 });
+
+test("gives Sessions UTF-8 when nothing says which characters text has", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pipoca-locale-"));
+  const found = join(dir, "found");
+  const extension = join(dir, "locale.js");
+
+  await writeFile(
+    extension,
+    `import { execSync } from "node:child_process";
+export default async function () {
+  execSync("locale charmap > ${found}");
+  process.exit(0);
+}
+`,
+  );
+
+  const charmap = async (
+    locale: Readonly<Record<string, string>>,
+  ): Promise<string> => {
+    const { LANG: _lang, LC_ALL: _all, LC_CTYPE: _type, ...env } = process.env;
+
+    const pi = spawn(
+      process.execPath,
+      [
+        join(import.meta.dirname, "main.ts"),
+        "--no-session",
+        "--mode",
+        "rpc",
+        "--extension",
+        extension,
+      ],
+      {
+        cwd: dir,
+        env: { ...env, ...locale, PI_CODING_AGENT_DIR: join(dir, "agent") },
+        stdio: "ignore",
+      },
+    );
+
+    await once(pi, "exit");
+
+    return (await readFile(found, "utf8")).trim();
+  };
+
+  try {
+    expect(await charmap({})).toBe("UTF-8");
+    expect(await charmap({ LC_ALL: "C" })).not.toBe("UTF-8");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 30_000);
 
 test("restarts a supervised server in place and stops it through the server on SIGTERM", async () => {
   const home = await mkdtemp(join(tmpdir(), "pipoca-supervised-"));
