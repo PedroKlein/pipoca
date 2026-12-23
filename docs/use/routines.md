@@ -75,7 +75,7 @@ Named inputs, each a `string`, `number`, `boolean` or `oneOf` a list of `values`
 - `skip` drops it.
 - `queue` runs it once that run ends.
 
-The default is `tell` with a key and `skip` without one, when the whole routine is one piece of work. Once a run has ended, the next firing starts a new one. Events with the same key that come within 30 seconds of each other go as one firing, or after 5 minutes at most when they keep coming. A piece of work whose run opened a pull request that is still open doesn't start another run: its new firings go to that run's Session.
+The default is `tell` with a key and `skip` without one, when the whole routine is one piece of work. Schedules due at the same minute that ask for different inputs, agents or workflows each get their run, one after the other. Once a run has ended, the next firing starts a new one. Events with the same key that come within 30 seconds of each other go as one firing, or after 5 minutes at most when they keep coming. A piece of work whose run opened a pull request that is still open doesn't start another run: its new firings go to that run's Session.
 
 ### `do`: what a run does
 

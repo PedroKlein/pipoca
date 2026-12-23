@@ -177,6 +177,42 @@ test("a run past its time limit is failed and its Session stopped; the limit is 
   expect(sessionOf(usual).archivedAt).not.toBeNull();
 });
 
+test("every schedule due at the same minute runs, one after the other", async () => {
+  await using t = await started();
+  await environment(t);
+
+  const at = { kind: "schedule", cron: "0 9 * * *", timeZone: "UTC" };
+
+  await save(t, "report", {
+    title: "Report",
+    inputs: { scope: { type: "string", default: "day" } },
+    when: [
+      at,
+      { ...at, cron: "0 9 * * 1-7", inputs: { scope: "week" } },
+      { ...at, cron: "0 9 1-31 * *" },
+    ],
+    do: { ...work, prompt: "Report on the {{inputs.scope}}." },
+  });
+
+  await t.clock.advance("24h");
+
+  expect(await outcomes(t, "report")).toEqual(["queued", "running"]);
+
+  const daily = (await detail(t, "report")).runs[1];
+
+  await t.tool(
+    "end_run",
+    { result: "done", summary: "-" },
+    { session: await t.attach(daily?.sessionId ?? "") },
+  );
+
+  expect(await outcomes(t, "report")).toEqual(["running", "ok"]);
+
+  expect(sessionOf(await latest(t, "report")).firstMessage).toContain(
+    "Report on the week.",
+  );
+});
+
 test("a run's time limit counts from when it starts running, not while it is queued", async () => {
   await using t = await started();
   await environment(t);
