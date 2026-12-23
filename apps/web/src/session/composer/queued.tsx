@@ -1,6 +1,7 @@
 import { Button, Icon } from "@pipoca/ui";
 import type { ReactElement } from "react";
 import { command } from "../../data/client";
+import { askBack } from "./prefill";
 
 const labels = {
   unsent: "Waiting for Pi",
@@ -15,12 +16,14 @@ export function Queued({
   unsent,
   steering,
   followUp,
+  running,
   report,
 }: {
   readonly sessionId: string;
   readonly unsent: readonly string[];
   readonly steering: readonly string[];
   readonly followUp: readonly string[];
+  readonly running: boolean;
   readonly report: (error: unknown) => void;
 }): ReactElement {
   return (
@@ -36,11 +39,11 @@ export function Queued({
         >
           <span>
             <span className="mr-2 text-caption font-medium">
-              {labels[kind]}
+              {kind === "steer" && !running ? labels.followUp : labels[kind]}
             </span>
             {queued}
           </span>
-          {kind === "followUp" && (
+          {(kind === "followUp" || (kind === "steer" && !running)) && (
             <Button
               variant="ghost"
               size="xs"
@@ -70,6 +73,7 @@ export function Queued({
                 type: "unqueue",
                 delivery: kind === "unsent" ? "followUp" : kind,
                 text: queued,
+                requestId: askBack(),
               }).catch(report);
             }}
           >

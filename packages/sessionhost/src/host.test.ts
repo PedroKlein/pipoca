@@ -1790,6 +1790,149 @@ test("takes a queued message back and keeps the rest queued with their images", 
   expect(lastContext).not.toContain("second");
 });
 
+test("starts a turn with what Pi's queue still holds after Stop when it is sent now", async () => {
+  const { faux, models } = await fauxModels(root);
+  const contexts: string[] = [];
+
+  const data =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+  const reply = (context: { readonly messages: unknown }) => {
+    contexts.push(JSON.stringify(context.messages));
+
+    return fauxAssistantMessage([fauxText("ok")]);
+  };
+
+  faux.setResponses([
+    async (_context, options) => {
+      await new Promise<void>((resolve) => {
+        options?.signal?.addEventListener("abort", () => {
+          resolve();
+        });
+      });
+
+      return fauxAssistantMessage([fauxText("")], { stopReason: "aborted" });
+    },
+    reply,
+  ]);
+
+  const fake = fakeStream();
+
+  const hosted = await hostSession(
+    sessionOptions(root, { models }),
+    fake.stream,
+    () => undefined,
+    noTerminal,
+  );
+
+  fake.send({ actor: "user:local", type: "message", text: "first" });
+  await fake.waitFor(() => faux.state.callCount === 1);
+
+  fake.send({
+    actor: "user:local",
+    type: "message",
+    text: "second",
+    images: [{ mimeType: "image/png", data }],
+    delivery: "followUp",
+  });
+
+  await fake.waitFor(() =>
+    fake.events.some((e) => e.type === "queue" && e.followUp.length === 1),
+  );
+
+  const before = fake.events.length;
+  fake.send({ actor: "user:local", type: "abort" });
+
+  await fake.waitFor(() =>
+    fake.events
+      .slice(before)
+      .some((e) => e.type === "status" && e.status === "idle"),
+  );
+
+  fake.send({
+    actor: "user:local",
+    type: "unqueue",
+    delivery: "followUp",
+    text: "second",
+    sendNow: true,
+  });
+
+  await fake.waitFor(() => contexts.length === 1);
+  await hosted.stop();
+
+  expect(contexts[0]).toContain("second");
+  expect(contexts[0]).toContain('"type":"image"');
+
+  expect(fake.events.filter((e) => e.type === "queue").at(-1)).toEqual({
+    type: "queue",
+    steering: [],
+    followUp: [],
+  });
+});
+
+test("gives a message taken back its images and the id it was asked with", async () => {
+  const { faux, models } = await fauxModels(root);
+  let release = (): void => undefined;
+
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  faux.setResponses([
+    async () => {
+      await gate;
+
+      return fauxAssistantMessage([fauxText("ok")]);
+    },
+  ]);
+
+  const image = { mimeType: "image/png", data: "iVBORw0KGgo=" } as const;
+  const fake = fakeStream();
+
+  const hosted = await hostSession(
+    sessionOptions(root, { models }),
+    fake.stream,
+    () => undefined,
+    noTerminal,
+  );
+
+  fake.send({ actor: "user:local", type: "message", text: "first" });
+  await fake.waitFor(() => faux.state.callCount === 1);
+
+  fake.send({
+    actor: "user:local",
+    type: "message",
+    text: "second",
+    images: [image],
+    delivery: "followUp",
+  });
+
+  await fake.waitFor(() =>
+    fake.events.some((e) => e.type === "queue" && e.followUp.length === 1),
+  );
+
+  fake.send({
+    actor: "user:local",
+    type: "unqueue",
+    delivery: "followUp",
+    text: "second",
+    requestId: "mine",
+  });
+
+  await fake.waitFor(() => fake.events.some((e) => e.type === "editor_text"));
+  release();
+  await hosted.stop();
+
+  expect(fake.events.filter((e) => e.type === "editor_text")).toEqual([
+    {
+      type: "editor_text",
+      text: "second",
+      images: [image],
+      requestId: "mine",
+    },
+  ]);
+});
+
 test("moves a queued follow-up to steering when it is sent now", async () => {
   const { faux, models } = await fauxModels(root);
   let release = (): void => undefined;

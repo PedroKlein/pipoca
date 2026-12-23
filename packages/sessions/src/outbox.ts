@@ -72,8 +72,8 @@ export interface OutboxStore {
   // What waits for the Session's host, in send order.
   readonly unsent: (sessionId: string) => readonly Queued[];
   // Removes the first message a person sent with this text that no host
-  // took yet. False when there is none.
-  readonly takeBack: (sessionId: string, text: string) => boolean;
+  // took yet.
+  readonly takeBack: (sessionId: string, text: string) => Queued | undefined;
   readonly sessions: () => readonly string[];
 }
 

@@ -1,4 +1,5 @@
 import type { Attachment } from "@pipoca/plugins/web";
+import type { ImageAttachment } from "@pipoca/protocol";
 import { type RefObject, useEffect } from "react";
 import type { Feed } from "../feed";
 
@@ -16,6 +17,16 @@ const listeners = new Set<() => void>();
 
 // The Sessions whose composer shows, such as a Project's chat on its page.
 const open = new Map<string, number>();
+
+// The messages this tab asked to take back, by the id it asked with.
+const askedBack = new Set<string>();
+
+export function askBack(): string {
+  const id = crypto.randomUUID();
+  askedBack.add(id);
+
+  return id;
+}
 
 export function composerOpen(sessionId: string): boolean {
   return (open.get(sessionId) ?? 0) > 0;
@@ -43,6 +54,7 @@ export function usePrefill(
   textRef: RefObject<HTMLTextAreaElement | null>,
   editorText: Feed["editorText"],
   onAttach: (attachments: readonly Attachment[]) => void,
+  onImages: (images: readonly ImageAttachment[]) => void,
 ): void {
   useEffect(() => {
     const take = (): void => {
@@ -74,9 +86,23 @@ export function usePrefill(
   }, [sessionId, textRef, onAttach]);
 
   useEffect(() => {
-    if (editorText && textRef.current) {
-      textRef.current.value = editorText.text;
-      textRef.current.focus();
+    const box = textRef.current;
+
+    if (!editorText || !box) {
+      return;
     }
-  }, [editorText, textRef]);
+
+    const { text, images = [], requestId } = editorText;
+
+    if (requestId === undefined) {
+      box.value = text;
+    } else if (askedBack.delete(requestId)) {
+      box.value = [text, box.value].filter((each) => each !== "").join("\n");
+      onImages(images);
+    } else {
+      return;
+    }
+
+    box.focus();
+  }, [editorText, textRef, onImages]);
 }

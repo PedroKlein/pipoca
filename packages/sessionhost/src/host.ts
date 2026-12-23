@@ -487,8 +487,10 @@ export async function hostSession(
     }
 
     if (command.type === "unqueue") {
-      if (takeBack(held, command)) {
-        live.push({ type: "editor_text", text: command.text });
+      const taken = takeBack(held, command);
+
+      if (taken !== undefined) {
+        live.push(editorText(command, taken.images));
       }
 
       return;
@@ -613,7 +615,17 @@ export async function hostSession(
       const taken = unqueue(session, command);
 
       if (taken !== undefined && command.sendNow !== true) {
-        live.push({ type: "editor_text", text: command.text });
+        live.push(editorText(command, attachments(taken)));
+      } else if (taken !== undefined && !session.isStreaming) {
+        sendQueued(session, taken).catch((error: unknown) => {
+          log("command failed", { command: "unqueue", error: String(error) });
+
+          live.push({
+            type: "notify",
+            level: "error",
+            message: `couldn't send it: ${error instanceof Error ? error.message : String(error)}`,
+          });
+        });
       }
 
       return;
@@ -754,24 +766,39 @@ interface Held {
   readonly taken: () => void;
 }
 
-// Whether a message that waits for the Session to start was taken back.
+type Unqueue = Extract<Command, { type: "unqueue" }>;
+
+// Takes back a message that waits for the Session to start.
 function takeBack(
   held: Held[],
-  { text, sendNow }: Extract<Command, { type: "unqueue" }>,
-): boolean {
-  const at = held.findIndex(
-    ({ command }) => command.type === "message" && command.text === text,
-  );
+  { text, sendNow }: Unqueue,
+): Extract<Command, { type: "message" }> | undefined {
+  for (const [at, { command, taken }] of held.entries()) {
+    if (
+      sendNow !== true &&
+      command.type === "message" &&
+      command.text === text
+    ) {
+      held.splice(at, 1);
+      taken();
 
-  if (at === -1 || sendNow === true) {
-    return false;
+      return command;
+    }
   }
 
-  held.splice(at, 1).forEach(({ taken }) => {
-    taken();
-  });
+  return undefined;
+}
 
-  return true;
+function editorText(
+  { text, requestId }: Unqueue,
+  attached: readonly ImageAttachment[] = [],
+): LiveEvent {
+  return {
+    type: "editor_text",
+    text,
+    ...(attached.length > 0 && { images: attached }),
+    ...(requestId !== undefined && { requestId }),
+  };
 }
 
 const ignoredPeer: TerminalPeer = {
@@ -847,11 +874,11 @@ async function run(
 }
 
 // Removes text from Pi's queue, or moves it to the end of the steering queue
-// with sendNow, and queues the rest again in order. Returns the message, or
-// undefined when Pi has already read it.
+// with sendNow while Pi works, and queues the rest again in order. Returns the
+// message, or undefined when Pi has already read it.
 function unqueue(
   session: AgentSession,
-  { delivery, text, sendNow }: Extract<Command, { type: "unqueue" }>,
+  { delivery, text, sendNow }: Unqueue,
 ): AgentMessage | undefined {
   const queued = queuedMessages(session.agent);
 
@@ -865,7 +892,7 @@ function unqueue(
   }
 
   const [taken] = queued[delivery].splice(index, 1);
-  if (taken !== undefined && sendNow === true) {
+  if (taken !== undefined && sendNow === true && session.isStreaming) {
     queued.steer.push(taken);
   }
 
@@ -877,7 +904,38 @@ function unqueue(
   return taken;
 }
 
-type Delivery = Extract<Command, { type: "unqueue" }>["delivery"];
+// Starts a turn with a message taken out of the queue, which holds it again
+// when no turn starts.
+async function sendQueued(
+  session: AgentSession,
+  message: AgentMessage,
+): Promise<void> {
+  if (message.role !== "user") {
+    return;
+  }
+
+  const sent = imagesOf(message.content);
+  let started = false as boolean;
+
+  try {
+    await session.prompt(contentText(message.content, ""), {
+      expandPromptTemplates: false,
+      streamingBehavior: "steer",
+      ...(sent && { images: sent }),
+      preflightResult: () => {
+        started = true;
+      },
+    });
+  } catch (error) {
+    if (!started) {
+      await requeue(session, "followUp", [message]);
+    }
+
+    throw error;
+  }
+}
+
+type Delivery = Unqueue["delivery"];
 
 type AgentMessage = AgentSession["messages"][number];
 
@@ -934,6 +992,15 @@ function imagesOf(content: UserMessage["content"]): ImageContent[] | undefined {
       : content.filter((part) => part.type === "image");
 
   return found.length > 0 ? found : undefined;
+}
+
+function attachments(message: AgentMessage): readonly ImageAttachment[] {
+  return message.role === "user"
+    ? (imagesOf(message.content) ?? []).map(({ mimeType, data }) => ({
+        mimeType: mimeType as ImageAttachment["mimeType"],
+        data,
+      }))
+    : [];
 }
 
 function images(attached: readonly ImageAttachment[]): ImageContent[] {

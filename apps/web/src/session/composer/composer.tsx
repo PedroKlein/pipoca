@@ -1,5 +1,7 @@
 import {
   type Environment,
+  type ImageAttachment,
+  imageLimits,
   type ModelInfo,
   type Quote,
   teamTalkSince,
@@ -136,7 +138,6 @@ export function Composer({
   }, []);
 
   useDraft(sessionId, text, hidden);
-  usePrefill(sessionId, text, feed.editorText, add);
 
   const plugins = useSessionPlugins(team);
   const fileParts = fillsOf("session.files", plugins);
@@ -161,6 +162,24 @@ export function Composer({
     textRef: text,
     modelMenuRef: modelMenu,
   });
+
+  const addImages = useCallback(
+    (added: readonly ImageAttachment[]): void => {
+      setImages((current) =>
+        [
+          ...added.map((image) => ({
+            ...image,
+            id: crypto.randomUUID(),
+            name: "image",
+          })),
+          ...current,
+        ].slice(0, imageLimits.count),
+      );
+    },
+    [setImages],
+  );
+
+  usePrefill(sessionId, text, feed.editorText, add, addImages);
 
   const handlers: PromptHandlers = {
     answer: (id, value) => {
@@ -193,6 +212,7 @@ export function Composer({
         unsent={feed.session?.unsent ?? []}
         steering={steering}
         followUp={followUp}
+        running={running}
         report={report}
       />
 

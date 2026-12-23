@@ -1618,10 +1618,21 @@ export class Sessions {
 
     // What waits for the Session's host can be taken back like Pi's queue.
     if (command.type === "unqueue" && host === undefined) {
-      if (this.#store.outbox.takeBack(id, command.text)) {
+      const taken = this.#store.outbox.takeBack(id, command.text);
+
+      if (taken?.kind === "message") {
+        const { images = [] } = taken;
+
         this.#emit(id, {
           type: "live",
-          event: { type: "editor_text", text: command.text },
+          event: {
+            type: "editor_text",
+            text: taken.text,
+            ...(images.length > 0 && { images }),
+            ...(command.requestId !== undefined && {
+              requestId: command.requestId,
+            }),
+          },
         });
 
         this.#emit(id, { type: "session", session: this.#view(session) });
