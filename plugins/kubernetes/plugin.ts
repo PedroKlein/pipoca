@@ -17,4 +17,12 @@ export const kubernetes = definePlugin({
       max: 1000,
     }),
   }),
+  // The Environments this server started pods for, kept once they are
+  // deleted until nothing of theirs is left in the cluster. Another server
+  // in the namespace knows its own.
+  schema: `
+create table kubernetes_environments (
+  id text primary key
+) strict;
+`,
 });

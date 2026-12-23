@@ -1139,6 +1139,83 @@ test("keeps an archived Session's claim while its workspace is kept, until force
   expect(api.claims.has(name)).toBe(false);
 });
 
+// The Session's pod ends, as when the Session slept.
+function endPod(name: string): void {
+  const pod = api.pods.get(name);
+
+  if (pod) {
+    pod.status = { phase: "Succeeded" };
+  }
+}
+
+async function archive(session: Session): Promise<void> {
+  await kernel<Session>(
+    `/api/sessions/${session.id}`,
+    { archived: true },
+    "PATCH",
+  );
+}
+
+test("brings an archived Session's pod back to check its workspace when it was gone already", async () => {
+  const environment = await kubernetesEnvironment({ workspace: "claim" });
+  const session = await startSession(environment);
+  const name = `pi-session-${session.id}`;
+
+  await pass();
+  await json(poll(tokenOf(name), { session: session.id }));
+
+  endPod(name);
+  await archive(session);
+  await pass(2);
+
+  expect(api.pods.get(name)?.status).toBeUndefined();
+  expect(api.pods.has(name)).toBe(true);
+
+  const work = await json<Work>(poll(tokenOf(name), { session: session.id }));
+
+  expect(work.remove).toMatchObject([{ sessionId: session.id }]);
+});
+
+test("removes the claim of a Session archived before a pod took it", async () => {
+  const environment = await kubernetesEnvironment({ workspace: "claim" });
+  const session = await startSession(environment);
+  const name = `pi-session-${session.id}`;
+
+  await pass();
+  await archive(session);
+  endPod(name);
+  await pass(2);
+
+  expect([api.pods.has(name), api.claims.has(name)]).toEqual([false, false]);
+});
+
+test("a deleted Environment takes its pods, Secrets and claims with it, and leaves another server's", async () => {
+  const environment = await kubernetesEnvironment({ workspace: "claim" });
+  const session = await startSession(environment);
+  await pass();
+
+  api.claims.set("another", {
+    metadata: {
+      labels: {
+        "pipoca.dev/environment": "another-servers",
+        "pipoca.dev/session": "another",
+      },
+    },
+  });
+
+  await archive(session);
+
+  const deleted = await t
+    .as("ana")
+    .raw(`/api/environments/${environment.id}`, { method: "DELETE" });
+
+  expect(deleted.ok).toBe(true);
+  await pass();
+
+  expect([api.pods.size, api.secrets.size]).toEqual([0, 0]);
+  expect([...api.claims.keys()]).toEqual(["another"]);
+});
+
 test("replaces a runner pod whose spec names an older Pipoca image, keeping its claim", async () => {
   const environment = await kubernetesEnvironment({ workspace: "claim" });
   const old = await startSession(environment);
