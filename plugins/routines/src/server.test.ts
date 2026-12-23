@@ -1004,6 +1004,34 @@ async function finish(t: PluginTest, run: Run | undefined): Promise<void> {
   await t.tool("end_run", { result: "done", summary: "Done." }, { session });
 }
 
+test("a routine keeps its webhook while its file doesn't load", async () => {
+  await using t = await started();
+
+  const { webhook } = await save(t, "hook", {
+    title: "Hook",
+    when: [{ kind: "webhook" }],
+    do: { kind: "session", prompt: "Look.", workspace: folder() },
+  });
+
+  const file = join(
+    dirname(tracking?.config.dir ?? ""),
+    "routines",
+    "ana",
+    "hook.json",
+  );
+
+  const text = readFileSync(file, "utf8");
+  writeFileSync(file, text.slice(1));
+  await t.restart();
+  expect((await detail(t, "hook")).error).toBeString();
+
+  writeFileSync(file, text);
+  await t.restart();
+
+  expect(webhook).not.toBeNull();
+  expect((await detail(t, "hook")).webhook).toEqual(webhook);
+});
+
 test("reads a routine file in the first shape as the new one, and saving writes the new shape", async () => {
   await using t = await started();
   await environment(t);

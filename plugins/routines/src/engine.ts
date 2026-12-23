@@ -1147,10 +1147,15 @@ export function routinesEngine(context: Context): Routines {
     );
 
   // Every routine with a webhook trigger has a hook with a secret of its own.
+  // A file that doesn't load, such as one with a typing error, keeps the
+  // address its senders know.
   const keepHooks = (): void => {
     for (const each of loaded.values()) {
-      const wanted =
-        each.routine?.when.some(({ kind }) => kind === "webhook") === true;
+      if (each.routine === undefined) {
+        continue;
+      }
+
+      const wanted = each.routine.when.some(({ kind }) => kind === "webhook");
 
       const hook = hookOf(each.owner, each.name);
 
