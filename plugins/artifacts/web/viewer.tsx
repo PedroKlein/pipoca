@@ -716,9 +716,18 @@ function Shown({
 
   const at = within(slides, following ? live : mine);
 
+  const endPresenting = useCallback(() => {
+    setPresenting(undefined);
+
+    if (document.fullscreenElement instanceof Element) {
+      void document.exitFullscreen().catch(() => undefined);
+    }
+  }, []);
+
   const shared = useShared(
     artifact.id,
     presenting === undefined ? undefined : { ...at, version: shown, blank },
+    endPresenting,
   );
 
   const onSlide = useMemo(
@@ -784,14 +793,6 @@ function Shown({
     setBlank(false);
     setPresenting(Date.now());
   };
-
-  const endPresenting = useCallback(() => {
-    setPresenting(undefined);
-
-    if (document.fullscreenElement instanceof Element) {
-      void document.exitFullscreen().catch(() => undefined);
-    }
-  }, []);
 
   useEffect(() => {
     const left = (): void => {

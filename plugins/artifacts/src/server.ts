@@ -2954,30 +2954,34 @@ export const server = defineServer(
           slide: Type.Integer({ minimum: 0, maximum: maxSlides }),
           step: Type.Integer({ minimum: 0, maximum: maxSlides }),
           blank: Type.Boolean(),
+          // Starting, which takes over from the person's other page, or
+          // from anyone for whoever steers the deck.
+          over: Type.Optional(Type.Boolean()),
         }),
       },
-      ({ caller, params, body }) => {
+      ({ caller, params, body: { over, ...shown } }) => {
         const artifact = commenter(params.id, caller);
 
         if (
-          shownOf(artifact.id, versionOf(artifact, body.version)).type !==
+          shownOf(artifact.id, versionOf(artifact, shown.version)).type !==
           "slides"
         ) {
           throw new BadRequest("Only a deck is presented.");
         }
 
-        const by = presentingOf(artifact, caller.person.id).presenting?.by;
+        const now = presentingOf(artifact, caller.person.id).presenting;
 
         if (
           !presented.move(
             artifact.id,
-            { person: caller.person.id, ...body },
-            steers(artifact, caller.person.id),
+            { person: caller.person.id, ...shown },
+            over === true &&
+              (now?.yours === true || steers(artifact, caller.person.id)),
           )
         ) {
           throw new HttpError(
             409,
-            `${by ?? "Someone"} is presenting it.`,
+            `${now?.by ?? "Someone"} is presenting it.`,
             "presenting",
           );
         }
@@ -2997,19 +3001,12 @@ export const server = defineServer(
       ({ caller, params, query }) => {
         const artifact = commenter(params.id, caller);
 
-        presentingOf(artifact, caller.person.id);
+        presented.end(artifact.id, {
+          person: caller.person.id,
+          page: query.page,
+        });
 
-        if (
-          !presented.end(
-            artifact.id,
-            { person: caller.person.id, page: query.page },
-            steers(artifact, caller.person.id),
-          )
-        ) {
-          throw new Forbidden("Only whoever presents it ends it.");
-        }
-
-        return { presenting: null };
+        return presentingOf(artifact, caller.person.id);
       },
     );
 

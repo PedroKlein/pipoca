@@ -4506,10 +4506,21 @@ test("whoever presents a deck moves the slide everyone who can see it follows, u
 
   expect(await move("bo", { slide: 1, step: 0 })).toBe(200);
 
-  expect(await move("ana", { slide: 0, step: 0 })).toBe(200);
+  // Only starting takes over, so the page it took the deck from doesn't
+  // take it back with the next slide it reports.
+  expect(await move("ana", { slide: 0, step: 0 })).toBe(409);
+  expect(await move("ana", { slide: 0, step: 0, over: true })).toBe(200);
   expect(await presenting("cy")).toMatchObject({ by: "Ana", slide: 0 });
-  expect(await move("bo", { slide: 1, step: 0 })).toBe(409);
-  expect(await end("bo")).toBe(403);
+  expect(await move("bo", { slide: 1, step: 0, over: true })).toBe(409);
+  expect(await end("bo")).toBe(200);
+  expect(await presenting("cy")).toMatchObject({ by: "Ana" });
+
+  expect(await move("ana", { slide: 1, step: 0, over: true }, "new-tab")).toBe(
+    200,
+  );
+
+  expect(await move("ana", { slide: 0, step: 0 })).toBe(409);
+  expect(await move("ana", { slide: 0, step: 0, over: true })).toBe(200);
 
   expect(await move("bo", { slide: 1, step: 0 }, "ana-tab")).toBe(409);
   expect(await end("ana", "elsewhere")).toBe(200);
@@ -4519,10 +4530,6 @@ test("whoever presents a deck moves the slide everyone who can see it follows, u
   await t.clock.advance("91s");
 
   expect(told()).toBeGreaterThan(silent);
-  expect(await presenting("cy")).toBeNull();
-
-  expect(await move("bo", { slide: 1, step: 0 })).toBe(200);
-  expect(await end("ana", "any")).toBe(200);
   expect(await presenting("cy")).toBeNull();
 
   expect(await move("bo", { slide: 1, step: 0 })).toBe(200);
