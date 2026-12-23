@@ -906,6 +906,34 @@ test("a wake-up comes back as a notice at its time, after a restart too", async 
   expect(await t.as("ana").get("wakeups", { session: session.id })).toEqual([]);
 });
 
+test("only who steers a Session cancels its wake-ups, not everyone who sees it", async () => {
+  await using t = await started();
+
+  const session = await t.session({
+    owner: "team",
+    startedBy: "ana",
+    access: { kind: "view" },
+  });
+
+  await t.tool(
+    "schedule_wakeup",
+    { delay_minutes: 30, reason: "Check CI", message: "Look again." },
+    { session },
+  );
+
+  const [seen] = await t
+    .as("bo")
+    .get<{ id: string }[]>("wakeups", { session: session.id });
+
+  const cancel = async (who: string): Promise<number> =>
+    (await t.as(who).raw(`wakeups/${seen?.id ?? ""}`, { method: "DELETE" }))
+      .status;
+
+  expect(seen).toBeDefined();
+  expect(await cancel("bo")).toBe(404);
+  expect(await cancel("ana")).toBe(200);
+});
+
 test("a wake-up keeps to its limits: 1 minute to the configured days, 10 pending", async () => {
   await using t = await started({ config: { wakeUpDays: 2 } });
   const session = await environment(t);
