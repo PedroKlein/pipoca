@@ -1,6 +1,7 @@
 export {
   contentFiles,
   encoded,
+  folderFiles,
   overBaseExtensions,
   ProfileTooBig,
 } from "./files";

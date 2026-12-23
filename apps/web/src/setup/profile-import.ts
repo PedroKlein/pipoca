@@ -83,16 +83,19 @@ async function jsonFile(
   }
 }
 
-export async function pickedOf(chosen: readonly File[]): Promise<Picked> {
-  const files = new Map(
-    chosen
-      .map((file) => {
-        const path = file.webkitRelativePath.split("/").slice(1).join("/");
+// The files a browser's folder picker gives, by their paths inside it.
+export const chosenFiles = (
+  chosen: readonly File[],
+): readonly (readonly [string, File])[] =>
+  chosen.map((file) => [
+    file.webkitRelativePath.split("/").slice(1).join("/"),
+    file,
+  ]);
 
-        return [path, file] as const;
-      })
-      .filter(([path]) => profilePath(path)),
-  );
+export async function pickedOf(
+  chosen: readonly (readonly [string, File])[],
+): Promise<Picked> {
+  const files = new Map(chosen.filter(([path]) => profilePath(path)));
 
   const items = new Map<string, Item>();
 
