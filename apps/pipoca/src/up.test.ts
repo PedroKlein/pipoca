@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { Readable } from "node:stream";
 import type { Environment, Session, SessionEvent } from "@pipoca/protocol";
 import { readSse } from "@pipoca/protocol";
 import { testServer } from "./testdata/harness";
@@ -62,6 +63,42 @@ async function up(
 
   return { server, url: new URL("/", link), cookie };
 }
+
+test("pipoca up says when another server has its port", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "pipoca-up-")));
+  const other = testServer({ database: ":memory:" });
+
+  try {
+    const second = spawn(
+      process.execPath,
+      [
+        main,
+        "up",
+        "--port",
+        other.url.port,
+        "--database",
+        join(root, "server.db"),
+        "--folder",
+        root,
+      ],
+      { stdio: ["ignore", "ignore", "pipe"] },
+    );
+
+    const [said] = await Promise.all([
+      new Response(Readable.toWeb(second.stderr) as ReadableStream).text(),
+      once(second, "exit"),
+    ]);
+
+    expect(said).toEndWith(
+      `Another program is using port ${other.url.port}. Stop it, or pick another port with --port.\n`,
+    );
+
+    expect(second.exitCode).toBe(1);
+  } finally {
+    await other.close();
+    await rm(root, { recursive: true });
+  }
+});
 
 test("pipoca up runs a Session on a runner it starts on this machine", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "pipoca-up-")));
