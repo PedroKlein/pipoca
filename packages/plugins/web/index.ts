@@ -12,6 +12,7 @@ import {
   useEffectEvent,
   useState,
 } from "react";
+import type { MenuItem } from "@pipoca/ui";
 import type { TypedClient } from "../src/client";
 import { watchChanges } from "./changes";
 import { responseOrder } from "./responses";
@@ -91,6 +92,8 @@ export interface EmbeddedSessionProps {
   readonly crumb?: ReactNode;
   // Buttons at the end of the header.
   readonly actions?: ReactNode;
+  // Added on top of the Session's own menu.
+  readonly menu?: readonly MenuItem[];
 }
 
 export type SettingsGroup = "you" | "workspace" | "server" | "integrations";

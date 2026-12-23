@@ -1,7 +1,7 @@
 import { movable, type Session } from "@pipoca/protocol";
 import {
-  type IconName,
   Menu,
+  type MenuItem,
   Picker,
   type PickerOption,
   useConfirm,
@@ -28,6 +28,7 @@ export function SessionActions({
   onFork,
   onLimit,
   onMove,
+  extra,
 }: {
   readonly session: Session;
   readonly feed: Feed;
@@ -39,6 +40,7 @@ export function SessionActions({
   readonly onFork: (entry?: string, personal?: boolean) => void;
   readonly onLimit: () => void;
   readonly onMove: () => void;
+  readonly extra: readonly MenuItem[];
 }): ReactElement {
   const forkMenu = useRef<HTMLButtonElement>(null);
   const [forkedAt, setForkedAt] = useState(0);
@@ -75,6 +77,7 @@ export function SessionActions({
           />
         }
         items={[
+          ...extra,
           ...(archived
             ? []
             : [
@@ -236,13 +239,6 @@ function ForkPicker({
       Fork from a message
     </Picker>
   );
-}
-
-interface MenuItem {
-  readonly label: string;
-  readonly icon: IconName;
-  readonly danger?: boolean;
-  readonly run: () => void;
 }
 
 function SessionMenu({

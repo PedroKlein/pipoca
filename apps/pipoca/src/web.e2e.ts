@@ -5410,6 +5410,34 @@ test("creates a Project and shares a file through its folder", async () => {
   await side.waitFor();
   await side.getByRole("button", { name: "Back to threads" }).click();
   await rail.getByRole("button", { name: "Hide threads" }).click();
+
+  const right = async (name: string, within = page.locator("body")) => {
+    const box = await within.getByRole("button", { name }).boundingBox();
+
+    return (box?.x ?? 0) + (box?.width ?? Infinity);
+  };
+
+  expect(await right("Session actions")).toBeLessThanOrEqual(390);
+  await page.getByRole("button", { name: "Session actions" }).click();
+  await page.getByRole("menuitem", { name: "Project settings" }).click();
+  await page.getByRole("button", { name: "Close settings" }).click();
+
+  // Beside the sidebar of an upright tablet, a thread takes the chat's place.
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.getByRole("button", { name: "Show threads" }).click();
+  await rail.getByRole("listitem", { name: "Docs" }).getByRole("link").click();
+  await side.waitFor();
+  expect(await right("Send", side)).toBeLessThanOrEqual(820);
+  expect((await side.boundingBox())?.x).toBeGreaterThan(200);
+
+  expect(
+    await page.evaluate(
+      "document.querySelector('main').parentElement.scrollLeft",
+    ),
+  ).toBe(0);
+
+  await side.getByRole("button", { name: "Back to threads" }).click();
+  await rail.getByRole("button", { name: "Hide threads" }).click();
   await page.setViewportSize({ width: 1280, height: 720 });
 
   while (faux.state.callCount < calls + 3) {

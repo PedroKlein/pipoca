@@ -1152,12 +1152,14 @@ function panelOf(rest: string, project: ProjectView): Panel {
 
 const railKey = "pipoca.projects.rail";
 
+// Below this a column covers the chat, as two don't fit beside the sidebar.
+const roomy = "(width >= 900px)";
+
 function useRail(): readonly [boolean, (open: boolean) => void] {
   const [open, setOpen] = useState(() => {
     try {
       return (
-        matchMedia("(width >= 48rem)").matches &&
-        localStorage.getItem(railKey) !== "closed"
+        matchMedia(roomy).matches && localStorage.getItem(railKey) !== "closed"
       );
     } catch {
       return true;
@@ -1170,7 +1172,7 @@ function useRail(): readonly [boolean, (open: boolean) => void] {
       setOpen(next);
 
       try {
-        if (matchMedia("(width >= 48rem)").matches) {
+        if (matchMedia(roomy).matches) {
           localStorage.setItem(railKey, next ? "open" : "closed");
         }
       } catch {
@@ -1256,6 +1258,14 @@ function ProjectPage({
 
   const beside = besideOf(panel, railOpen);
 
+  const pages = [
+    ["folder", "Project folder", "folder"],
+    ...(published
+      ? ([["artifacts", "Project artifacts", "layout-grid"]] as const)
+      : []),
+    ["settings", "Project settings", "settings"],
+  ] as const;
+
   const railToggle = (
     <Button
       variant="ghost"
@@ -1284,7 +1294,7 @@ function ProjectPage({
   );
 
   const column =
-    "flex min-h-0 shrink-0 flex-col border-l border-line max-md:fixed max-md:inset-0 max-md:z-20 max-md:w-full";
+    "flex min-h-0 shrink-0 flex-col border-l border-line max-[900px]:absolute max-[900px]:inset-0 max-[900px]:z-20 max-[900px]:w-full max-md:fixed";
 
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1">
@@ -1330,19 +1340,17 @@ function ProjectPage({
               sessionId={project.coordinatorId}
               layout="full"
               title={project.name}
+              menu={pages.map(([kind, label, icon]) => ({
+                label,
+                icon,
+                className: "md:hidden",
+                run: () => {
+                  go(kind);
+                },
+              }))}
               actions={
                 <>
-                  {(
-                    [
-                      ["folder", "Project folder", "folder"],
-                      ...(published
-                        ? ([
-                            ["artifacts", "Project artifacts", "layout-grid"],
-                          ] as const)
-                        : []),
-                      ["settings", "Project settings", "settings"],
-                    ] as const
-                  ).map(([kind, label, icon]) => (
+                  {pages.map(([kind, label, icon]) => (
                     <Button
                       key={kind}
                       variant="ghost"
@@ -1350,7 +1358,7 @@ function ProjectPage({
                       title={label}
                       aria-label={label}
                       aria-pressed={panel.kind === kind}
-                      className="aria-pressed:bg-hover aria-pressed:text-fg-strong"
+                      className="max-md:hidden aria-pressed:bg-hover aria-pressed:text-fg-strong"
                       onClick={() => {
                         go(panel.kind === kind ? "" : kind);
                       }}
@@ -1642,7 +1650,7 @@ function Rail({
           iconOnly
           aria-label="Hide threads"
           onClick={onClose}
-          className="md:hidden"
+          className="min-[900px]:hidden"
         >
           <Icon name="x" />
         </Button>

@@ -30,6 +30,8 @@ export interface MenuItem {
   // Draws a rule above the item.
   readonly divided?: boolean;
   readonly disabled?: boolean;
+  // Such as max-width classes, for an item that only a phone needs.
+  readonly className?: string;
   readonly run: () => void;
 }
 
@@ -222,6 +224,7 @@ export function Menu({
                     : "cursor-pointer hover:bg-hover",
                   item.disabled !== true &&
                     (item.danger === true ? "text-failed" : "text-fg"),
+                  item.className,
                 )}
               >
                 {item.checked !== undefined && (
