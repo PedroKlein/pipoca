@@ -10,8 +10,9 @@ import {
   type Store,
   Type,
 } from "@pipoca/plugins";
-import { isBusy, type Session, type SessionStatus } from "@pipoca/protocol";
+import { hasStopped, type Session, type SessionStatus } from "@pipoca/protocol";
 import { artifacts } from "@pipoca/artifacts/plugin";
+import { projects } from "@pipoca/projects/plugin";
 import { routines } from "@pipoca/routines/plugin";
 import { usage } from "@pipoca/usage/plugin";
 import { push } from "../plugin";
@@ -230,6 +231,9 @@ export const server = defineServer(
     // In team work Pi asks a named person, and whoever started the work hears
     // of it too if nobody answers in time (ADR 0065).
     events.on("SessionWaiting", ({ session, for: name }) => {
+      // Whatever Pi asked before has its answer.
+      schedule.cancel(`${remind}${session.id}`);
+
       const asked =
         session.ownedBy === "team" && name !== undefined
           ? people.byName(name)
@@ -264,15 +268,19 @@ export const server = defineServer(
     });
 
     // Sessions a plugin owns, such as a Project's threads, report to it
-    // instead of to a person.
+    // instead of to a person. A Project's coordinator is the chat a person
+    // talks to.
     events.on("SessionStateChanged", ({ session, previous }) => {
-      const stopped =
-        isBusy(previous) &&
-        !isBusy(session.status) &&
-        (previous === "running" || session.status !== "idle");
-
-      if (stopped && session.plugin === null) {
+      if (session.plugin === null && hasStopped(previous, session.status)) {
         send(session, finishedTitle(session.status), false);
+      }
+    });
+
+    events.on(projects.events.coordinator_stopped, ({ fields }) => {
+      const session = sessions.get(fields.session);
+
+      if (session !== undefined) {
+        send(session, finishedTitle(fields.status), false);
       }
     });
   },

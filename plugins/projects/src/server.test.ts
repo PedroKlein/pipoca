@@ -836,3 +836,25 @@ test("a Project's first message gets its coordinator working right away", async 
 
   expect(coordinator.firstMessage).toBe("Check every README");
 });
+
+test("says when a Project's coordinator stops, and leaves its threads out", async () => {
+  const s = await started();
+  await using _t = s.t;
+  const thread = await threadOf(s, "Fix login");
+
+  for (const session of [thread, s.coordinator]) {
+    await session.report([{ type: "status", status: "running" }]);
+    await session.report([{ type: "status", status: "idle" }]);
+  }
+
+  expect(
+    s.t
+      .emitted("projects.coordinator_stopped")
+      .map(({ fields, to }) => [fields, to]),
+  ).toEqual([
+    [
+      { project: "Shop", session: s.project.coordinatorId, status: "idle" },
+      [person("ana")],
+    ],
+  ]);
+});
