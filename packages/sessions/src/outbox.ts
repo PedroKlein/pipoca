@@ -1,6 +1,7 @@
 import type {
   Actor,
   Clock,
+  Command,
   ImageAttachment,
   Log,
   ToolResult,
@@ -17,8 +18,9 @@ export type Outgoing =
       readonly kind: "message";
       readonly text: string;
       readonly images?: readonly ImageAttachment[];
-      // A person sent it while the Session had no host, and it was already
-      // told to the team and remembered, so it goes to the host as it is.
+      readonly delivery?: Extract<Command, { type: "message" }>["delivery"];
+      // It was already told to the team and remembered when it was sent, so
+      // it goes to the host as it is.
       readonly told?: boolean;
     }
   | {

@@ -629,7 +629,11 @@ function payloadOf(message: Unsent): {
         generation: null,
         payload:
           message.told === true
-            ? JSON.stringify({ told: true, images: message.images ?? [] })
+            ? JSON.stringify({
+                told: true,
+                images: message.images ?? [],
+                delivery: message.delivery,
+              })
             : null,
       };
     case "context":
@@ -662,13 +666,14 @@ function queuedOf(row: OutboxRow): Queued {
           : (JSON.parse(row.payload) as {
               told: boolean;
               images: readonly ImageAttachment[];
+              delivery?: "steer" | "followUp";
             });
 
       return {
         ...base,
         kind: row.kind,
         text: row.text ?? "",
-        ...(told && { told: told.told, images: told.images }),
+        ...told,
       };
     }
 

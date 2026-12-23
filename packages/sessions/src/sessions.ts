@@ -1609,7 +1609,9 @@ export class Sessions {
       return { ok: true, value: undefined };
     }
 
-    if (held) {
+    // The outbox keeps it until the host acknowledges it, since a connection
+    // that is already dead still takes a write.
+    if (command.type === "message" && seq === undefined) {
       for (const { text, hidden, actor } of context) {
         this.#outbox.enqueue(id, {
           kind: "context",
@@ -1623,11 +1625,16 @@ export class Sessions {
         kind: "message",
         text: command.text,
         ...(command.images && { images: command.images }),
+        ...(!held && { delivery: command.delivery ?? "steer" }),
         told: true,
         actor: command.actor,
       });
 
-      this.#emit(id, { type: "session", session: this.#view(session) });
+      const view = this.#view(session);
+
+      if (view.unsent.length > 0) {
+        this.#emit(id, { type: "session", session: view });
+      }
     } else if (
       !told.every(
         (each, at) =>
@@ -2323,7 +2330,7 @@ function commandOf(message: Queued): Command {
         type: "message",
         text: message.text,
         ...(message.images && { images: [...message.images] }),
-        delivery: "followUp",
+        delivery: message.delivery ?? "followUp",
       };
     case "context":
       return {
