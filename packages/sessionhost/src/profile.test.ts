@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ProfileFiles } from "@pipoca/protocol";
@@ -94,6 +94,26 @@ test("takes a file that became a folder and a folder that became a file", async 
   );
 
   expect(await readFile(join(dir, "skills"), "utf8")).toBe("none");
+});
+
+test("makes a skill's script runnable", async () => {
+  const dir = join(root, "profile");
+
+  await syncProfile(
+    dir,
+    "h1",
+    profileOf("h1", {
+      "skills/review/check": "#!/bin/sh\necho checked",
+      "skills/review/SKILL.md": "# Review",
+    }),
+    quiet,
+  );
+
+  const checked = Bun.spawnSync([join(dir, "skills/review/check")]);
+  const skill = await stat(join(dir, "skills/review/SKILL.md"));
+
+  expect(checked.stdout.toString()).toBe("checked\n");
+  expect(skill.mode & 0o111).toBe(0);
 });
 
 test("downloads a Profile only when its hash changed", async () => {
