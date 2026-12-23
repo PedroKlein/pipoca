@@ -8735,11 +8735,14 @@ test("makes a deck with the person's own design system, which keeps its copy unt
 
   await page.setViewportSize({ width: 390, height: 844 });
   await systemMenu.click();
-  await page.waitForTimeout(300);
 
-  const menu = await page
-    .getByRole("menu", { name: "Acme v1, v2 is newer. Design system" })
-    .boundingBox();
+  const opened = page.getByRole("menu", {
+    name: "Acme v1, v2 is newer. Design system",
+  });
+
+  await (await opened.elementHandle()).waitForElementState("stable");
+
+  const menu = await opened.boundingBox();
 
   expect(menu?.x).toBeGreaterThanOrEqual(16);
   expect((menu?.x ?? 0) + (menu?.width ?? 0)).toBeLessThanOrEqual(390 - 16);
