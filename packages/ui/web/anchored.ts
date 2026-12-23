@@ -24,7 +24,8 @@ export function useAnchored(
   open: boolean,
 ): Anchored {
   const [anchored, setAnchored] = useState<Anchored>({
-    style: { position: "fixed", visibility: "hidden" },
+    // Unseen until it is placed, but not hidden, which would refuse focus.
+    style: { position: "fixed", opacity: 0 },
     room: undefined,
   });
 
