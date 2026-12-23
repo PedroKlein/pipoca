@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -156,4 +156,35 @@ test("a solo install is just for its person and can't be opened to a team", asyn
 
   expect(team.status).toBe(409);
   expect(await team.json()).toMatchObject({ error: "solo_install" });
+});
+
+test("only a solo install finds its person's Pi setup, without the logins in it", async () => {
+  const pi = join(root, "agent");
+  await mkdir(join(pi, "skills", "review"), { recursive: true });
+  await writeFile(join(pi, "skills", "review", "SKILL.md"), "Review well.");
+  await writeFile(join(pi, "auth.json"), "{}");
+
+  const found = async (as: TestServer["api"]): Promise<unknown> =>
+    (await as("/api/me/pi-setup")).json();
+
+  expect(await found(server.api)).toBeNull();
+
+  await server.close();
+  const socket = join(root, "run", "pipoca.sock");
+
+  server = testServer({
+    ...options(),
+    solo: { name: "pedro", socket, piFolder: pi },
+  });
+
+  const link = (await (
+    await fetch("http://localhost/link", { method: "POST", unix: socket })
+  ).json()) as { url: string };
+
+  const visit = await fetch(link.url, { redirect: "manual" });
+  const cookie = visit.headers.get("set-cookie")?.split(";")[0] ?? "";
+
+  expect(await found(server.as(cookie))).toMatchObject({
+    files: { "skills/review/SKILL.md": btoa("Review well.") },
+  });
 });

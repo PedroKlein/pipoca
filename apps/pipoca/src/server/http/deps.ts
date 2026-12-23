@@ -58,6 +58,8 @@ export interface ApiDeps {
   readonly config?: ConfigFiles | undefined;
   readonly hub?: Hub | undefined;
   readonly newcomers?: NewcomerSetup | undefined;
+  // The Pi agent folder of a solo install's person.
+  readonly piFolder?: string | undefined;
   readonly privateHosts?: PrivateHostList | undefined;
   readonly network?: NetworkRouter | undefined;
   readonly team?: Team | undefined;

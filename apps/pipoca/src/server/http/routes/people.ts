@@ -1,4 +1,6 @@
+import { existsSync } from "node:fs";
 import { HttpError, NotFound } from "@pipoca/plugins";
+import { folderFiles } from "@pipoca/profiles";
 import type { Teammate } from "@pipoca/protocol";
 import type { AccessToken } from "@pipoca/people";
 import type { ApiDeps, Group } from "../deps";
@@ -96,6 +98,7 @@ export function meRoutes({
   people,
   signIn,
   environments,
+  piFolder,
   log,
 }: ApiDeps): Handlers<Exclude<Group<"me">, Group<"me.profileDefaults">>> {
   return {
@@ -144,6 +147,10 @@ export function meRoutes({
       });
     },
     "me.setup": ({ caller }) => people.setup(caller.id),
+    "me.piSetup": () =>
+      piFolder !== undefined && existsSync(piFolder)
+        ? folderFiles(piFolder, "in your Pi agent folder")
+        : null,
     "me.setup.update": ({ body, caller }) => {
       if ("finished" in body) {
         people.finishSetup(caller.id);

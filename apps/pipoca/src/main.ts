@@ -222,6 +222,10 @@ switch (command) {
           name: userInfo().username,
           socket,
           folders: folders.map(absolutePath),
+          piFolder: absolutePath(
+            process.env["PI_CODING_AGENT_DIR"] ??
+              join(homedir(), ".pi", "agent"),
+          ),
         },
       }),
       ...(secretKey !== undefined && { secretKey: parseSecretKey(secretKey) }),

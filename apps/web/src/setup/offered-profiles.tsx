@@ -4,17 +4,24 @@ import type { ReactElement } from "react";
 import { request } from "../data/client";
 import { useAction, useQuery } from "../data/hooks";
 import { useNewcomers } from "../settings/people/newcomers";
+import { usePiSetup } from "./pi-setup";
 import { ProfileStep } from "./profile-step";
 
-export function ProfileStepPage(): ReactElement {
+export function ProfileStepPage(): ReactElement | null {
+  const { found } = usePiSetup();
   const profiles = useQuery("profiles.list").data ?? [];
 
   const offered = useNewcomers().profiles.flatMap(
     (id) => profiles.find((profile) => profile.id === id) ?? [],
   );
 
+  if (found === undefined) {
+    return null;
+  }
+
   return (
     <ProfileStep
+      found={found ?? undefined}
       team={
         offered.length > 0 ? (
           <OfferedProfiles offered={offered} profiles={profiles} />

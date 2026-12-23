@@ -13,7 +13,13 @@ import { request } from "../data/client";
 import { seed, useAction } from "../data/hooks";
 import { NothingListed } from "../settings/profiles/nothing-listed";
 import { StepFooter } from "./footer";
-import { groups, type Picked, pickedOf, filesToImport } from "./profile-import";
+import {
+  chosenFiles,
+  groups,
+  type Picked,
+  pickedOf,
+  filesToImport,
+} from "./profile-import";
 
 type Choice = "team" | "folder" | "git" | "clean";
 
@@ -26,13 +32,19 @@ interface Found {
 // item by item into My defaults, or a repository (ADR 0063). Pi's defaults is an
 // answer too, so the step always has one and no Skip (ADR 0072).
 export function ProfileStep({
+  found: own,
   team,
 }: {
+  // The Pi setup found on this machine.
+  readonly found?: Picked | undefined;
   // The team Profiles on offer, drawn as chips to pick.
   readonly team?: ReactElement | undefined;
 }): ReactElement {
-  const [choice, setChoice] = useState<Choice>("clean");
-  const [picked, setPicked] = useState<Picked>();
+  const [choice, setChoice] = useState<Choice>(
+    own === undefined ? "clean" : "folder",
+  );
+
+  const [picked, setPicked] = useState(own);
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   const [url, setUrl] = useState("");
   const [found, setFound] = useState<Found>();
@@ -98,13 +110,15 @@ export function ProfileStep({
         {option(
           "folder",
           "Bring my Pi setup",
-          "Pick your ~/.pi/agent folder. Click anything to leave it out. Logins and history stay behind.",
+          own === undefined
+            ? "Pick your ~/.pi/agent folder. Click anything to leave it out. Logins and history stay behind."
+            : "Found in ~/.pi/agent. Click anything to leave it out. Logins and history stay behind.",
           <div className="flex flex-col gap-3">
             <FileButton
               className="self-start"
               {...{ webkitdirectory: "" }}
               onFiles={(files) => {
-                void pickedOf(files).then((next) => {
+                void pickedOf(chosenFiles(files)).then((next) => {
                   setPicked(next);
                   setLeft(new Set());
                 });

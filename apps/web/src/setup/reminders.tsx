@@ -4,6 +4,7 @@ import { request } from "../data/client";
 import { seed, useMe, useQuery } from "../data/hooks";
 import { href, navigate } from "../router";
 import { type WizardStep, useDone } from "./step";
+import { holds, usePiSetup } from "./pi-setup";
 import { StepDialog } from "./step-dialog";
 import { personSteps } from "./steps";
 
@@ -83,18 +84,27 @@ function Reminder({
   readonly onDismiss: () => void;
 }): ReactElement | null {
   const done = useDone(step);
+  const { found } = usePiSetup();
+  const brings = step.id === "profile" ? found : null;
 
   if (done !== false) {
     return null;
   }
 
   return (
-    <Row title={step.step.heading} description={step.step.summary}>
+    <Row
+      title={brings ? "Bring your Pi setup" : step.step.heading}
+      description={
+        brings
+          ? `Found in ~/.pi/agent: ${holds(brings)}. Logins stay behind.`
+          : step.step.summary
+      }
+    >
       <a
         href={href("getStarted", { step: step.id })}
         className="inline-flex h-control items-center rounded-md border border-line bg-elevated px-3 text-label font-medium text-fg shadow-xs hover:border-line-strong"
       >
-        {step.step.action ?? "Set up"}
+        {brings ? "Review" : (step.step.action ?? "Set up")}
       </a>
       {step.step.optional === true && !blocks(step) && (
         <Button

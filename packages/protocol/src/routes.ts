@@ -293,6 +293,14 @@ export const routes = {
     response: setupState,
     changes: ["setup"],
   },
+  // The Pi agent folder on a solo install's own machine, which its person may
+  // bring into My defaults (ADR 0089). Null without one.
+  "me.piSetup": {
+    method: "GET",
+    path: "/api/me/pi-setup",
+    auth: "person",
+    response: Type.Union([profileFiles, Type.Null()]),
+  },
   "me.pinnedPages": {
     method: "GET",
     path: "/api/me/pinned-pages",

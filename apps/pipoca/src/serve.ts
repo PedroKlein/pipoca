@@ -96,6 +96,8 @@ export interface ServeOptions {
     readonly name: string;
     readonly socket: string;
     readonly folders?: readonly string[];
+    // The person's own Pi agent folder, which setup offers to bring.
+    readonly piFolder?: string;
   };
   // Takes a client's address from the X-Forwarded-For entry the proxy in
   // front added. Only behind one, since without it anyone can send that
@@ -615,6 +617,7 @@ export function serve(options: ServeOptions): {
     config: configFiles(configDir, options.lockedConfig),
     hub: hubSettings(config("hub"), options.log),
     newcomers: newcomerSetup(config("newcomers"), options.log),
+    piFolder: options.solo?.piFolder,
     privateHosts,
     network,
     team,
