@@ -471,7 +471,7 @@ export const server = defineServer(routines, (context) => {
     { auth: "person", changes: ["wakeups"] },
     ({ caller, params }) => {
       wakeups.cancel(params.id, (session) =>
-        sessions.sees(session, caller.person.id),
+        sessions.steers(session, caller.person.id),
       );
 
       return { ok: true };
