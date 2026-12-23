@@ -124,6 +124,14 @@ const personKernel: Readonly<
   },
 };
 
+// A solo install has no team to copy from or to tell apart (ADR 0089).
+const soloProfile: StepAbout = {
+  ...personKernel.profile,
+  summary: "Bring your ~/.pi/agent, or start from a repository",
+  description:
+    "The instructions, skills and tools every Session of yours gets.",
+};
+
 const serverOrder = [
   "who",
   "plugins",
@@ -261,7 +269,11 @@ export function personSteps(
   return ordered(
     "person",
     personOrder,
-    new Map(Object.entries(personKernel)),
+    new Map(
+      Object.entries(
+        solo ? { ...personKernel, profile: soloProfile } : personKernel,
+      ),
+    ),
     solo,
     parts,
   );

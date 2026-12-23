@@ -51,17 +51,17 @@ cd ~/code && pipoca up
 
 `pipoca up` starts a server just for you and opens your browser signed in. Sessions can work in the folder you ran it in and in any folder inside it. Pass `--folder <path>` once or more to share other folders instead.
 
-There is no runner to start by hand: the server starts one on this machine when a Session needs it and stops it after five idle minutes. Run `pipoca up` again later to open it again, or `pipoca link` to print a one-time sign-in link, say for another browser.
+There is no runner to start by hand: the server starts one on this machine when it starts and when a Session needs it, and stops it after five idle minutes. Run `pipoca up` again later to open it again, or `pipoca link` to print a one-time sign-in link, say for another browser.
 
-## 3. Go through setup
+## 3. Connect a model
 
-The first time, a short setup asks which plugins to keep on, what your default Profile starts from (your own `~/.pi/agent`, a git repository, or Pi's defaults) and which models you use. In **Connect a model**, sign in to a provider with your account or paste its key.
+Pi needs a model to answer. Unless this machine already has one, choose **Connect a model** in the message box, and sign in to a provider with your account or paste its key.
 
-You can change every answer later in Settings. A step you skip comes back as a reminder on the home screen.
+The rest is optional and waits under **Finish setting up** on the home screen: what your default Profile starts from (your own `~/.pi/agent`, a git repository, or Pi's defaults) and the code hosts Pi clones from and pushes to. Dismiss what you don't need, and change any of it later in Settings.
 
 ## 4. Start a Session
 
-Open **New session**, type what Pi should do, pick a checkout in the folder chip and press Enter. Pi works in its own Git worktree on a branch named `pipoca/…`, so your checkout stays as it is.
+On the home screen, type what Pi should do, pick a checkout in the folder chip and press Enter. **New session** opens the same message box from anywhere. Pi works in its own Git worktree on a branch named `pipoca/…`, so your checkout stays as it is.
 
 - Enter while Pi works queues your message for when it finishes its turn. Ctrl+Enter (⌘Enter on a Mac) sends it now.
 - **Changes** in the header shows the diff, where you can comment on lines and open a pull request.
@@ -69,7 +69,7 @@ Open **New session**, type what Pi should do, pick a checkout in the folder chip
 
 Close the tab whenever you like. The Session keeps working, and the browser can tell you when it finishes: turn on notifications in Settings > Notifications.
 
-If you skipped the models step, type `/login` in the Session to sign in to a provider. The login is kept on the server, so every later Session uses it.
+To sign in to another provider later, type `/login` in a Session. The login is kept on the server, so every later Session uses it.
 
 ## Next
 
