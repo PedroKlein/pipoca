@@ -1624,10 +1624,23 @@ test("a publish built on an older version is refused with the newer one, so Pi m
     ) as unknown,
   });
 
-  // Without a base, a publish adds a version over whatever is there.
+  // Without a base, a publish goes over Pi's own version but never over a
+  // person's.
   expect(
     await part.tool("publish_artifact", { path: "plan.md", id }),
-  ).toMatchObject({ isError: false, details: { version: 5 } });
+  ).toMatchObject({
+    isError: true,
+    text: expect.stringContaining(
+      "is newer than yours: Ana made it",
+    ) as unknown,
+  });
+
+  await part.tool("publish_artifact", { path: "plan.md", id, base: 4 });
+  await writeFile(join(cwd, "plan.md"), "six\n");
+
+  expect(
+    await part.tool("publish_artifact", { path: "plan.md", id }),
+  ).toMatchObject({ isError: false, details: { version: 6 } });
 });
 
 test("a person's edit of a Markdown artifact is a new version Pi hears about without a turn", async () => {
@@ -1667,7 +1680,7 @@ test("a person's edit of a Markdown artifact is a new version Pi hears about wit
 
   // Saving over a version someone saved meanwhile asks first, naming them.
   await writeFile(join(cwd, "notes.md"), "Pi's\n");
-  await part.tool("publish_artifact", { path: "notes.md", id });
+  await part.tool("publish_artifact", { path: "notes.md", id, base: 2 });
 
   const stale = await saving(1);
 
@@ -2113,9 +2126,14 @@ async function decisionOf(setup: Awaited<ReturnType<typeof setUp>>) {
 
   const labels = async () => (await view()).history.map(({ label }) => label);
 
-  const publish = async (text: string) => {
+  const publish = async (text: string, base?: number) => {
     await writeFile(join(cwd, "decision.md"), text);
-    await part.tool("publish_artifact", { path: "decision.md", id });
+
+    await part.tool("publish_artifact", {
+      path: "decision.md",
+      id,
+      ...(base !== undefined && { base }),
+    });
   };
 
   const threads = async () =>
@@ -2498,7 +2516,7 @@ test("a person's save before Pi's opens a decided record again, without a versio
     decision: { chosen: null, writing: false },
   });
 
-  await publish(decidedRecord);
+  await publish(decidedRecord, 2);
 
   expect(await labels()).toEqual([null, null, null]);
   expect((await doc())?.status).toBe("review");
@@ -3036,7 +3054,7 @@ test("Pi suggests an edit to a Markdown artifact in a thread sent to it, and som
   const second = (await listed()).filter(({ byPi }) => byPi).at(-1);
 
   await writeFile(join(cwd, "plan.md"), "# Roadmap\n\nShip Monday.\n");
-  await part.tool("publish_artifact", { path: "plan.md", id });
+  await part.tool("publish_artifact", { path: "plan.md", id, base: 2 });
 
   const late = await t
     .as("ana")
