@@ -189,7 +189,7 @@ export function meRoutes({
     "me.setup": ({ caller }) => people.setup(caller.id),
     "me.piSetup": () =>
       piFolder !== undefined && existsSync(piFolder)
-        ? folderFiles(piFolder, "in your Pi agent folder")
+        ? folderFiles(piFolder, "in your Pi agent folder", "/")
         : null,
     "me.machine": async () =>
       people.soloUser === undefined

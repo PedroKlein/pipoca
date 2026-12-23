@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { lstatSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { join, relative as relativePath, sep } from "node:path";
 import {
   packageIdentity,
   type ProfileContent,
@@ -15,11 +15,16 @@ export const maxProfileBytes = 20 * 1024 * 1024;
 export class ProfileTooBig extends Error {}
 
 // A Profile folder's files as runners get them.
-export function folderFiles(dir: string, name: string): ProfileFiles {
+export function folderFiles(
+  dir: string,
+  name: string,
+  // Where a link may lead, the folder itself unless it is given.
+  within = dir,
+): ProfileFiles {
   const files = new Map<string, Buffer>();
   let bytes = 0;
 
-  for (const { path, size } of folderEntries(dir)) {
+  for (const { path, size } of walk(dir, realpathSync(within))) {
     bytes += size;
     if (bytes > maxProfileBytes) {
       throw tooBig(name);
@@ -31,33 +36,59 @@ export function folderFiles(dir: string, name: string): ProfileFiles {
   return encoded(files);
 }
 
+interface Entry {
+  readonly path: string;
+  readonly size: number;
+}
+
 // The paths and sizes of a Profile folder's files, leaving out what machines
-// keep. Only regular files count, so a link can't hand runners a file from
-// elsewhere on the server.
-export function folderEntries(
+// keep.
+export function folderEntries(dir: string): readonly Entry[] {
+  return [...walk(dir, realpathSync(dir))].sort((a, b) =>
+    a.path < b.path ? -1 : 1,
+  );
+}
+
+// A link that leads out of the folder it may stay in is left out, so it can't
+// hand runners a file from elsewhere on the server. So is one that is broken
+// or leads back to a folder around it.
+function* walk(
   dir: string,
-): readonly { readonly path: string; readonly size: number }[] {
-  const found: { path: string; size: number }[] = [];
+  within: string,
+  relative = "",
+  around: readonly string[] = [],
+): Generator<Entry> {
+  const folder = realpathSync(join(dir, relative));
 
-  const walk = (relative: string): void => {
-    for (const entry of readdirSync(join(dir, relative))) {
-      const path = relative === "" ? entry : `${relative}/${entry}`;
-      if (!profilePath(path)) {
-        continue;
-      }
+  if (around.includes(folder)) {
+    return;
+  }
 
-      const stats = lstatSync(join(dir, path));
-      if (stats.isDirectory()) {
-        walk(path);
-      } else if (stats.isFile()) {
-        found.push({ path, size: stats.size });
-      }
+  for (const entry of readdirSync(folder)) {
+    const path = relative === "" ? entry : `${relative}/${entry}`;
+
+    if (!profilePath(path) || !leadsInto(within, join(folder, entry))) {
+      continue;
     }
-  };
 
-  walk("");
+    const stats = statSync(join(folder, entry));
 
-  return found.sort((a, b) => (a.path < b.path ? -1 : 1));
+    if (stats.isDirectory()) {
+      yield* walk(dir, within, path, [...around, folder]);
+    } else if (stats.isFile()) {
+      yield { path, size: stats.size };
+    }
+  }
+}
+
+function leadsInto(folder: string, path: string): boolean {
+  try {
+    const inside = relativePath(folder, realpathSync(path));
+
+    return inside !== ".." && !inside.startsWith(`..${sep}`);
+  } catch {
+    return false;
+  }
 }
 
 export function tooBig(name: string): ProfileTooBig {
