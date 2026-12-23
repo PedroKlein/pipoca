@@ -13,6 +13,8 @@ const pinned: Readonly<Record<string, string>> = {
   email: "6cb2e37bcaab2b6df2fc0fd279e5ef2ad1d2cdbd14ea39e2e602486630ec10a9",
   "git-hosts":
     "9a879e77d985a760b187201ebe81baad332aefa119398178d6d53f54401146a1",
+  kubernetes:
+    "17cec78c61418f5c2d26282b82218022a07d5b03be3771dddbefd306cba1ff2e",
   local: "05f430d8d350127484d7952df9cd10c349e627d6078e3c2f65981a39b3349d29",
   logins: "fbe6a10fc6e45c850622c2aebf6db4c04ae11b9cd295f0cd359887b17edb9556",
   models: "7f296143a20f7b285cdd48e0472b671d40bc7e5f338ad4361873d734be133317",
