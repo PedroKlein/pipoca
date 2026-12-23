@@ -139,7 +139,7 @@ export function questionReplies(
         loginOf(store, person, host)?.toLowerCase() === author.toLowerCase(),
     );
 
-  // Whether a comment answered a question, and so isn't an event.
+  // Whether a comment asks or answers a question, and so isn't an event.
   return ({ name, fields }) => {
     if (name !== "comment") {
       return false;
@@ -158,7 +158,7 @@ export function questionReplies(
     // Posted as its person, one question's comment could pass for the answer
     // to another.
     if (rows.some((row) => row.comment_url === fields["url"])) {
-      return false;
+      return true;
     }
 
     for (const row of rows) {

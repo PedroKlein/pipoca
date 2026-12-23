@@ -39,7 +39,11 @@ const tracker = definePlugin({
   events: {
     issue: event({
       title: "Issue",
-      fields: Type.Object({ number: Type.Number(), title: Type.String() }),
+      fields: Type.Object({
+        number: Type.Number(),
+        title: Type.String(),
+        url: Type.Optional(Type.String()),
+      }),
     }),
   },
   actions: {
@@ -355,6 +359,38 @@ test("proposals are applied as the run's Session once its turn ends, within the 
     { state: "refused" },
     { state: "refused" },
   ]);
+});
+
+test("a comment a routine wrote doesn't start it again", async () => {
+  await using t = await started();
+
+  await save(t, "triage", {
+    title: "Triage",
+    when: onIssues,
+    do: work,
+    actions: { "tracker.comment": 1 },
+  });
+
+  const session = await t.attach((await fired(t, "triage")).sessionId ?? "");
+
+  await propose(session, "tracker.comment", { number: 7, body: "Looking." });
+  await turnEnds(t, "triage", session);
+
+  const commented = async (url: string) => {
+    tracking?.events.emit(
+      "issue",
+      { number: 7, title: "Issue 7", url },
+      { to: [person("ana")] },
+    );
+
+    await t.clock.advance("31s");
+
+    return (await t.as("ana").get<RoutineDetail>("routines/triage")).runs
+      .length;
+  };
+
+  expect(await commented("https://example.com/o/r/issues/7#c1")).toBe(1);
+  expect(await commented("https://example.com/o/r/issues/7#c2")).toBe(2);
 });
 
 test("a proposal that doesn't fit the action's schema fails and the others still apply", async () => {
