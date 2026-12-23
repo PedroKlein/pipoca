@@ -88,6 +88,47 @@ test("runners refresh one login one at a time, each seeing the last write", asyn
   );
 });
 
+test("a refreshed login is saved though the server restarts before it is", async () => {
+  await using t = await testPlugin(server, { people });
+  const ana = await runner(t, "ana");
+
+  await ana.models.modify("openai-codex", async () =>
+    Promise.resolve(oauth("t0")),
+  );
+
+  await ana.models.modify("openai-codex", async () => {
+    await t.restart();
+
+    return oauth("t1");
+  });
+
+  expect(await ana.models.read("openai-codex")).toEqual(oauth("t1"));
+});
+
+test("a login saved after its lease lapsed never undoes a newer one", async () => {
+  await using t = await testPlugin(server, { people });
+  const [first, second] = [await runner(t, "ana"), await runner(t, "ana")];
+
+  await first.models.modify("openai-codex", async () =>
+    Promise.resolve(oauth("t0")),
+  );
+
+  const late = first.models.modify("openai-codex", async () => {
+    await t.restart();
+
+    await second.models.modify("openai-codex", async () =>
+      Promise.resolve(oauth("t2")),
+    );
+
+    return oauth("t1");
+  });
+
+  expect(late).rejects.toThrow("the lease lapsed");
+  await late.catch(() => undefined);
+
+  expect(await first.models.read("openai-codex")).toEqual(oauth("t2"));
+});
+
 test("a failed refresh lets go of the login and keeps it", async () => {
   await using t = await testPlugin(server, { people });
   const { models } = await runner(t, "ana");

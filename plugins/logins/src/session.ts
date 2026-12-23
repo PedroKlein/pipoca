@@ -8,7 +8,7 @@ import {
   isHttpError,
   type McpLoginState,
   type McpLoginStore,
-  type TypedClient,
+  type SessionContext,
 } from "@pipoca/plugins";
 import { type Log, noticeType } from "@pipoca/protocol";
 import { logins } from "../plugin";
@@ -67,10 +67,13 @@ export const session = defineSession(logins, (s) => {
   });
 
   s.provide.modelCredentials(async () => ({
-    models: modelLogins(leased<Credential>(s.api, "credentials")),
-    mcp: await mcpLogins(leased<McpLoginState>(s.api, "mcp"), s.log),
+    models: modelLogins(leased<Credential>(s, "credentials")),
+    mcp: await mcpLogins(leased<McpLoginState>(s, "mcp"), s.log),
   }));
 });
+
+// About half a minute, which a server takes to restart.
+const saveAttempts = 6;
 
 interface Leased<T> {
   readonly keys: (
@@ -93,7 +96,10 @@ interface Leased<T> {
 }
 
 // One kind of login on the server, through the Session's requests to it.
-function leased<T>(api: TypedClient, kind: string): Leased<T> {
+function leased<T>(
+  { api, timer }: Pick<SessionContext, "api" | "timer">,
+  kind: string,
+): Leased<T> {
   const signal = (options?: AuthOperationOptions) =>
     options?.signal === undefined ? {} : { signal: options.signal };
 
@@ -125,6 +131,32 @@ function leased<T>(api: TypedClient, kind: string): Leased<T> {
     await api.post(`${pathOf(key)}/release`, body);
   };
 
+  // A refresh spent the stored token, so the new one is saved even if the
+  // server is restarting right now.
+  const save = async (key: string, body: Release<T>): Promise<void> => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await release(key, body);
+
+        return;
+      } catch (error) {
+        const refused = isHttpError(error) && error.status < 500;
+
+        if (refused || attempt === saveAttempts) {
+          throw error;
+        }
+
+        await new Promise<void>((resolve) => {
+          timer.after(1000 * 2 ** (attempt - 1), async () => {
+            resolve();
+
+            return Promise.resolve();
+          });
+        });
+      }
+    }
+  };
+
   return {
     keys: async (options) => api.get(kind, undefined, signal(options)),
     values: async (options) =>
@@ -140,7 +172,7 @@ function leased<T>(api: TypedClient, kind: string): Leased<T> {
         throw error;
       }
 
-      await release(key, {
+      await save(key, {
         lease,
         ...(outcome.next !== undefined && { value: outcome.next }),
       });
