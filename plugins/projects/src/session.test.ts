@@ -248,6 +248,83 @@ test("when two Sessions change one file, the later one is kept as a copy named a
   });
 });
 
+test("a shared file that grows too large stays as it was for everyone else, and the chat says so", async () => {
+  await using t = await testPlugin(server, { people });
+  const { coordinator, projectId } = await shop(t);
+  const thread = await threadOf(t, coordinator, "Docs");
+  const here = await runnerFolder();
+  const there = await runnerFolder();
+  const a = await part(coordinator, here);
+  const b = await part(thread, there);
+  const shared = join(there, "project", "data.csv");
+
+  await a.event("session_start");
+  await b.event("session_start");
+  await mkdir(join(here, "project"), { recursive: true });
+  await writeFile(join(here, "project", "data.csv"), "a,b\n");
+  await a.tool("list_project_files", { query: "" });
+  await b.tool("list_project_files", { query: "" });
+
+  expect(await contentOf(shared)).toBe("a,b\n");
+
+  await writeFile(join(here, "project", "data.csv"), "x".repeat(1025));
+  await a.tool("list_project_files", { query: "" });
+  await a.tool("list_project_files", { query: "" });
+  await b.tool("list_project_files", { query: "" });
+
+  expect(await contentOf(shared)).toBe("a,b\n");
+
+  expect(await t.as("ana").get(`projects/${projectId}/files`)).toMatchObject({
+    files: [{ path: "data.csv", size: 4 }],
+  });
+
+  const skipped = a
+    .sent()
+    .filter(
+      (message) =>
+        (message as { details: { kind: string } }).details.kind ===
+        "folder_skipped",
+    );
+
+  expect(skipped).toMatchObject([
+    {
+      content:
+        "Not shared with the Project, since files can be up to 1 KB: project/data.csv.",
+    },
+  ]);
+
+  await a.event("session_shutdown");
+  await b.event("session_shutdown");
+});
+
+test("a folder with more than 1,000 new files is shared whole", async () => {
+  await using t = await testPlugin(server, { people });
+  const { coordinator, projectId } = await shop(t);
+  const here = await runnerFolder();
+  const a = await part(coordinator, here);
+
+  await a.event("session_start");
+  // Once the first sync is over, so one sync finds every file.
+  await a.tool("list_project_files", { query: "" });
+
+  // One content, so only the asking is large and not the uploads.
+  await Promise.all(
+    Array.from({ length: 1001 }, async (_, at) =>
+      writeFile(join(here, "project", `${String(at)}.txt`), "same\n"),
+    ),
+  );
+
+  await a.tool("list_project_files", { query: "" });
+
+  const { files } = await t
+    .as("ana")
+    .get<{ files: FolderFile[] }>(`projects/${projectId}/files`);
+
+  expect(files).toHaveLength(1001);
+
+  await a.event("session_shutdown");
+});
+
 test("only Sessions in a Project get its folder", async () => {
   await using t = await testPlugin(server, { people });
   const elsewhere = await t.session({ owner: person("ana") });

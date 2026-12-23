@@ -111,6 +111,9 @@ export interface FolderFile {
 // in the folder, once the server has it.
 export const folderSaved = "folder_saved";
 
+// The notice that some files stay on this machine, shown as its text.
+export const folderSkipped = "folder_skipped";
+
 export interface FolderSavedData {
   readonly projectId: string;
   readonly files: readonly { readonly path: string; readonly size: number }[];

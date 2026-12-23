@@ -9,12 +9,13 @@ import {
 } from "@pipoca/plugins";
 import { noticeType, profilePath } from "@pipoca/protocol";
 import { projects } from "../plugin";
-import { folderSync } from "./folder-sync";
+import { folderSync, maxFiles, type Skipped } from "./folder-sync";
 import {
   bytes,
   type FolderFile,
   folderSaved,
   type FolderSavedData,
+  folderSkipped,
   type Membership,
 } from "./model";
 
@@ -104,10 +105,17 @@ function asksUnhinted({ extension, askPermission }: Context): void {
 // prompt arrives meanwhile.
 function folderTools(s: Context, projectId: string): void {
   let tell: ((files: readonly FolderFile[]) => void) | undefined;
+  let tellSkipped: ((skipped: Skipped) => void) | undefined;
 
-  const sync = folderSync(s, (files) => {
-    tell?.(files);
-  });
+  const sync = folderSync(
+    s,
+    (files) => {
+      tell?.(files);
+    },
+    (files) => {
+      tellSkipped?.(files);
+    },
+  );
 
   s.tools.define({
     name: "list_project_files",
@@ -171,6 +179,18 @@ function folderTools(s: Context, projectId: string): void {
       );
     };
 
+    tellSkipped = (files) => {
+      pi.sendMessage(
+        {
+          customType: noticeType,
+          content: skippedText(files, s.config.maxFileBytes),
+          display: true,
+          details: { plugin: projects.id, kind: folderSkipped, data: {} },
+        },
+        { triggerTurn: false },
+      );
+    };
+
     pi.on("session_start", () => {
       sync.run();
     });
@@ -187,6 +207,35 @@ function folderTools(s: Context, projectId: string): void {
       await sync.flush();
     });
   });
+}
+
+const namedSkipped = 5;
+
+function skippedText(
+  { tooLarge, tooMany }: Skipped,
+  maxFileBytes: number,
+): string {
+  const named = (paths: readonly string[]): string => {
+    const more = paths.length - namedSkipped;
+
+    return [
+      ...paths.slice(0, namedSkipped).map((path) => `project/${path}`),
+      ...(more > 0 ? [`${String(more)} more`] : []),
+    ].join(", ");
+  };
+
+  return [
+    ...(tooLarge.length > 0
+      ? [
+          `Not shared with the Project, since files can be up to ${bytes(maxFileBytes)}: ${named(tooLarge)}.`,
+        ]
+      : []),
+    ...(tooMany.length > 0
+      ? [
+          `Not shared with the Project, since its folder holds up to ${maxFiles.toLocaleString("en")} files: ${named(tooMany)}.`,
+        ]
+      : []),
+  ].join(" ");
 }
 
 // The assistant's threads build a Profile or a plugin as a folder in their

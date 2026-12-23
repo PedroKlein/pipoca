@@ -23,7 +23,13 @@ type Context = Pick<
 
 const firstRetryMs = 30_000;
 const lastRetryMs = 5 * 60_000;
-const maxFiles = 10_000;
+export const maxFiles = 10_000;
+
+export interface Skipped {
+  readonly tooLarge: readonly string[];
+  // Past the most files a folder holds.
+  readonly tooMany: readonly string[];
+}
 
 // Keeps the runner's project/ and the Project's folder on the server alike
 // (ADR 0078). base holds the hash each file had when this runner last
@@ -34,6 +40,8 @@ export function folderSync(
   s: Context,
   // What a push wrote, once the server has it.
   onWritten: (files: readonly FolderFile[]) => void,
+  // Files that stay on this runner alone, each told once.
+  onSkipped: (skipped: Skipped) => void,
 ): {
   readonly dir: string;
   readonly run: () => void;
@@ -44,6 +52,7 @@ export function folderSync(
   const incoming = join(s.folder, "project-incoming");
   const basePath = join(s.folder, "project-base.json");
   const hashes = new Map<string, { key: string; hash: string }>();
+  let told = new Set<string>();
   let base: Map<string, string> | undefined;
   let running = Promise.resolve();
   let queued = false;
@@ -88,16 +97,21 @@ export function folderSync(
     return hash;
   };
 
-  const scan = async (): Promise<Map<string, string>> => {
+  const scan = async (): Promise<{
+    readonly found: Map<string, string>;
+    readonly skipped: Skipped;
+  }> => {
     const found = new Map<string, string>();
+    const tooLarge: string[] = [];
+    const tooMany: string[] = [];
 
     const entries = await readdir(dir, {
       recursive: true,
       withFileTypes: true,
-    }).catch(() => []);
+    });
 
     for (const entry of entries) {
-      if (!entry.isFile() || found.size >= maxFiles) {
+      if (!entry.isFile()) {
         continue;
       }
 
@@ -105,11 +119,23 @@ export function folderSync(
         .split(sep)
         .join("/");
 
+      if (found.size >= maxFiles) {
+        tooMany.push(path);
+
+        continue;
+      }
+
       const info = await stat(join(dir, ...path.split("/"))).catch(
         () => undefined,
       );
 
-      if (info === undefined || info.size > s.config.maxFileBytes) {
+      if (info === undefined) {
+        continue;
+      }
+
+      if (info.size > s.config.maxFileBytes) {
+        tooLarge.push(path);
+
         continue;
       }
 
@@ -120,14 +146,30 @@ export function folderSync(
       }
     }
 
-    return found;
+    return { found, skipped: { tooLarge, tooMany } };
+  };
+
+  const tellSkipped = ({ tooLarge, tooMany }: Skipped): void => {
+    const isNew = (path: string): boolean => !told.has(path);
+
+    const news = {
+      tooLarge: tooLarge.filter(isNew),
+      tooMany: tooMany.filter(isNew),
+    };
+
+    told = new Set([...tooLarge, ...tooMany]);
+
+    if (news.tooLarge.length > 0 || news.tooMany.length > 0) {
+      onSkipped(news);
+    }
   };
 
   // Sends what changed here since the last sync. A change the server kept
   // as a conflict copy moves to the copy's name here too, so the next pull
   // brings the other Session's version under the original name.
   const push = async (known: Map<string, string>): Promise<void> => {
-    const local = await scan();
+    const { found: local, skipped } = await scan();
+    const kept = new Set([...skipped.tooLarge, ...skipped.tooMany]);
     const changes: FolderChange[] = [];
 
     for (const [path, hash] of local) {
@@ -137,10 +179,12 @@ export function folderSync(
     }
 
     for (const [path, hash] of known) {
-      if (!local.has(path)) {
+      if (!local.has(path) && !kept.has(path)) {
         changes.push({ path, hash: null, base: hash });
       }
     }
+
+    tellSkipped(skipped);
 
     if (changes.length === 0) {
       return;
@@ -172,10 +216,10 @@ export function folderSync(
       ),
     );
 
-    const kept = answer.files.filter((file) => written.has(file.path));
+    const saved = answer.files.filter((file) => written.has(file.path));
 
-    if (kept.length > 0) {
-      onWritten(kept);
+    if (saved.length > 0) {
+      onWritten(saved);
     }
 
     for (const change of changes) {
