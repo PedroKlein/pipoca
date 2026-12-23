@@ -1,6 +1,11 @@
 import type { Clock, Timer } from "@pipoca/protocol";
 import { serve, type ServeOptions } from "../serve";
-import { firstUserCookie, firstUserLogin, setupTokenOf } from "./sign-in";
+import {
+  cookieAt,
+  firstUserCookie,
+  firstUserLogin,
+  setupTokenOf,
+} from "./sign-in";
 
 // Moving the clock fires the timers it passes and waits for what they run.
 export interface TestClock extends Clock, Timer {
@@ -120,7 +125,7 @@ export function testServer(
   let signedIn: Promise<string> | undefined =
     cookie === undefined
       ? undefined
-      : Promise.resolve(cookie.replace(/-\d+=/, `-${server.url.port}=`));
+      : Promise.resolve(cookieAt(server.url, cookie));
 
   const firstUser = async (): Promise<string> => {
     signedIn ??= firstUserCookie(fetch, server.url, setupTokenOf(logs));
