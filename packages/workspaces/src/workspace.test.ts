@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import type { Workspace } from "@pipoca/protocol";
 import { gitCredentials, hostLogins } from "./credentials";
+import { gitInstalled } from "./git-installed";
 import { findCheckouts, prepareWorkspace, removeWorkspace } from "./workspace";
 
 const run = promisify(execFile);
@@ -129,6 +130,21 @@ test("finds the checkouts under a root", async () => {
   await run("git", ["init", join(nested, "node_modules", "dep")]);
 
   expect(await findCheckouts([root])).toEqual([nested, repository]);
+});
+
+test("still lists what looks like a checkout while the machine has no git", async () => {
+  await mkdir(join(root, "notes"));
+  const path = process.env["PATH"];
+  process.env["PATH"] = join(root, "no-programs");
+
+  try {
+    expect(await gitInstalled()).toBe(false);
+    expect(await findCheckouts([root])).toEqual([repository]);
+  } finally {
+    process.env["PATH"] = path;
+  }
+
+  expect(await gitInstalled()).toBe(true);
 });
 
 test("finds the worktrees of a bare repository kept in a folder's .git", async () => {

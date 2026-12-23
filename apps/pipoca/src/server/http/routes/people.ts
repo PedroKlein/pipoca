@@ -3,6 +3,7 @@ import { HttpError, NotFound } from "@pipoca/plugins";
 import { folderFiles } from "@pipoca/profiles";
 import type { Teammate } from "@pipoca/protocol";
 import type { AccessToken } from "@pipoca/people";
+import { gitInstalled } from "@pipoca/workspaces";
 import type { ApiDeps, Group } from "../deps";
 import type { Handlers } from "../router";
 
@@ -151,6 +152,10 @@ export function meRoutes({
       piFolder !== undefined && existsSync(piFolder)
         ? folderFiles(piFolder, "in your Pi agent folder")
         : null,
+    "me.machine": async () =>
+      people.soloUser === undefined
+        ? null
+        : { git: await gitInstalled(), mac: process.platform === "darwin" },
     "me.setup.update": ({ body, caller }) => {
       if ("finished" in body) {
         people.finishSetup(caller.id);

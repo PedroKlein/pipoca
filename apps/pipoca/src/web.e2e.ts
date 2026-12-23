@@ -10778,6 +10778,22 @@ test("a solo install opens on home without a wizard, and its setup steps open ov
       .getByRole("heading", { name: "What should Pi work on?" })
       .waitFor();
 
+    const git = tab.getByText("Pipoca needs git to work in a folder");
+    expect(await git.count()).toBe(0);
+
+    const programs = process.env["PATH"];
+    process.env["PATH"] = join(root, "no-programs");
+
+    try {
+      await tab.reload();
+      await git.waitFor();
+    } finally {
+      process.env["PATH"] = programs;
+    }
+
+    await tab.getByRole("button", { name: "Check again" }).click();
+    await git.waitFor({ state: "hidden" });
+
     const left = tab.getByRole("region", { name: "Finish setting up" });
     const model = left.getByRole("listitem").filter({ hasText: "a model" });
     await model.getByRole("link", { name: "Connect" }).click();

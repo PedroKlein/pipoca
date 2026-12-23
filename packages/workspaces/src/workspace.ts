@@ -657,6 +657,15 @@ async function isCommit(repository: string, ref: string): Promise<boolean> {
   );
 }
 
+class GitMissing extends Error {
+  constructor(cause: unknown) {
+    super(
+      "Pi needs git to work in a folder or repository, and this machine doesn't have it.",
+      { cause },
+    );
+  }
+}
+
 async function allowedFolder(
   path: string,
   roots: readonly string[],
@@ -714,7 +723,8 @@ const skipped = new Set(["node_modules"]);
 
 // The git checkouts in and under the listed roots, a few levels deep. A
 // checkout's own subfolders aren't searched, but those of a folder whose .git
-// is a bare repository are, since its worktrees sit there.
+// is a bare repository are, since its worktrees sit there. Without git, every
+// folder that looks like a checkout is listed, for once git is installed.
 export async function findCheckouts(
   roots: readonly string[],
 ): Promise<string[]> {
@@ -725,7 +735,9 @@ export async function findCheckouts(
 
     if (
       entries.some(({ name }) => name === ".git") &&
-      (await isCheckout(dir).catch(() => false))
+      (await isCheckout(dir).catch(
+        (error: unknown) => error instanceof GitMissing,
+      ))
     ) {
       found.push(dir);
 
@@ -1176,14 +1188,15 @@ async function gitWith(
       });
     }
 
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      throw new Error(
-        "Pi needs git to work in a folder or repository, and this machine doesn't have it.",
-        { cause: error },
-      );
-    }
-
     const stderr = (error as { stderr?: string }).stderr?.trim() ?? "";
+
+    // A Mac has a git that only asks to install the developer tools.
+    if (
+      (error as NodeJS.ErrnoException).code === "ENOENT" ||
+      stderr.startsWith("xcode-select:")
+    ) {
+      throw new GitMissing(error);
+    }
 
     throw new Error(
       `git ${args[0] ?? ""} failed: ${stderr === "" ? String(error) : stderr}`,
