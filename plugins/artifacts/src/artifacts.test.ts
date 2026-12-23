@@ -2830,6 +2830,52 @@ test("an HTML page is edited in place too, while CSV and images still version on
   ).toMatchObject({ versions: 2, living: false, named: 2 });
 });
 
+test("an approval, a decision and a named version count only for the text they were given on", async () => {
+  const setup = await setUp();
+  const { t } = setup;
+  const { id } = await shared(setup);
+
+  const answer = async (
+    who: string,
+    method: string,
+    path: string,
+    body: unknown,
+  ): Promise<readonly [number, string]> => {
+    const response = await t.as(who).raw(`artifacts/${id}/${path}`, {
+      method,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+    return [response.status, await response.text()];
+  };
+
+  await answer("ana", "PUT", "doc", { type: "design" });
+  await answer("ana", "PUT", "reviewers", { reviewers: ["Bo"] });
+  await t.as("ana").post(`artifacts/${id}/versions`, { text: "# New\n" });
+
+  const late = [
+    await answer("bo", "PUT", "review", { verdict: "approved", base: 1 }),
+    await answer("ana", "PUT", "status", { status: "decided", base: 1 }),
+    await answer("ana", "POST", "label", { label: "Sent", base: 1 }),
+  ];
+
+  expect(late.map(([status]) => status)).toEqual([409, 409, 409]);
+  expect(late[0]?.[1]).toContain("Ana changed the text since you opened it");
+
+  const view = await t.as("ana").get<ArtifactView>(`artifacts/${id}`);
+
+  expect(view.history.map(({ label }) => label)).toEqual([null, null]);
+  expect(view.doc?.reviewers).toMatchObject([{ verdict: null }]);
+
+  const [status] = await answer("bo", "PUT", "review", {
+    verdict: "approved",
+    base: 2,
+  });
+
+  expect(status).toBe(200);
+});
+
 test("a Markdown doc is edited in place, and a save becomes a version only when it's approved, decided or named", async () => {
   const setup = await setUp();
   const { t, cwd, part } = setup;

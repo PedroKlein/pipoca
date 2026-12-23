@@ -54,6 +54,7 @@ function SaveVersionForm({
 }): ReactElement {
   const api = useApi(plugin);
   const [label, setLabel] = useState("");
+  const [base] = useState(artifact.versions);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
 
@@ -65,7 +66,7 @@ function SaveVersionForm({
         setProblem(undefined);
 
         void api
-          .post(`artifacts/${artifact.id}/label`, { label })
+          .post(`artifacts/${artifact.id}/label`, { label, base })
           .then(() => {
             onSaved(label.trim());
           })

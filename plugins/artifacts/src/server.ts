@@ -759,6 +759,16 @@ export const server = defineServer(
     const byOf = (author: string): string =>
       author.startsWith("user:") ? nameOf(author.slice("user:".length)) : "Pi";
 
+    // A verdict counts for the text the person had in front of them.
+    const onShown = (base: number | undefined, latest: VersionRow): void => {
+      onLatest(
+        base,
+        latest,
+        () =>
+          `${byOf(latest.author)} changed the text since you opened it. Read what's new first.`,
+      );
+    };
+
     // What each version's file says it is, and the options it gives a
     // decision, read once.
     const marks = new Map<
@@ -1764,6 +1774,7 @@ export const server = defineServer(
         auth: "person",
         body: Type.Object({
           label: Type.String({ minLength: 1, maxLength: 80 }),
+          base: Type.Optional(Type.Integer()),
         }),
         changes: ["artifacts"],
       },
@@ -1775,6 +1786,8 @@ export const server = defineServer(
         if (!lives(artifact)) {
           throw new BadRequest("only a Markdown doc's edits are named");
         }
+
+        onShown(body.base, head);
 
         if (label === "") {
           throw new BadRequest("name the version");
@@ -1835,13 +1848,20 @@ export const server = defineServer(
           // false makes the text as it is the version decided, without
           // asking Pi.
           ask: Type.Optional(Type.Boolean()),
+          base: Type.Optional(Type.Integer()),
         }),
         changes: ["artifacts"],
       },
       async ({ caller, params, body }) => {
         const artifact = steered(params.id, caller);
-        const latest = versionOf(artifact);
+        const { number: read } = versionOf(artifact);
         const decision = (await docOf(artifact, null))?.decision;
+        const latest = versionOf(artifact);
+
+        if (body.status === "decided") {
+          onShown(body.base ?? read, latest);
+        }
+
         const options = decision?.options ?? [];
 
         const kept = decision?.chosen ?? undefined;
@@ -2049,11 +2069,16 @@ export const server = defineServer(
       "artifacts/:id/review",
       {
         auth: "person",
-        body: Type.Object({ verdict: StringEnum(["approved", "changes"]) }),
+        body: Type.Object({
+          verdict: StringEnum(["approved", "changes"]),
+          base: Type.Optional(Type.Integer()),
+        }),
         changes: ["artifacts"],
       },
       ({ caller, params, body }) => {
         const artifact = theirs(params.id, caller);
+
+        onShown(body.base, versionOf(artifact));
 
         const changed = store.run(
           "update artifacts_reviewers set verdict = ? where artifact_id = ? and user_id = ?",

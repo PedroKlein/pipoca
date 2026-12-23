@@ -4756,7 +4756,7 @@ test("a design doc says so, shows its status and reviewers, and a reviewer appro
     {
       url: "/api/ext/artifacts/artifacts/a1/review",
       method: "PUT",
-      body: { verdict: "approved" },
+      body: { verdict: "approved", base: 1 },
     },
   ]);
 
@@ -4993,7 +4993,7 @@ test("whoever steers marks a decision record Decided on the option most voted fo
   expect(putsOf(asked)[0]).toEqual({
     url: "/api/ext/artifacts/artifacts/a1/status",
     method: "PUT",
-    body: { status: "decided", option: "B" },
+    body: { status: "decided", option: "B", base: 1 },
   });
 
   const tied = await openDecision(
@@ -6031,7 +6031,7 @@ test("a Markdown doc lists its versions, then its edits by person and hour, name
 
   expect(asked.find(({ url }) => url.endsWith("/a1/label"))).toMatchObject({
     method: "POST",
-    body: { label: "Sent to legal" },
+    body: { label: "Sent to legal", base: expect.any(Number) as number },
   });
 
   // Once it's a version, the menu offers no Save version.
