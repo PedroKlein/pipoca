@@ -149,3 +149,44 @@ test("sends a tool result again on the next stream until the host acknowledges i
 
   expect((await next).data).toMatchObject({ type: "tool_result", id: "c2" });
 });
+
+test("sends a person's message again when the connection it went out on was already dead", async () => {
+  const { token, assigned } = await claimed();
+
+  const say = async (text: string): Promise<number> =>
+    (
+      await server.api(`/api/sessions/${assigned.sessionId}/commands`, {
+        body: { type: "message", text, delivery: "steer" },
+      })
+    ).status;
+
+  const reached = firstOn(token, assigned);
+  await say("hello");
+  await call(token, assigned, "acks", { seq: Number((await reached).id) });
+
+  const stream = await fetch(
+    new URL(
+      `/runner/sessions/${assigned.sessionId}/commands?generation=${String(assigned.generation)}`,
+      server.url,
+    ),
+    { headers: runnerHeaders(token) },
+  );
+
+  expect(await say("fix the login bug")).toBe(202);
+
+  const again = await firstOn(token, assigned);
+  await stream.body?.cancel();
+
+  expect(again.data).toMatchObject({
+    type: "message",
+    text: "fix the login bug",
+    delivery: "steer",
+  });
+
+  await call(token, assigned, "acks", { seq: Number(again.id) });
+
+  const next = firstOn(token, assigned);
+  await say("thanks");
+
+  expect((await next).data).toMatchObject({ type: "message", text: "thanks" });
+});
