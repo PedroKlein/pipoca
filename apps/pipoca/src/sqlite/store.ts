@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { chmodSync, closeSync, mkdirSync, openSync } from "node:fs";
 import { dirname } from "node:path";
 import { type Clock, systemClock } from "@pipoca/protocol";
 import type { CredentialStore, EnvironmentStore } from "@pipoca/environments";
@@ -46,6 +46,19 @@ function schemaOf({ name, schema, migrations = [] }: DeclaredTables): Schema[] {
   return schema === undefined ? [] : [{ owner: name, sql: schema, migrations }];
 }
 
+// SQLite gives the files it adds beside a database the database's own mode.
+function keepPrivate(path: string): void {
+  closeSync(openSync(path, "a", 0o600));
+
+  for (const file of [path, `${path}-wal`, `${path}-shm`]) {
+    try {
+      chmodSync(file, 0o600);
+    } catch {
+      // It isn't there, or another user owns it and only they can change it.
+    }
+  }
+}
+
 export function openStore(
   path: string,
   secretKey?: Buffer,
@@ -54,7 +67,8 @@ export function openStore(
   plugins: readonly DeclaredTables[] = [],
 ): Store {
   if (path !== ":memory:") {
-    mkdirSync(dirname(path), { recursive: true });
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    keepPrivate(path);
   }
 
   const box = new SecretBox(
