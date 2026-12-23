@@ -248,5 +248,9 @@ create table routines_firings (
 ) strict;
 create index routines_firings_key on routines_firings (coalesce(owner_user_id, ''), name, trigger, key, heard_at);
 `,
+    // How much of its Session's transcript a run's spend counts.
+    `
+alter table routines_runs add column priced_lines integer not null default 0;
+`,
   ],
 });

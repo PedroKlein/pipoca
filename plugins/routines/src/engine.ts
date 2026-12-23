@@ -240,6 +240,7 @@ interface RunRow {
   // Since when it waits for a person, and how long it ran before.
   readonly waiting_since: number | null;
   readonly ran_ms: number;
+  readonly priced_lines: number;
   // Who its questions are for, by id, as JSON.
   readonly asked_for: string | null;
   // How its agent asked to end it while an approval was still to come.
@@ -331,6 +332,13 @@ interface RunId {
 interface Unended extends RunId {
   // How many transcript lines its turn ended with.
   readonly end?: number;
+  readonly since: number;
+}
+
+interface Unpriced {
+  readonly sessionId: string;
+  // How many transcript lines the turn ended with.
+  readonly end: number;
   readonly since: number;
 }
 
@@ -1225,6 +1233,7 @@ export function routinesEngine(context: Context): Routines {
       dry: fired.dryRun === true ? 1 : 0,
       waiting_since: null,
       ran_ms: 0,
+      priced_lines: 0,
       asked_for: null,
       ending: null,
       depth: fired.depth ?? 0,
@@ -2213,16 +2222,60 @@ export function routinesEngine(context: Context): Routines {
     sessions.archive(run.session_id);
   });
 
-  // What a run's agent spends, from the usage plugin's record of model
-  // calls (ADR 0066). Only team work goes through the key proxy today, so
-  // a personal routine's runs spend nothing here until usage counts them.
+  // What a run's agent spends in team work, from the usage plugin's record
+  // of model calls (ADR 0066).
   context.events.on(usage.events.spent, ({ fields }) => {
     const [run] = runsOf("session_id = ?", fields.sessionId);
+
+    if (run !== undefined) {
+      spend(run, fields.cost);
+    }
+  });
+
+  // Personal work reaches its models without the server, so its cost is
+  // what Pi wrote in the transcript, which can arrive after TurnEnded.
+  const price = ({ sessionId, end: lines, since }: Unpriced): void => {
+    const runs = runsOf("session_id = ?", sessionId);
+    const [run] = runs;
 
     if (run === undefined) {
       return;
     }
 
+    if (
+      context.transcript.length(sessionId) < lines &&
+      clock.now() < since + transcriptWaitLimitMs
+    ) {
+      schedule.at(`price:${sessionId}`, clock.now() + transcriptWaitMs, {
+        sessionId,
+        end: lines,
+        since,
+      } satisfies Unpriced);
+
+      return;
+    }
+
+    const cost = context.transcript.cost(sessionId, {
+      sinceLine: Math.max(...runs.map((each) => each.priced_lines)),
+      end: lines,
+    });
+
+    store.run(
+      "update routines_runs set priced_lines = ? where id = ?",
+      lines,
+      run.id,
+    );
+
+    if (cost > 0) {
+      spend(run, cost);
+    }
+  };
+
+  schedule.on("price:", (payload) => {
+    price(payload as Unpriced);
+  });
+
+  const spend = (run: RunRow, cost: number): void => {
     const owner = owners.fromSql(run.owner_user_id);
     const each = loaded.get(idOf(owner, run.name));
     const day = dayOf(clock.now(), zoneOf(each?.routine));
@@ -2244,7 +2297,7 @@ export function routinesEngine(context: Context): Routines {
       run.owner_user_id,
       run.name,
       day,
-      Math.round(fields.cost * microsPerUnit),
+      Math.round(cost * microsPerUnit),
     );
 
     if (each !== undefined && pausedOf(owner, run.name) === null) {
@@ -2252,7 +2305,7 @@ export function routinesEngine(context: Context): Routines {
     }
 
     changed();
-  });
+  };
 
   // A pull request from a run's branch is the run's (ADR 0076). The
   // routines plugin records the ones it opens itself the same way.
@@ -2420,6 +2473,14 @@ export function routinesEngine(context: Context): Routines {
   context.events.on("TurnEnded", async ({ session, transcriptLength }) => {
     if (session.plugin?.id !== "routines") {
       return;
+    }
+
+    if (session.ownedBy !== "team" && transcriptLength !== undefined) {
+      price({
+        sessionId: session.id,
+        end: transcriptLength,
+        since: clock.now(),
+      });
     }
 
     await settleProposals(session.id);
