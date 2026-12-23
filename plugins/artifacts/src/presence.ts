@@ -173,8 +173,7 @@ export function presentations({
   readonly end: (
     artifact: string,
     by: { readonly person: string; readonly page: string },
-    over: boolean,
-  ) => boolean;
+  ) => void;
   readonly drop: (artifact: string) => void;
   readonly get: (artifact: string) => Presented | undefined;
 } {
@@ -202,7 +201,9 @@ export function presentations({
     move: (artifact, shown, over) => {
       const was = get(artifact);
 
-      if (was !== undefined && was.person !== shown.person && !over) {
+      const theirs = was?.person === shown.person && was.page === shown.page;
+
+      if (was !== undefined && !theirs && !over) {
         return false;
       }
 
@@ -226,20 +227,12 @@ export function presentations({
 
       return true;
     },
-    end: (artifact, { person, page }, over) => {
+    end: (artifact, { person, page }) => {
       const was = get(artifact);
 
-      if (was === undefined) {
-        return true;
-      }
-
-      if (was.person === person ? was.page === page : over) {
+      if (was?.person === person && was.page === page) {
         drop(artifact);
-
-        return true;
       }
-
-      return was.person === person;
     },
     drop,
     get,

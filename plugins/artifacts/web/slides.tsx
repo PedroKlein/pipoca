@@ -913,10 +913,12 @@ export function useShared(
   id: string,
   shown:
     (At & { readonly version: number; readonly blank: boolean }) | undefined,
+  onTaken: () => void,
 ): string | undefined {
   const api = useApi(plugin);
   const [page] = useState(() => crypto.randomUUID());
   const queue = useRef(Promise.resolve());
+  const started = useRef(false);
   const [problem, setProblem] = useState<{ on: string; text: string }>();
 
   const on =
@@ -953,8 +955,10 @@ export function useShared(
             slide: Number(slide),
             step: Number(step),
             blank: blank === "true",
+            over: !started.current,
           });
 
+          started.current = true;
           setProblem(undefined);
         } catch (error) {
           setProblem({ on, text: errorText(error) });
@@ -962,6 +966,10 @@ export function useShared(
           if (isHttpError(error) && error.status < 500) {
             over = true;
             clearInterval(every);
+
+            if (started.current && error.status === 409) {
+              onTaken();
+            }
           }
         }
       });
@@ -975,7 +983,7 @@ export function useShared(
       over = true;
       clearInterval(every);
     };
-  }, [api, id, live, on, page, send]);
+  }, [api, id, live, on, onTaken, page, send]);
 
   useEffect(() => {
     if (!live) {
@@ -984,6 +992,8 @@ export function useShared(
 
     return () => {
       send(async () => {
+        started.current = false;
+
         await api
           .delete(`artifacts/${id}/presenting?page=${page}`)
           .catch(() => undefined);

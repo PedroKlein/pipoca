@@ -8323,7 +8323,14 @@ test("Present shows the slide, the next one, the notes and a timer against the t
 
     expect(shares()).toEqual([
       "GET presenting",
-      { page: first.page, version: 1, slide: 0, step: 0, blank: false },
+      {
+        page: first.page,
+        version: 1,
+        slide: 0,
+        step: 0,
+        blank: false,
+        over: true,
+      },
     ]);
 
     expect(presenter()?.getAttribute("data-theme")).toBe("dark");
@@ -8353,7 +8360,7 @@ test("Present shows the slide, the next one, the notes and a timer against the t
     pressKey("ArrowRight");
     await drawn(() => shares().length > 2);
 
-    expect(shares().at(-1)).toMatchObject({ slide: 1, step: 0 });
+    expect(shares().at(-1)).toMatchObject({ slide: 1, step: 0, over: false });
     expect(presenter()?.textContent).toContain("Lead with the p95.");
 
     const sent = shares().length;
@@ -8546,6 +8553,53 @@ test("Present waits while someone else presents, unless you steer, and a refused
 
     expect(puts()).toBe(1);
   }
+});
+
+test("the presenter's view closes once someone else takes over", async () => {
+  const asked: Served[] = [];
+  const served = serving(deckArtifact(), asked);
+  let puts = 0;
+
+  const page = renderPart(
+    web,
+    "overlay",
+    {},
+    {
+      hash: "#session-1?artifact=a1",
+      fetch: async (url, init) => {
+        if (url.endsWith("/presenting") && init?.method === "PUT") {
+          puts += 1;
+
+          return puts === 1
+            ? Response.json({ presenting: null })
+            : Response.json(
+                { error: "presenting", message: "Bo is presenting it." },
+                { status: 409 },
+              );
+        }
+
+        return served(url, init);
+      },
+    },
+  );
+
+  await opened(asked);
+  deckFrame(page).tell({ pipoca: "deck", slides: deckSlides });
+
+  act(() => {
+    named(page, "Present")?.click();
+  });
+
+  const presenter = (): Element | null =>
+    page.querySelector("[aria-label='Presenter view']");
+
+  await drawn(() => puts === 1);
+  expect(presenter()).not.toBeNull();
+
+  pressKey("ArrowRight");
+  await drawn(() => presenter() === null);
+
+  expect(puts).toBe(2);
 });
 
 test("people who open a deck while it's presented follow the presenter's slide, until they move on their own", async () => {
