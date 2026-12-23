@@ -100,6 +100,45 @@ function createHandler(
   }).handle;
 }
 
+test("goes on checking for idle Sessions after a check fails", async () => {
+  const store = openStore(":memory:", undefined, noProfiles);
+  const logged: string[] = [];
+  const checks: (() => Promise<void>)[] = [];
+
+  const { environments } = domainsOf(store);
+
+  const failing: Pick<Environments, "all"> = {
+    all: () => {
+      throw new Error("database is locked");
+    },
+  };
+
+  const sessions = new Sessions(
+    store.sessions,
+    Object.assign(Object.create(environments) as Environments, failing),
+    {
+      log: (message, fields) => {
+        logged.push(`${message} ${JSON.stringify(fields)}`);
+      },
+      timer: {
+        after: (_ms, fire) => {
+          checks.push(fire);
+
+          return () => undefined;
+        },
+      },
+    },
+  );
+
+  await checks[0]?.();
+
+  expect(checks).toHaveLength(2);
+  expect(logged.join()).toContain("database is locked");
+
+  sessions.close();
+  store.close();
+});
+
 test("reports unhealthy when the database can't be read, keeping why in the log", async () => {
   const store = openStore(":memory:", undefined, noProfiles);
   const logged: string[] = [];
