@@ -145,11 +145,17 @@ export function PiViewNotice({
   );
 }
 
-// Why a Session didn't start, in full, and a way to start it again in place.
+// An error written for people, rather than what a program printed.
+const sentence = /^[A-Z][^\n]{0,240}\.$/;
+
+// Why a Session didn't start, and a way to start it again in place unless its
+// first message is back in the box below.
 export function StartFailedNotice({
   session,
+  startsOver,
 }: {
   readonly session: Session;
+  readonly startsOver: boolean;
 }): ReactElement | null {
   const retry = useAction(async () =>
     request("sessions.restart", { params: { id: session.id } }),
@@ -159,24 +165,36 @@ export function StartFailedNotice({
     return null;
   }
 
+  const plain = session.error !== null && sentence.test(session.error);
+
   return (
     <div className="mx-auto w-full max-w-chat px-4 pb-2">
       <Notice
         tone="failed"
         title="This Session couldn't start"
         action={
-          <Button
-            disabled={retry.pending}
-            onClick={() => {
-              void retry.run();
-            }}
-          >
-            <Icon name="rotate-ccw" />
-            Retry
-          </Button>
+          startsOver ? undefined : (
+            <Button
+              disabled={retry.pending}
+              onClick={() => {
+                void retry.run();
+              }}
+            >
+              <Icon name="rotate-ccw" />
+              Retry
+            </Button>
+          )
         }
       >
-        {session.error !== null && (
+        {plain && <p>{session.error}</p>}
+        {startsOver && (
+          <p>
+            {session.firstMessage !== null &&
+              "Your task is back in the box below. "}
+            Pick another folder there, or try again.
+          </p>
+        )}
+        {session.error !== null && !plain && (
           <Code
             wrap
             label="Start error"

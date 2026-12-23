@@ -126,19 +126,21 @@ export function recentPlaces(
   const places = [...sessions]
     .filter((session) => session.environmentId === environmentId)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .flatMap(({ workspace }) => {
-      switch (workspace.kind) {
-        case "folder":
-        case "worktree":
-          return [workspace.path];
-        case "clone":
-          return [workspace.repository];
-        case "repositories":
-          return workspace.repositories.map(({ repository }) => repository);
-      }
-    });
+    .flatMap(({ workspace }) => placesOf(workspace));
 
   return [...new Set(places)].slice(0, 5);
+}
+
+export function placesOf(workspace: Workspace): readonly string[] {
+  switch (workspace.kind) {
+    case "folder":
+    case "worktree":
+      return [workspace.path];
+    case "clone":
+      return [workspace.repository];
+    case "repositories":
+      return workspace.repositories.map(({ repository }) => repository);
+  }
 }
 
 export function checkoutName(repository: string): string | undefined {

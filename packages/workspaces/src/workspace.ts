@@ -662,11 +662,21 @@ async function allowedFolder(
   roots: readonly string[],
 ): Promise<string> {
   const folder = absolute(path);
-  if (!(await allowed(folder, roots))) {
-    throw new Error(`folder not allowed: ${path}`);
+
+  if (await allowed(folder, roots)) {
+    return folder;
   }
 
-  return folder;
+  // Only a folder under a shared one is said to be missing, so nobody can
+  // ask what else is on the machine.
+  if (
+    roots.some((root) => inside(absolute(root), folder)) &&
+    !(await exists(folder))
+  ) {
+    throw new Error(`The folder ${path} isn't there any more.`);
+  }
+
+  throw new Error(`This machine doesn't share the folder ${path} with Pipoca.`);
 }
 
 // A folder is allowed when it is a listed root or inside one. Symlinks are
@@ -1164,6 +1174,13 @@ async function gitWith(
       throw new Error(`git ${args[0] ?? ""} failed: ${cwd} does not exist`, {
         cause: error,
       });
+    }
+
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error(
+        "Pi needs git to work in a folder or repository, and this machine doesn't have it.",
+        { cause: error },
+      );
     }
 
     const stderr = (error as { stderr?: string }).stderr?.trim() ?? "";

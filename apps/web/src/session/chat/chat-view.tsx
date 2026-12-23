@@ -159,9 +159,10 @@ export function ChatView({
           <TerminalText text={feed.header} />
         </header>
       )}
-      {shown.length === 0 && !live && feed.session && (
-        <Greeting place={place} />
-      )}
+      {shown.length === 0 &&
+        !live &&
+        feed.session &&
+        feed.session.status !== "failed" && <Greeting place={place} />}
       <ol
         ref={content}
         id={chatId}

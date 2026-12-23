@@ -2476,7 +2476,10 @@ test("marks a session failed when its folder is not listed", async () => {
     await server.api(`/api/sessions/${session.id}`)
   ).json()) as Session;
 
-  expect(stored.error).toContain(`folder not allowed: ${unlisted}`);
+  expect(stored.error).toBe(
+    `This machine doesn't share the folder ${unlisted} with Pipoca.`,
+  );
+
   await rm(unlisted, { recursive: true });
 });
 

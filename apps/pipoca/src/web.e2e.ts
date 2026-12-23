@@ -1604,6 +1604,45 @@ test("starts a session from home, and remembers a switch to the assistant", asyn
   await task.waitFor();
 }, 30_000);
 
+test("gives the task of a Session that couldn't start back, to start it somewhere else", async () => {
+  const gone = join(root, "moved-away");
+
+  faux.setResponses([fauxAssistantMessage([fauxText("tests are green")])]);
+  await page.goto(server.url.href);
+  await page.getByRole("button", { name: "New session" }).click();
+  const create = page.locator("form#create");
+
+  await pickWorkspace(create, gone);
+  await create.getByLabel("What should Pi do?").fill("Fix the failing tests");
+  await create.getByRole("button", { name: "Start session" }).click();
+
+  const notice = page
+    .getByRole("alert")
+    .filter({ hasText: "This Session couldn't start" });
+
+  await notice.getByText(`The folder ${gone} isn't there any more.`).waitFor();
+
+  const listed = page.locator("#sessions").getByText("moved-away");
+  await listed.first().waitFor();
+
+  const failed = page.url();
+  const again = page.locator("#session form");
+  const task = again.getByLabel("What should Pi do?");
+
+  expect(await task.inputValue()).toBe("Fix the failing tests");
+
+  await pickWorkspace(again, root);
+  await again.getByRole("button", { name: "Try again" }).click();
+
+  await page
+    .locator('#chat li[data-role="assistant"]', { hasText: "tests are green" })
+    .waitFor();
+
+  expect(page.url()).not.toBe(failed);
+
+  await listed.waitFor({ state: "detached" });
+}, 30_000);
+
 test("starts a session in an empty folder when the New session form picks none", async () => {
   faux.setResponses([fauxAssistantMessage([fauxText("blank slate")])]);
   await page.goto(server.url.href);
@@ -4355,7 +4394,7 @@ test("archives a session, shows it only with archived sessions and unarchives it
   expect(await page.locator("#prompt").isVisible()).toBe(true);
 }, 30_000);
 
-test("shows why a session didn't start in full and starts it again on Retry", async () => {
+test("shows why a session didn't start in full and starts it again", async () => {
   const kit = join(root, "retry-kit");
 
   const post = async <T>(path: string, body: unknown): Promise<T> =>
@@ -4416,7 +4455,7 @@ test("shows why a session didn't start in full and starts it again on Retry", as
     "export default () => {};",
   );
 
-  await notice.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("button", { name: "Try again" }).click();
   await page.locator("#status", { hasText: "idle" }).waitFor();
 
   expect(await notice.count()).toBe(0);

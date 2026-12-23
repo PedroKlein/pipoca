@@ -84,7 +84,10 @@ test("refuses folders the provider does not list", async () => {
       noLog,
     );
 
-    expect(prepared).rejects.toThrow(`folder not allowed: ${repository}`);
+    expect(prepared).rejects.toThrow(
+      `This machine doesn't share the folder ${repository} with Pipoca.`,
+    );
+
     await prepared.catch(() => undefined);
   }
 
@@ -115,7 +118,7 @@ test("refuses a symlink inside a root that leads out of it", async () => {
     noLog,
   );
 
-  expect(prepared).rejects.toThrow("folder not allowed");
+  expect(prepared).rejects.toThrow("doesn't share the folder");
   await prepared.catch(() => undefined);
 });
 
@@ -541,6 +544,40 @@ test("drops a stale clone and continues the branch another machine pushed when t
   expect(await readFile(join(other, "notes.txt"), "utf8")).toBe(
     "work in progress\n",
   );
+});
+
+test("says when a folder it shares is gone", async () => {
+  const gone = join(root, "gone");
+
+  const prepared = prepareWorkspace(
+    { kind: "worktree", path: gone, branch: "pipoca/s1" },
+    { dir: join(root, "workspaces", "s1"), folders: [root] },
+    noLog,
+  );
+
+  expect(prepared).rejects.toThrow(`The folder ${gone} isn't there any more.`);
+  await prepared.catch(() => undefined);
+});
+
+test("says when the machine has no git", async () => {
+  const path = process.env["PATH"];
+  process.env["PATH"] = join(root, "no-programs");
+
+  try {
+    const prepared = prepareWorkspace(
+      { kind: "worktree", path: repository, branch: "pipoca/s1" },
+      { dir: join(root, "workspaces", "s1"), folders: [root] },
+      noLog,
+    );
+
+    expect(prepared).rejects.toThrow(
+      "Pi needs git to work in a folder or repository, and this machine doesn't have it.",
+    );
+
+    await prepared.catch(() => undefined);
+  } finally {
+    process.env["PATH"] = path;
+  }
 });
 
 test("fails with git's error and leaves no directory behind", async () => {
