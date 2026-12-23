@@ -122,6 +122,7 @@ export const server = defineServer(
     const runners = provide.runners({
       kind: { label: "This machine", icon: "monitor" },
       starts: (environment) => settings.get(environment.id) !== undefined,
+      oneRunner: true,
     });
 
     const start = (environment: Environment, own: LocalSettings): void => {

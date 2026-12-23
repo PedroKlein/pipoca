@@ -184,6 +184,8 @@ const runnersFrom = Type.Object({
   // False when its runners share no folders, so Sessions there work only in
   // repositories.
   sharesFolders: Type.Optional(Type.Boolean()),
+  // True when it starts no second runner once the first is full.
+  oneRunner: Type.Optional(Type.Boolean()),
 });
 
 export type RunnersFrom = Wire<typeof runnersFrom>;

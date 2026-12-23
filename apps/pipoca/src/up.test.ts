@@ -313,7 +313,12 @@ test("runs runners on its own machine only in a solo install, which signs no one
       team: "off",
       solo: "on",
       soloSignIn: "off",
-      runnersFrom: { plugin: "local", label: "This machine", icon: "monitor" },
+      runnersFrom: {
+        plugin: "local",
+        label: "This machine",
+        icon: "monitor",
+        oneRunner: true,
+      },
     });
   } finally {
     await team.close();

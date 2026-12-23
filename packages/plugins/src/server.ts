@@ -545,6 +545,9 @@ export interface RunnerProvider {
   // False when its runners share no folder of a machine, such as pods, so
   // their Sessions work only in repositories.
   readonly sharesFolders?: boolean;
+  // True when it starts at most one runner for an Environment, so idle
+  // Sessions there sleep to make room for ones that wait.
+  readonly oneRunner?: boolean;
   // The server then runs no runner of its own, such as in a cluster where
   // its Sessions would share the server's files.
   readonly replacesServerRunner?: boolean;
