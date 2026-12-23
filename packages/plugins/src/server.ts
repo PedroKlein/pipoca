@@ -400,6 +400,9 @@ export interface Sessions {
   ) => readonly Session[];
   readonly archive: (id: string) => void;
   readonly unarchive: (id: string) => void;
+  // Messages that wait for one Session go to another, such as the one that
+  // replaces it.
+  readonly handOver: (from: string, to: string) => void;
   // Clones a repository into the Session's workspace: it restarts once its
   // turn ends, with its chat, and Pi then hears of it as a new turn (ADR
   // 0086). Throws, saying why, when the workspace can't take it.

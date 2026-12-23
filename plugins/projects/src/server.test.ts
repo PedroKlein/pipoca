@@ -364,6 +364,38 @@ test("a fresh coordinator takes over with a handoff once Pi compacts", async () 
   expect(project?.coordinatorState).not.toBe("archived");
 });
 
+test("messages that wait for a coordinator go to the fresh one that replaces it", async () => {
+  const s = await started();
+  await using _ = s.t;
+
+  await s.coordinator.online(false);
+
+  for (const text of ["Which shop first?", "And in what color?"]) {
+    const sent = await s.t
+      .as("ana")
+      .raw(`/api/sessions/${s.coordinator.id}/commands`, {
+        method: "POST",
+        body: JSON.stringify({ type: "message", text }),
+      });
+
+    expect(sent.status).toBe(202);
+  }
+
+  const fresh = await s.t
+    .as("ana")
+    .post<ProjectView>(`projects/${s.project.id}/fresh`);
+
+  const coordinator = await s.t.attach(fresh.coordinatorId);
+
+  const told = await until(() => {
+    const texts = coordinator.delivered().map(({ text }) => text);
+
+    return texts.length >= 2 ? texts : undefined;
+  });
+
+  expect(told).toEqual(["Which shop first?", "And in what color?"]);
+});
+
 test("a team Project has no owner and every person sees it", async () => {
   const s = await started({ team: true });
   await using _ = s.t;

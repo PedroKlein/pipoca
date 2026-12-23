@@ -66,6 +66,9 @@ export function sessionsFor(
     unarchive: (id) => {
       settle(sessions.unarchive(ownedHere(id)), "unarchived");
     },
+    handOver: (from, to) => {
+      sessions.handOver(ownedHere(from), ownedHere(to));
+    },
     addRepository: (id, repository) => {
       const added = sessions.addRepository(
         id,

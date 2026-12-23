@@ -194,6 +194,25 @@ export class Outbox {
     }
   }
 
+  // What no host took yet goes to another Session, after what waits there.
+  // An answer to a tool call is only for the Session that made it.
+  handOver(from: string, to: string): void {
+    for (const { seq, sent: _, ...message } of this.#store.unsent(from)) {
+      if (message.kind === "tool_result") {
+        continue;
+      }
+
+      this.#store.remove(seq);
+
+      this.#store.add(
+        { ...message, sessionId: to },
+        this.#clock.now() - keepKeysMs,
+      );
+    }
+
+    this.flush(to);
+  }
+
   drop(
     sessionId: string,
     reason: Exclude<Delivery, "sent" | "kept" | "waits">,
