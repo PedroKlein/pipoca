@@ -51,4 +51,5 @@ Settings > Notifications turns on notifications for one device. The server, thro
 
 - On an iPhone, add Pipoca to the Home Screen and turn notifications on from there.
 - The server sends only to the push services browsers use (Google, Mozilla, Apple, Microsoft), with a key it makes on first start, so it has to reach them.
+- The desktop app's window can't show notifications yet. Open the same server in a browser and turn them on there.
 - A browser without push still gets a notification while a Pipoca tab is open, after **Notify me** in the sidebar.

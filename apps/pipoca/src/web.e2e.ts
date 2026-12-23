@@ -4632,6 +4632,26 @@ test("forks a session from a picked message and opens it with that message to ed
   expect(await page.locator("#chat li[data-role]").count()).toBe(0);
 }, 30_000);
 
+test("offers notifications in a browser and not in the desktop app, which can't show them", async () => {
+  await page.addInitScript({
+    content:
+      'Object.defineProperty(Notification, "permission", { get: () => "default" });',
+  });
+
+  await page.goto(server.url.href);
+  const offer = page.getByRole("button", { name: /^Notify me/ });
+  await offer.waitFor();
+
+  await page.addInitScript(() => {
+    Object.assign(globalThis, { pipocaDesktop: { signIn: true } });
+  });
+
+  await page.reload();
+  await page.getByRole("button", { name: "New session" }).waitFor();
+
+  expect(await offer.count()).toBe(0);
+}, 30_000);
+
 test("finds sessions by search and notifies when one finishes", async () => {
   await page.context().grantPermissions(["notifications"]);
 

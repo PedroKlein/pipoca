@@ -8,13 +8,10 @@ import {
   TextInput,
 } from "@pipoca/ui";
 import type { ReactElement, SubmitEvent } from "react";
+import { inDesktopApp } from "../desktop-app";
 import { request } from "../data/client";
 import { useAction } from "../data/hooks";
 import { Welcome, SetupAccount } from "./setup-account";
-
-// The desktop app's window signs in through the person's browser, since
-// some identity providers refuse an embedded one (ADR 0055).
-const inDesktopApp = "pipocaDesktop" in window;
 
 // The first user comes from the one-time link in the server's log (ADR 0034).
 export function SignInPage({
@@ -79,6 +76,7 @@ export function SignInPage({
 
   return (
     <Welcome title="Sign in">
+      {/* Some identity providers refuse to sign in inside an app's window. */}
       {inDesktopApp && (
         <div className="mb-4 flex flex-col gap-2">
           <Button

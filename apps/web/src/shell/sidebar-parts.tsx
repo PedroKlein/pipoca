@@ -1,3 +1,4 @@
+import { inDesktopApp } from "../desktop-app";
 import { ThemeSwitch } from "../theme";
 import {
   availability,
@@ -327,7 +328,8 @@ export function NotifyButton(): ReactElement | null {
     typeof Notification === "undefined" ? "denied" : Notification.permission,
   );
 
-  if (permission !== "default") {
+  // The app's window can't show notifications.
+  if (permission !== "default" || inDesktopApp) {
     return null;
   }
 
