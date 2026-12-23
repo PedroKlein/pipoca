@@ -58,6 +58,10 @@ async function claimed(): Promise<{
     }),
   );
 
+  return { token, assigned: await claim(token) };
+}
+
+async function claim(token: string): Promise<Assignment> {
   const {
     start: [assigned],
   } = await json<{ start: readonly Assignment[] }>(
@@ -72,7 +76,7 @@ async function claimed(): Promise<{
     throw new Error("no Session was assigned");
   }
 
-  return { token, assigned };
+  return assigned;
 }
 
 async function call(
@@ -189,4 +193,39 @@ test("sends a person's message again when the connection it went out on was alre
   await say("thanks");
 
   expect((await next).data).toMatchObject({ type: "message", text: "thanks" });
+});
+
+test("wakes a sleeping Session for what its next attempt can do, and for nothing else", async () => {
+  const { token, assigned } = await claimed();
+  const path = `/api/sessions/${assigned.sessionId}`;
+
+  const tell = async (command: object): Promise<number> =>
+    (await server.api(`${path}/commands`, { body: command })).status;
+
+  const status = async (): Promise<string> =>
+    (await json<Session>(server.api(path))).status;
+
+  await call(token, assigned, "events", {
+    events: [{ type: "status", status: "idle" }],
+  });
+
+  await server.clock.advance(32 * 60_000);
+  // Its runner was quiet meanwhile, and shows online again.
+  await claim(token).catch(() => undefined);
+
+  expect(await status()).toBe("sleeping");
+  expect(await tell({ type: "abort" })).toBe(202);
+  expect(await tell({ type: "ui_columns", columns: 80 })).toBe(409);
+  expect(await status()).toBe("sleeping");
+
+  expect(await tell({ type: "set_thinking", level: "low" })).toBe(202);
+  expect(await tell({ type: "set_thinking", level: "high" })).toBe(202);
+  expect(await status()).toBe("queued");
+
+  const woken = await claim(token);
+
+  expect((await firstOn(token, woken)).data).toMatchObject({
+    type: "set_thinking",
+    level: "high",
+  });
 });
