@@ -587,7 +587,11 @@ export interface SignInApi {
   // A person who signs in only through the plugin, or undefined when the
   // name is taken.
   readonly create: (name: string, admin: boolean) => Person | undefined;
+  // The server's last admin stays one.
   readonly setAdmin: (personId: string, admin: boolean) => void;
+  // Ends the admin role and every sign-in of someone the provider no longer
+  // lets in, unless they are the server's last admin.
+  readonly refuse: (personId: string) => void;
   // The invite that lets someone in past the plugin's own rules: the one
   // whose link they followed, or else one for their verified email.
   readonly invited: (

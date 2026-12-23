@@ -291,6 +291,38 @@ test("makes a member of the admin group an admin, and reads the groups again on 
   expect([asAdmin, await providersAs(second.cookie)]).toEqual([200, 403]);
 });
 
+test("ends every sign-in of someone the provider no longer lets in", async () => {
+  await using t = await started();
+  const groups = ["pipoca-admins"];
+
+  const before = await signIn(t, { ...ana, groups });
+  const signedIn = await userOf(t, before.cookie);
+  const refused = await signIn(t, { ...ana, groups: [] });
+
+  expect(signedIn).toMatchObject({ admin: true });
+  expect(refused.response.status).toBe(403);
+  expect(await userOf(t, before.cookie)).toBeNull();
+
+  const back = await signIn(t, { ...ana, groups: ["pipoca-users"] });
+  expect(await userOf(t, back.cookie)).toMatchObject({ admin: false });
+});
+
+test("keeps the server's last admin when the provider's groups leave them out", async () => {
+  await using t = await started();
+  const before = await signIn(t, { ...ana, groups: ["pipoca-admins"] });
+
+  await t.as("pedro").raw("/api/people/pedro", {
+    method: "PATCH",
+    body: JSON.stringify({ admin: false }),
+  });
+
+  const again = await signIn(t, { ...ana, groups: ["pipoca-users"] });
+  await signIn(t, { ...ana, groups: [] });
+
+  expect(await userOf(t, again.cookie)).toMatchObject({ admin: true });
+  expect(await userOf(t, before.cookie)).toMatchObject({ admin: true });
+});
+
 test("keeps the role an admin gave when the provider names no admins", async () => {
   await using t = await started({
     config: { providers: [{ ...ias, adminGroup: "" }] },
