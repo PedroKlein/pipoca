@@ -11,7 +11,7 @@ export class ArchiveTooBig extends Error {
 // The .tar in a .tar.gz someone uploaded, unpacked only up to the limit, since
 // a small upload can hold far more than the server's memory.
 export async function unzipped(archive: Uint8Array): Promise<Uint8Array> {
-  const chunks: Uint8Array[] = [];
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
   let size = 0;
 
   const unpacking = new Blob([new Uint8Array(archive)])
@@ -25,7 +25,7 @@ export async function unzipped(archive: Uint8Array): Promise<Uint8Array> {
       throw new ArchiveTooBig();
     }
 
-    chunks.push(chunk);
+    chunks.push(new Uint8Array(chunk));
   }
 
   return new Uint8Array(await new Blob(chunks).arrayBuffer());
