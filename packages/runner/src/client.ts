@@ -51,7 +51,8 @@ const maxTerminalBufferedBytes = 64 * 1024 * 1024;
 // retrying never helps.
 export class UnsupportedVersion extends Error {}
 
-// The server refused the runner's name, which no retry changes (ADR 0032).
+// Another runner has this one's name (ADR 0032) or its data folder, which no
+// retry changes.
 export class JoinRefused extends Error {}
 
 // A runner's token, or one of its Sessions' (ADR 0033).
