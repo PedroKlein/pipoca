@@ -300,17 +300,20 @@ export function httpSessionStream(
   let acknowledged = 0;
   let acknowledging = false;
 
-  const acknowledge = (): void => {
+  // One the server never hears is sent again to the Session's next attempt,
+  // which would run it twice.
+  const acknowledge = async (signal: AbortSignal): Promise<void> => {
     if (acknowledging) {
       return;
     }
 
     acknowledging = true;
+    const retry = backoff(reconnect.initialMs, reconnect.maxMs);
 
-    void (async () => {
-      while (acknowledged < taken) {
-        const seq = taken;
+    while (acknowledged < taken && !signal.aborted) {
+      const seq = taken;
 
+      try {
         await call(agent, "runner.acks.create", {
           params,
           body: { generation, seq },
@@ -318,14 +321,19 @@ export function httpSessionStream(
         });
 
         acknowledged = seq;
-      }
-    })()
-      .catch((error: unknown) => {
+        retry.reset();
+      } catch (error) {
         log("commands not acknowledged", { sessionId, error: String(error) });
-      })
-      .finally(() => {
-        acknowledging = false;
-      });
+
+        if (rejected(error)) {
+          break;
+        }
+
+        await retry.wait(signal);
+      }
+    }
+
+    acknowledging = false;
   };
 
   // No one follows a fenced attempt live, such as one whose Session was just
@@ -412,7 +420,7 @@ export function httpSessionStream(
 
           if (seq !== undefined) {
             taken = seq;
-            acknowledge();
+            void acknowledge(controller.signal);
           }
         },
         republish,
