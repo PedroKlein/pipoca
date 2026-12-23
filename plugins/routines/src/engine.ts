@@ -19,7 +19,7 @@ import {
   type ServerContext,
   type Session,
 } from "@pipoca/plugins";
-import type { Question } from "@pipoca/protocol";
+import { ArchiveTooBig, type Question, unzipped } from "@pipoca/protocol";
 import { usage } from "@pipoca/usage/plugin";
 import type { routines } from "../plugin";
 import { checkChecks } from "./checks";
@@ -3127,11 +3127,17 @@ export function routinesEngine(context: Context): Routines {
     const texts = new Map<string, string>();
 
     try {
-      for (const [path, file] of await new Bun.Archive(bytes).files()) {
+      for (const [path, file] of await new Bun.Archive(
+        await unzipped(bytes),
+      ).files()) {
         texts.set(path.replace(/^\.\//, ""), await file.text());
       }
     } catch (error) {
-      throw new BadRequest(`not a group's .tar.gz: ${messageOf(error)}`);
+      throw new BadRequest(
+        error instanceof ArchiveTooBig
+          ? error.message
+          : `not a group's .tar.gz: ${messageOf(error)}`,
+      );
     }
 
     const groupPath = [...texts.keys()].find((path) =>
