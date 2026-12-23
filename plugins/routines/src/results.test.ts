@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import {
   check,
   definePlugin,
@@ -510,6 +512,42 @@ test("a watch fires when the value at its path changes, after a first fetch that
   );
 
   expect(text).toContain('"previous": "1.0"');
+});
+
+test("a watch remembers what it saw while its routine's file doesn't load", async () => {
+  await using t = await started();
+  let version = "1.0";
+  answer = () => new Response(version);
+
+  await save(t, "release", {
+    title: "New release",
+    when: [
+      { kind: "watch", url: "https://93.184.216.34/releases", every: "15m" },
+    ],
+    do: work,
+  });
+
+  await t.clock.advance("1s");
+
+  const file = join(
+    dirname(tracking?.config.dir ?? ""),
+    "routines",
+    "ana",
+    "release.json",
+  );
+
+  const text = readFileSync(file, "utf8");
+  writeFileSync(file, text.slice(1));
+  await t.restart();
+  await t.clock.advance("20m");
+  version = "1.1";
+
+  writeFileSync(file, text);
+  await t.restart();
+  await t.clock.advance("20m");
+  await t.clock.advance("31s");
+
+  expect((await detail(t, "release")).runs).toHaveLength(1);
 });
 
 test("a watch without a path fires when the response changes, and its conditions hold", async () => {

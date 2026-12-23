@@ -51,6 +51,13 @@ const watchKey = (firing: {
   readonly trigger: number;
 }): string => `watch:${firing.owner}:${firing.name}:${String(firing.trigger)}`;
 
+// A watch of a routine whose file doesn't load keeps what it saw last until
+// the file loads again.
+const brokenWaitMs = 60_000;
+
+const broken = (each: Routined | undefined): boolean =>
+  each !== undefined && each.routine === undefined;
+
 interface Extras<L extends Routined> {
   readonly arrive: (each: L, event: Heard, trigger: number) => void;
   readonly keepWatches: () => void;
@@ -279,8 +286,10 @@ export function triggerExtras<L extends Routined>(
       }
     }
 
-    for (const { key } of schedule.pending("watch:")) {
-      if (!wanted.has(key)) {
+    for (const { key, payload } of schedule.pending("watch:")) {
+      const { owner, name } = payload as Watching;
+
+      if (!wanted.has(key) && !broken(deps.loadedOf(owner, name))) {
         schedule.cancel(key);
       }
     }
@@ -294,6 +303,12 @@ export function triggerExtras<L extends Routined>(
   const fetchWatch = async (watching: Watching, key: string): Promise<void> => {
     const each = deps.loadedOf(watching.owner, watching.name);
     const due = each?.routine?.when[watching.trigger];
+
+    if (broken(each)) {
+      schedule.at(key, clock.now() + brokenWaitMs, watching);
+
+      return;
+    }
 
     if (
       each === undefined ||
