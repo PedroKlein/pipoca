@@ -30,7 +30,7 @@ jobs:
           cd dist && sha256sum pipoca-* > SHA256SUMS
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes apps/pipoca/dist/pipoca-* apps/pipoca/dist/SHA256SUMS
+        run: gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" --generate-notes apps/pipoca/dist/pipoca-* apps/pipoca/dist/SHA256SUMS
 
   macos:
     needs: cli
@@ -79,8 +79,9 @@ jobs:
         working-directory: apps/desktop/src-tauri/target/release/bundle
         run: gh release upload "$GITHUB_REF_NAME" deb/*.deb deb/*.deb.sig appimage/*.AppImage appimage/*.AppImage.sig
 
-  # The app looks for updates in latest.json on the newest release.
-  updates:
+  # The app looks for updates in latest.json on the newest release, so the
+  # release stays a draft until it has one.
+  publish:
     needs: [macos, linux]
     runs-on: ubuntu-latest
     permissions:
@@ -101,10 +102,11 @@ jobs:
             --argjson deb "$(entry "Pipoca_${version}_amd64.deb")" \
             '{version: $version, pub_date: (now | todate), platforms: {"darwin-aarch64": $mac, "linux-x86_64": $appimage, "linux-x86_64-appimage": $appimage, "linux-x86_64-deb": $deb}}' > latest.json
           gh release upload "$GITHUB_REF_NAME" --repo "$REPO" latest.json
+          gh release edit "$GITHUB_REF_NAME" --repo "$REPO" --draft=false --latest
 
   # The tap is updated after the files it points to are on the release.
   homebrew:
-    needs: [cli, macos]
+    needs: publish
     environment: release
     runs-on: ubuntu-latest
     steps:
