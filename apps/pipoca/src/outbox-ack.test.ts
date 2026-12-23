@@ -229,3 +229,38 @@ test("wakes a sleeping Session for what its next attempt can do, and for nothing
     level: "high",
   });
 });
+
+test("a Session stays awake while a plugin's work goes on between turns", async () => {
+  const { token, assigned } = await claimed();
+
+  const status = async (): Promise<string> =>
+    (await json<Session>(server.api(`/api/sessions/${assigned.sessionId}`)))
+      .status;
+
+  const publish = async (working: boolean): Promise<void> =>
+    call(token, assigned, "events", {
+      events: [
+        {
+          type: "plugin",
+          plugin: "subagents",
+          key: "runs",
+          data: [],
+          ...(working && { working }),
+        },
+      ],
+    });
+
+  await call(token, assigned, "events", {
+    events: [{ type: "status", status: "idle" }],
+  });
+
+  await publish(true);
+  await server.clock.advance(32 * 60_000);
+
+  expect(await status()).toBe("idle");
+
+  await publish(false);
+  await server.clock.advance(60_000);
+
+  expect(await status()).toBe("sleeping");
+});

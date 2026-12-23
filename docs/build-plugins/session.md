@@ -32,7 +32,7 @@ export const session = defineSession(greeter, (s) => {
 - `s.api` calls the plugin's routes as the Session, which reach routes with `auth: "session"`.
 - `s.blobs` uploads files to the plugin's blob store and says which hashes the server lacks.
 - `s.config` is its config as it was when the Session started, without secrets.
-- `s.publish(key, data)` shares a value with everyone watching the Session.
+- `s.publish(key, data)` shares a value with everyone watching the Session. With `{ waiting: true }` the Session shows as waiting on a person, and with `{ working: true }` it stays awake between turns, for work that goes on in the background.
 - `s.checkouts` lists the git checkouts in its workspace.
 - `s.folder` is a folder of the plugin's own for the Session, outside its workspace, which Pi's tools reach too.
 - `s.askQuestions` and `s.askPermission` ask the person.

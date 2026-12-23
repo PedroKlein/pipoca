@@ -163,7 +163,11 @@ function extension(s: SessionContext, pi: ExtensionAPI): void {
   const publish = async (): Promise<void> => {
     publishing = undefined;
 
-    s.publish(runsKey, runs.runs());
+    const all = runs.runs();
+
+    s.publish(runsKey, all, {
+      working: all.some(({ endedAt }) => endedAt === undefined),
+    });
 
     return Promise.resolve();
   };

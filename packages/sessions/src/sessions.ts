@@ -467,6 +467,7 @@ export class Sessions {
       this.#waiting(session) ||
       this.#openSurfaces(session).some(
         (event) =>
+          (event.type === "plugin" && event.working === true) ||
           (event.type === "terminals" && event.terminals.length > 0) ||
           (event.type === "pages" && event.pages.length > 0) ||
           (event.type === "pi_view" && event.attached) ||
