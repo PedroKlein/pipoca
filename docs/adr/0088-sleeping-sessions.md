@@ -24,7 +24,7 @@ GitHub Codespaces does the same for its dev containers: a codespace stops after 
 
 - A Session sleeps once it has been `idle` for the Environment's sleep time and nothing holds it awake.
 - When a runner is full and another Session waits for a place on it, the Session idle longest sleeps at once, unless a plugin starts more runners for the Environment or its sleep time is 0.
-- Waiting on a person holds it awake: a question, a permission prompt or a plugin waiting for an answer. So does an open terminal or a running preview.
+- Waiting on a person holds it awake: a question, a permission prompt or a plugin waiting for an answer. So does an open terminal, a running preview or work a plugin says goes on between turns, such as background subagents.
 - The sleep time is an Environment setting. It defaults to 30 minutes, and 0 turns sleep off for that Environment. A laptop or VM owner who wants their Sessions loaded can keep them that way.
 - Sleeping uses the existing unload. The server puts the attempt on the runner's unload list. Pi shuts down as it does for an archive, so session-shutdown hooks run, including the files plugin's last snapshot on pods.
 - The Session's status becomes `sleeping`, a new status. A sleeping Session takes no slot on any runner, so a pod left with no Sessions exits after `idleSeconds` and isn't replaced.

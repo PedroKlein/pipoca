@@ -140,7 +140,7 @@ export interface SessionContext<P extends PluginDefinition = PluginDefinition> {
   readonly publish: (
     key: string,
     data: unknown,
-    o?: { readonly waiting?: boolean },
+    o?: { readonly waiting?: boolean; readonly working?: boolean },
   ) => void;
   readonly askQuestions: AskQuestions;
   readonly askPermission: AskPermission;

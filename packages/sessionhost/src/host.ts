@@ -382,13 +382,14 @@ export async function hostSession(
       const name = part.plugin.id;
 
       return setUpPart(part, {
-        publish: (key, data, { waiting } = {}) => {
+        publish: (key, data, { waiting, working } = {}) => {
           live.push({
             type: "plugin",
             plugin: name,
             key,
             data,
             ...(waiting === true && { waiting }),
+            ...(working === true && { working }),
           });
         },
         askQuestions: prompts.questions,

@@ -287,6 +287,9 @@ const liveEvent = Type.Union([
     // The data holds something a person must answer, so the Session needs
     // them like a question does (ADR 0058).
     waiting: Type.Optional(Type.Boolean()),
+    // The data is of work that goes on between turns, so the Session stays
+    // awake (ADR 0088).
+    working: Type.Optional(Type.Boolean()),
   }),
   Type.Object({
     type: Type.Literal("queue"),

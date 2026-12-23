@@ -653,6 +653,28 @@ test("names the agents there are when asked for one that doesn't exist", async (
   );
 });
 
+test("counts as working while a background run goes on, which keeps the Session awake", async () => {
+  const session = await hosted([call({ agent: "delegate", task: "hang" })]);
+
+  const working = (): boolean => {
+    const last = session.events.findLast(
+      (e) => e.type === "plugin" && e.key === "runs",
+    );
+
+    return last?.type === "plugin" && last.working === true;
+  };
+
+  session.send("start something long");
+  await session.waitFor(working);
+
+  const id = latestRuns(session.events)[0]?.id ?? "";
+  session.send(`/subagent-stop ${id}`);
+  await session.waitFor(() => !working());
+  await session.stop();
+
+  expect(latestRuns(session.events)[0]?.endedAt).toBeDefined();
+});
+
 test("stops a run from its command, as the web's Stop button does", async () => {
   const session = await hosted([call({ agent: "delegate", task: "hang" })]);
 
