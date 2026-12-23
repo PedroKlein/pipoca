@@ -497,15 +497,17 @@ export function NewSessionForm({
               paths: withFolders.folders,
             },
             placeholder: "Search, or paste a path or repository URL",
-            footer: (
-              <Checkbox
-                label="Share the folder instead of a worktree of it"
-                checked={choices.share}
-                onChange={(event) => {
-                  choose({ share: event.target.checked });
-                }}
-              />
-            ),
+            ...(choices.where.some((where) => !isRepository(where)) && {
+              footer: (
+                <Checkbox
+                  label="Share the folder instead of a worktree of it"
+                  checked={choices.share}
+                  onChange={(event) => {
+                    choose({ share: event.target.checked });
+                  }}
+                />
+              ),
+            }),
           })}
           hint={
             <span>
@@ -525,7 +527,11 @@ export function NewSessionForm({
           }}
         >
           {choices.where.length === 0 ? (
-            <span className="text-fg-dim">No folder</span>
+            <span className="text-fg-dim">
+              {withFolders === undefined
+                ? "Choose a repository"
+                : "Choose a folder"}
+            </span>
           ) : (
             choices.where.map(lastSegment).join(", ")
           )}

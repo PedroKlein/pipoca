@@ -72,7 +72,7 @@ export function RepoPicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const [filter, setFilter] = useState<Filter>("all");
+  const [chosenFilter, setFilter] = useState<Filter>("all");
 
   const anchored = useAnchored(trigger, panel, open);
 
@@ -99,6 +99,9 @@ export function RepoPicker({
       ),
     ),
   ];
+
+  const filter =
+    hosts.length === 0 && folders !== undefined ? "folders" : chosenFilter;
 
   const inFilter = (option: RepoOption): boolean => {
     if (filter === "all") {
@@ -150,10 +153,10 @@ export function RepoPicker({
   const listed = [...recentShown, ...groups.flatMap(({ options }) => options)];
 
   const typedRepository = /:\/\/|^[\w.-]+@[\w.-]+:/.test(typed);
+  const typedFolder = !repositoriesOnly && /^(?:[/~]|[a-z]:[\\/])/i.test(typed);
 
   const made: RepoOption | undefined =
-    typed !== "" &&
-    (typedRepository || !repositoriesOnly) &&
+    (typedRepository || typedFolder) &&
     !listed.some(({ value }) => value === typed)
       ? {
           value: typed,
@@ -162,13 +165,8 @@ export function RepoPicker({
         }
       : undefined;
 
-  // A path or URL is what the person means; a word is a search, so what it
-  // matches comes first.
-  const madeFirst = listed.length === 0 || /[/:~]|^\./.test(typed);
-  const typedSection = made ? [{ title: "", options: [made], more: 0 }] : [];
-
   const sections = [
-    ...(madeFirst ? typedSection : []),
+    ...(made ? [{ title: "", options: [made], more: 0 }] : []),
     ...(recentShown.length > 0
       ? [{ title: "Recent", options: recentShown, more: 0 }]
       : []),
@@ -177,7 +175,6 @@ export function RepoPicker({
       options: options.slice(0, perHost),
       more: Math.max(0, options.length - perHost),
     })),
-    ...(madeFirst ? [] : typedSection),
   ];
 
   const rows = sections.flatMap(({ options }) => options);
@@ -245,6 +242,11 @@ export function RepoPicker({
     </button>
   );
 
+  const start =
+    filter === "folders" ? "Paste a folder's path." : "Type to search.";
+
+  const emptyText = typed === "" ? start : "Nothing matches.";
+
   const optionId = (index: number): string => `${listId}-${String(index)}`;
   let index = -1;
 
@@ -293,7 +295,7 @@ export function RepoPicker({
           aria-label={label}
           style={{ ...anchored.style, maxHeight: anchored.room }}
           className={cn(
-            "z-30 flex w-[720px] max-w-[calc(100vw-32px)] animate-pop-in flex-col overflow-hidden rounded-2xl border border-line bg-elevated shadow-pop",
+            "z-30 flex w-[720px] max-w-[calc(100vw-32px)] animate-pop-in flex-col overflow-hidden rounded-xl border border-line bg-elevated shadow-pop",
           )}
         >
           <div className="flex shrink-0 flex-col gap-2.5 border-b border-line px-4 pt-1 pb-3">
@@ -348,7 +350,8 @@ export function RepoPicker({
                 })}
               </ul>
             )}
-            {(hosts.length > 1 || folders !== undefined) && (
+            {(hosts.length > 1 ||
+              (hosts.length > 0 && folders !== undefined)) && (
               <div
                 role="group"
                 aria-label="Filter"
@@ -451,7 +454,7 @@ export function RepoPicker({
             </ul>
             {rows.length === 0 && (
               <p className="px-2.5 py-2 text-caption text-fg-dim">
-                {typed === "" ? "Type to search." : "Nothing matches."}
+                {emptyText}
               </p>
             )}
           </div>

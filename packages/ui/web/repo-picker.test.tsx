@@ -102,6 +102,32 @@ test("filters by host, and lists the Environment's folders on their own", () => 
   expect(names(page)).not.toContain("notes");
 });
 
+test("opens on the Environment's folders when no host has repositories", () => {
+  const page = picker({ repositories: [], recent: [] });
+
+  click(byRole(page, "button", "Repositories"));
+
+  expect(names(page)).toEqual(["notes"]);
+  expect(page.querySelector('[aria-label="Filter"]')).toBeNull();
+});
+
+test("offers what was typed as a folder only when it looks like a path", () => {
+  const page = picker();
+
+  click(byRole(page, "button", "Repositories"));
+  const search = byRole(page, "combobox", "Repositories");
+
+  for (const word of ["garden", "acme/garden", "./garden"]) {
+    type(search, word);
+    expect(names(page)).toEqual([]);
+  }
+
+  for (const path of ["/srv/garden", "~/garden", "C:\\garden"]) {
+    type(search, path);
+    expect(names(page)).toEqual([`Use ${path}`]);
+  }
+});
+
 test("a search narrows every host, matches first, and picks several, shown as chips to remove", () => {
   let picked: readonly string[] = [];
   const searched: string[] = [];
@@ -120,7 +146,7 @@ test("a search narrows every host, matches first, and picks several, shown as ch
   type(search, "notes");
 
   expect(searched.at(-1)).toBe("notes");
-  expect(names(page)).toEqual(["pedro/terraform-notes", "Use notes"]);
+  expect(names(page)).toEqual(["pedro/terraform-notes"]);
 
   press(search, "Enter");
 
