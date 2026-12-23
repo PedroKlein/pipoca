@@ -35,7 +35,7 @@ Some credentials can't go through it yet: providers that extensions add, whose s
 
 The `usage` plugin records each model call through the proxy: the owner, the person who asked, the Session, the model, the credential, tokens in and out, and the cost. Every use of a team credential and every kernel action on team work, such as a stop, an access change or a move to the team, goes in an audit log with its actor.
 
-- **Prices.** Cost is money, worked out from a price per model in dollars per million tokens, which admins set under `usage.prices`, keyed by `provider/model`. A model with no price shows its tokens and no cost.
+- **Prices.** Cost is money, worked out from a price per model in dollars per million tokens, which admins set under `usage.prices`, keyed by `provider/model`. Providers charge less for the tokens they read from their cache, which is most of a long Session's input, so set `cacheRead` too, and `cacheWrite` where writing costs more. Without them, cached tokens cost the input price. A model with no price shows its tokens and no cost.
 - **Budgets.** `usage.budgets.team` is the team's monthly budget and `usage.budgets.person` each person's monthly cap of team work, in dollars, 0 for none. Reaching 80% and then 100% warns the person and admins, and the hub shows it. Nothing stops at the limit.
 - **Who sees it.** Admins see every row of usage and the audit log, under Budgets and Audit log in Team setup, and can export them. A user sees their own spend and actions, and the team's totals on the hub.
 

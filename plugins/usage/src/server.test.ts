@@ -19,13 +19,24 @@ const people = [
 
 // Anthropic, answering each call with the tokens its body asks for.
 async function anthropic(request: Request): Promise<Response> {
-  const { input, output } = (await request.json()) as {
+  const { input, output, cacheRead, cacheWrite } = (await request.json()) as {
     input: number;
     output: number;
+    cacheRead?: number;
+    cacheWrite?: number;
   };
 
   const events = [
-    { type: "message_start", message: { usage: { input_tokens: input } } },
+    {
+      type: "message_start",
+      message: {
+        usage: {
+          input_tokens: input,
+          cache_read_input_tokens: cacheRead,
+          cache_creation_input_tokens: cacheWrite,
+        },
+      },
+    },
     { type: "message_delta", usage: { output_tokens: output } },
   ];
 
@@ -89,7 +100,13 @@ let spent = 0;
 async function call(
   t: PluginTest,
   { token }: Team,
-  tokens: { readonly model?: string; input: number; output: number },
+  tokens: {
+    readonly model?: string;
+    readonly input: number;
+    readonly output: number;
+    readonly cacheRead?: number;
+    readonly cacheWrite?: number;
+  },
 ): Promise<void> {
   const answered = await t
     .as("admin")
@@ -149,6 +166,39 @@ test("prices each team model call from the admins' table, and leaves an unpriced
 
   expect(t.emitted("usage.spent")).toEqual([
     { fields: { sessionId: work.session.id, cost: 4.5 }, to: ["team"] },
+  ]);
+});
+
+test("cached tokens cost their own prices, or the input price without one", async () => {
+  spent = 0;
+
+  await using t = await started({
+    prices: {
+      "anthropic/claude-sonnet-4-5": {
+        input: 3,
+        output: 15,
+        cacheRead: 0.3,
+        cacheWrite: 3.75,
+      },
+      "anthropic/plain": { input: 3, output: 15 },
+    },
+  });
+
+  const work = await team(t, "ana");
+
+  const tokens = {
+    input: 200_000,
+    cacheRead: 1_000_000,
+    cacheWrite: 400_000,
+    output: 0,
+  };
+
+  await call(t, work, tokens);
+  await call(t, work, { ...tokens, model: "plain" });
+
+  expect(await t.as("admin").get("calls")).toMatchObject([
+    { model: "plain", input: 1_600_000, cost: 4.8 },
+    { model: "claude-sonnet-4-5", input: 1_600_000, cost: 2.4 },
   ]);
 });
 

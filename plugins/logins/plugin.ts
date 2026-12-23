@@ -25,7 +25,13 @@ export const logins = definePlugin({
         }),
         provider: Type.String(),
         model: Type.Union([Type.String(), Type.Null()]),
-        input: Type.Number({ description: "Tokens in" }),
+        input: Type.Number({ description: "Tokens in, cached ones too" }),
+        cacheRead: Type.Number({
+          description: "Tokens in that were read from the provider's cache",
+        }),
+        cacheWrite: Type.Number({
+          description: "Tokens in that were written to the provider's cache",
+        }),
         output: Type.Number({ description: "Tokens out" }),
       }),
     }),

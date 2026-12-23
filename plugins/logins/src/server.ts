@@ -536,7 +536,7 @@ export const server = defineServer(logins, (ctx) => {
       upstream,
       rest,
       key.key,
-      ({ model, input, output }) => {
+      ({ model, ...used }) => {
         events.emit(
           "model_called",
           {
@@ -544,8 +544,7 @@ export const server = defineServer(logins, (ctx) => {
             person: session.startedBy,
             provider,
             model,
-            input,
-            output,
+            ...used,
           },
           { to: [session.ownedBy] },
         );

@@ -107,10 +107,8 @@ const dropped = new Set([
 ]);
 
 // What one model call used, as the provider's answer reports it.
-interface CallUsage {
+interface CallUsage extends Tokens {
   readonly model: string | null;
-  readonly input: number;
-  readonly output: number;
 }
 
 // Sends the request on with the real key and streams the answer back as it
@@ -189,7 +187,10 @@ function modelOf(body: string | null, rest: string): string | null {
 }
 
 interface Tokens {
+  // All that went in, with what the cache read and wrote among it.
   readonly input: number;
+  readonly cacheRead: number;
+  readonly cacheWrite: number;
   readonly output: number;
 }
 
@@ -220,7 +221,7 @@ async function tokensIn(
 
   return found.input === undefined && found.output === undefined
     ? undefined
-    : { input: found.input ?? 0, output: found.output ?? 0 };
+    : { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, ...found };
 }
 
 async function textUntilCut(
@@ -269,20 +270,30 @@ function reported(event: unknown): Partial<Tokens> {
   if ("promptTokenCount" in google) {
     return {
       input: count(google["promptTokenCount"]),
+      cacheRead: count(google["cachedContentTokenCount"]),
       output:
         count(google["candidatesTokenCount"]) +
         count(google["thoughtsTokenCount"]),
     };
   }
 
+  // Anthropic counts cached tokens beside its input, and the others in it.
+  const read = count(usage["cache_read_input_tokens"]);
+  const written = count(usage["cache_creation_input_tokens"]);
+
   return {
     ...("input_tokens" in usage && {
-      input:
-        count(usage["input_tokens"]) +
-        count(usage["cache_creation_input_tokens"]) +
-        count(usage["cache_read_input_tokens"]),
+      input: count(usage["input_tokens"]) + read + written,
+      cacheRead:
+        read + count(objectAt(usage, "input_tokens_details")["cached_tokens"]),
+      cacheWrite: written,
     }),
-    ...("prompt_tokens" in usage && { input: count(usage["prompt_tokens"]) }),
+    ...("prompt_tokens" in usage && {
+      input: count(usage["prompt_tokens"]),
+      cacheRead: count(
+        objectAt(usage, "prompt_tokens_details")["cached_tokens"],
+      ),
+    }),
     ...("output_tokens" in usage && { output: count(usage["output_tokens"]) }),
     ...("completion_tokens" in usage && {
       output: count(usage["completion_tokens"]),
