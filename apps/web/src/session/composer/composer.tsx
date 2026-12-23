@@ -37,6 +37,7 @@ import { useSuggestions } from "./suggestions";
 import { placeholders, type Target } from "./target";
 import { TeamTalk } from "./team-talk";
 import { SendButtons, Toolbar } from "./toolbar";
+import { useDraft } from "./draft";
 import { PluginParts, Widgets } from "./widgets";
 
 // A reply in team work, and the name of whoever it answers.
@@ -134,6 +135,7 @@ export function Composer({
     ]);
   }, []);
 
+  useDraft(sessionId, text, hidden);
   usePrefill(sessionId, text, feed.editorText, add);
 
   const plugins = useSessionPlugins(team);
