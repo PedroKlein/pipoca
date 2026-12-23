@@ -1,10 +1,13 @@
 import { PluginScope } from "@pipoca/plugins/web/host";
-import { Button, ErrorText } from "@pipoca/ui";
+import { Button, ErrorText, Notice } from "@pipoca/ui";
 import { Component, type ReactNode } from "react";
 import { errorText } from "@pipoca/protocol";
+import { pluginTitle } from "./plugins";
 
 interface Props {
   readonly name: string;
+  // Within a line, such as a link or a count, where a panel has no room.
+  readonly inline?: boolean;
   readonly children: ReactNode;
 }
 
@@ -30,20 +33,29 @@ export class PluginBoundary extends Component<Props, State> {
       );
     }
 
-    const { error } = this.state;
+    const reason = errorText(this.state.error);
+    const title = `${pluginTitle(this.props.name)} couldn't load`;
 
-    return (
+    const retry = (
+      <Button
+        size={this.props.inline === true ? "xs" : "md"}
+        onClick={() => {
+          this.setState({ failed: false });
+        }}
+      >
+        Try again
+      </Button>
+    );
+
+    return this.props.inline === true ? (
       <ErrorText inline className="inline-flex flex-wrap items-center gap-2">
-        The {this.props.name} plugin failed: {errorText(error)}
-        <Button
-          variant="ghost"
-          onClick={() => {
-            this.setState({ failed: false });
-          }}
-        >
-          Try again
-        </Button>
+        {title}: {reason}
+        {retry}
       </ErrorText>
+    ) : (
+      <Notice tone="failed" title={title} action={retry} className="m-2">
+        {reason}
+      </Notice>
     );
   }
 }

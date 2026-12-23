@@ -73,7 +73,7 @@ export function PluginNav({
           current={page?.name === entry.name && page.path === entry.path}
           {...(entry.Count && {
             count: (
-              <PluginBoundary name={entry.name}>
+              <PluginBoundary name={entry.name} inline>
                 <entry.Count />
               </PluginBoundary>
             ),

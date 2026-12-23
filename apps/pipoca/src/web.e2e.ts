@@ -685,6 +685,39 @@ test("chats with a session, replays it after a reload and opens its terminal", a
   await rows.filter({ hasText: "survived=yes" }).waitFor();
 }, 30_000);
 
+test("names the part of a Session that couldn't load and why, and loads it on Try again", async () => {
+  await page.goto(server.url.href);
+  await page.getByRole("button", { name: "New session" }).click();
+  const form = page.locator("form#create");
+
+  await pickWorkspace(form, root);
+
+  const files = "**/api/ext/files/sessions/*/files";
+
+  try {
+    await page.route(files, async (route) =>
+      route.fulfill({
+        status: 500,
+        json: { error: "internal", message: "The disk is full." },
+      }),
+    );
+
+    await form.getByRole("button", { name: "Start session" }).click();
+
+    const failure = page
+      .getByRole("alert")
+      .filter({ hasText: "Files couldn't load" });
+
+    await failure.getByText("The disk is full.").waitFor();
+    await page.unroute(files);
+    await failure.getByRole("button", { name: "Try again" }).click();
+    await page.locator("#status", { hasText: "idle" }).waitFor();
+    expect(await failure.count()).toBe(0);
+  } finally {
+    await page.unroute(files);
+  }
+}, 30_000);
+
 test("says a Session can't be opened, with no plugin errors, for a wrong link and for an admin on someone else's", async () => {
   const [invite] = (await (
     await fetch(new URL("/api/invites", server.url), {
@@ -731,7 +764,7 @@ test("says a Session can't be opened, with no plugin errors, for a wrong link an
         .getByRole("heading", { name: "You can't open this Session" })
         .waitFor();
 
-      expect(await page.getByText("plugin failed").count()).toBe(0);
+      expect(await page.getByText("couldn't load").count()).toBe(0);
       expect(await page.locator("#prompt-text").count()).toBe(0);
     }
 
@@ -10238,7 +10271,7 @@ test("names a teammate with @ in team work, who finds it on Activity", async () 
       workspace: { kind: "folder", path: folder },
     })) as Session;
 
-    await page.goto(new URL(`/#${session.id}`, server.url).href);
+    await page.goto(new URL(`/#team/sessions/${session.id}`, server.url).href);
 
     // The composer offers teammates by their username.
     const prompt = page.locator("#prompt-text");
