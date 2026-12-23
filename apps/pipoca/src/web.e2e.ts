@@ -896,6 +896,24 @@ test("keeps an unsent message when you leave the Session or reload, until it is 
   expect(await box.inputValue()).toBe("");
 }, 30_000);
 
+test("a picker takes what is typed as soon as it opens", async () => {
+  await page.goto(server.url.href);
+  await page.reload();
+  await page.getByRole("button", { name: "New session" }).click();
+  const form = page.locator("form#create");
+
+  for (const name of ["Folder or repository", "Model"]) {
+    await form.getByRole("button", { name }).click();
+    await form.getByRole("combobox", { name }).waitFor();
+    await page.keyboard.type("zz");
+
+    expect(await form.getByRole("combobox", { name }).inputValue()).toBe("zz");
+    await page.keyboard.press("Escape");
+  }
+
+  await page.keyboard.press("Escape");
+}, 30_000);
+
 test("opens a long chat at its latest turns and draws older ones on scrolling up", async () => {
   const count = 33;
 
