@@ -8,6 +8,7 @@ import {
   readdir,
   readFile,
   realpath,
+  rename,
   rm,
   stat,
   symlink,
@@ -1695,6 +1696,30 @@ test("removes a worktree whose checkout is gone only when forced", async () => {
   });
 });
 
+test("keeps the person's worktrees that are away when it removes its own", async () => {
+  const checkout = await checkoutWithRemote();
+  const dir = join(root, "workspaces", "s1");
+  const own = join(root, "usb", "own");
+
+  const workspace = {
+    kind: "worktree",
+    path: checkout,
+    branch: "pipoca/s1",
+  } as const;
+
+  await prepareWorkspace(workspace, { dir, folders: [checkout] }, noLog);
+  await git(checkout, "worktree", "add", "--detach", own);
+  await rename(join(root, "usb"), join(root, "unplugged"));
+  await rm(dir, { recursive: true });
+
+  await removeWorkspace(workspace, { dir, force: true }, noLog);
+
+  const worktrees = await git(checkout, "worktree", "list");
+
+  expect(worktrees).toContain(own);
+  expect(worktrees).not.toContain(dir);
+});
+
 test("never removes a folder workspace", async () => {
   expect(
     (
@@ -1802,6 +1827,26 @@ test("moves a clone with uncommitted work next to a repository added to its Sess
   expect(await git(join(dir, "second"), "branch", "--show-current")).toBe(
     "pipoca/s1",
   );
+});
+
+test("leaves checkouts in place when someone makes a repository of the folder around them", async () => {
+  const second = join(root, "second");
+  await repositoryAt(second);
+  const dir = join(root, "workspaces", "s1");
+
+  const workspace = {
+    kind: "repositories",
+    branch: "pipoca/s1",
+    repositories: [{ repository }, { repository: second }],
+  } as const;
+
+  await prepareWorkspace(workspace, { dir, folders: [] }, noLog);
+  await git(dir, "init");
+  await prepareWorkspace(workspace, { dir, folders: [] }, noLog);
+
+  expect((await readdir(dir)).toSorted()).toEqual([".git", "origin", "second"]);
+
+  expect(await readdir(join(dir, "origin"))).not.toContain("second");
 });
 
 test("fails several repositories only once every checkout has finished", async () => {

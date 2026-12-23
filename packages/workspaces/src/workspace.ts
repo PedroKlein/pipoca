@@ -127,15 +127,19 @@ async function adoptClone(
     return;
   }
 
-  if (await exists(join(dir, ".git"))) {
+  const path = checkoutPath(dir, first.repository);
+
+  // Someone may have made a repository of the folder around the checkouts.
+  if (
+    (await exists(join(dir, ".git"))) &&
+    !(await exists(join(path, ".git")))
+  ) {
     await rename(dir, moving);
   }
 
   if (!(await exists(moving))) {
     return;
   }
-
-  const path = checkoutPath(dir, first.repository);
 
   await mkdir(dir, { recursive: true });
   await rename(moving, path);
@@ -229,7 +233,7 @@ async function addWorktree(
     // Git keeps the branch it made for a worktree it couldn't check out, and
     // the next attempt would find it taken.
     if (!had) {
-      await git(folder, "worktree", "prune");
+      await forgetWorktree(folder, dir);
 
       await git(folder, "branch", "--delete", "--force", branch).catch(
         () => undefined,
@@ -564,7 +568,7 @@ async function removeCheckout(
   } else {
     await (present
       ? git(repository, "worktree", "remove", "--force", "--force", dir)
-      : git(repository, "worktree", "prune"));
+      : forgetWorktree(repository, dir));
 
     if (hasBranch) {
       await git(repository, "branch", "--delete", "--force", workspace.branch);
@@ -962,6 +966,14 @@ async function cloneWithMirror(
       dir,
     );
   });
+}
+
+// Pruning would also forget the person's own worktrees that are away for now,
+// such as on a drive that isn't plugged in.
+async function forgetWorktree(repository: string, dir: string): Promise<void> {
+  await git(repository, "worktree", "remove", "--force", "--force", dir).catch(
+    () => undefined,
+  );
 }
 
 async function updateMirror(
