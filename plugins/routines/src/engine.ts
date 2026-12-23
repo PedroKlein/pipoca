@@ -327,6 +327,16 @@ interface RunId {
   readonly id: string;
 }
 
+interface Unended extends RunId {
+  // How many transcript lines its turn ended with.
+  readonly end?: number;
+  readonly since: number;
+}
+
+const transcriptWaitMs = 1000;
+const transcriptWaitLimitMs = 60_000;
+const errorLimit = 300;
+
 type StartOptions = Parameters<Context["sessions"]["start"]>[0];
 
 // What a run's Session starts with.
@@ -2339,7 +2349,55 @@ export function routinesEngine(context: Context): Routines {
     changed();
   };
 
-  context.events.on("TurnEnded", async ({ session }) => {
+  // Ends a run whose turn stopped by itself, which Pi's transcript tells from
+  // a model that failed. Its host can upload that after TurnEnded.
+  const endUnended = ({ id, end: lines, since }: Unended): void => {
+    const [run] = runsOf("id = ? and outcome = 'running'", id);
+
+    if (run === undefined || run.session_id === null) {
+      return;
+    }
+
+    const session = context.sessions.get(run.session_id);
+
+    if (session?.status === "running") {
+      return;
+    }
+
+    if (
+      lines !== undefined &&
+      session?.archivedAt === null &&
+      context.transcript.length(run.session_id) < lines &&
+      clock.now() < since + transcriptWaitLimitMs
+    ) {
+      schedule.at(`unended:${id}`, clock.now() + transcriptWaitMs, {
+        id,
+        end: lines,
+        since,
+      } satisfies Unended);
+
+      return;
+    }
+
+    const { error } = context.transcript.lastTurn(
+      run.session_id,
+      lines === undefined ? {} : { end: lines },
+    );
+
+    if (error === undefined) {
+      end(run, "stopped", "the turn ended without end_run");
+    } else {
+      end(run, "failed", `the model failed: ${error.slice(0, errorLimit)}`);
+    }
+
+    changed();
+  };
+
+  schedule.on("unended:", (payload) => {
+    endUnended(payload as Unended);
+  });
+
+  context.events.on("TurnEnded", async ({ session, transcriptLength }) => {
     if (session.plugin?.id !== "routines") {
       return;
     }
@@ -2380,7 +2438,11 @@ export function routinesEngine(context: Context): Routines {
       swap(run, session.id);
       changed();
     } else {
-      end(run, "stopped", "the turn ended without end_run");
+      endUnended({
+        id: run.id,
+        since: clock.now(),
+        ...(transcriptLength !== undefined && { end: transcriptLength }),
+      });
     }
   });
 
