@@ -121,6 +121,16 @@ if (!asPi) {
   }
 }
 
+// The desktop app and services start with no locale, and shells and tools then
+// take every accented letter for several characters.
+if (
+  ["LC_ALL", "LC_CTYPE", "LANG"].every(
+    (name) => (process.env[name] ?? "") === "",
+  )
+) {
+  process.env["LC_CTYPE"] = process.platform === "darwin" ? "UTF-8" : "C.UTF-8";
+}
+
 switch (command) {
   // A solo server whose runners start on this machine, opened in the browser
   // signed in (ADR 0053). One already running only opens.
