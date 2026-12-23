@@ -190,3 +190,75 @@ export function StartFailedNotice({
     </div>
   );
 }
+
+// A short drop, such as a proxy ending the stream, isn't worth a word.
+const quietDropMs = 2000;
+
+export function ConnectionNotice({
+  lost,
+}: {
+  readonly lost: boolean;
+}): ReactElement {
+  return (
+    <div
+      role="status"
+      className="mx-auto w-full max-w-chat px-4 pb-2 empty:hidden"
+    >
+      {lost && <Reconnecting />}
+    </div>
+  );
+}
+
+function Reconnecting(): ReactElement | null {
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setShown(true);
+    }, quietDropMs);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, []);
+
+  return shown ? (
+    <Notice tone="waiting" title="Connection lost">
+      What you see may be out of date. Reconnecting…
+    </Notice>
+  ) : null;
+}
+
+// What the person's last action failed with, beside where they act.
+export function ProblemNotice({
+  problem,
+  onDismiss,
+}: {
+  readonly problem: string | undefined;
+  readonly onDismiss: () => void;
+}): ReactElement | null {
+  if (problem === undefined) {
+    return null;
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-chat px-4 pb-2">
+      <Notice
+        tone="failed"
+        action={
+          <Button
+            variant="ghost"
+            size="xs"
+            iconOnly
+            aria-label="Dismiss the error"
+            onClick={onDismiss}
+          >
+            <Icon name="x" className="size-3.5" />
+          </Button>
+        }
+      >
+        {problem}
+      </Notice>
+    </div>
+  );
+}

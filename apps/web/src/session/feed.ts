@@ -35,6 +35,7 @@ export type FeedItem = ChatItem & { readonly key: number };
 export interface Feed {
   readonly session: Session | undefined;
   readonly missing: boolean;
+  readonly connected: boolean;
   readonly title: string | undefined;
   readonly items: readonly FeedItem[];
   // Who sent a team Session's messages and who stopped it, oldest first.
@@ -72,6 +73,7 @@ export interface Feed {
 export const emptyFeed: Feed = {
   session: undefined,
   missing: false,
+  connected: true,
   title: undefined,
   items: [],
   voices: [],
@@ -108,7 +110,7 @@ interface FeedReader {
   readonly open: () => void;
   readonly receive: (event: SessionEvent) => void;
   readonly lost: () => void;
-  readonly report: (error: unknown) => void;
+  readonly dropped: () => void;
 }
 
 // Builds the Feed from a Session's event stream, which followEvents opens.
@@ -144,10 +146,6 @@ export function feedReader({
         ...items.map((item) => ({ ...item, key: nextKey++ })),
       ],
     });
-  };
-
-  const report = (error: unknown): void => {
-    add({ role: "error", text: String(error) });
   };
 
   const surfaces = (): Partial<Feed> => {
@@ -383,7 +381,7 @@ export function feedReader({
       unconfirmed.add(prompt.id);
     }
 
-    update({ ...clearLive(), voices: [] });
+    update({ ...clearLive(), voices: [], connected: true });
   };
 
   const receive = (event: SessionEvent): void => {
@@ -456,7 +454,9 @@ export function feedReader({
     lost: () => {
       update({ missing: true });
     },
-    report,
+    dropped: () => {
+      update({ connected: false });
+    },
   };
 }
 
@@ -524,6 +524,8 @@ export function followEvents(
     events = stream;
 
     stream.addEventListener("error", () => {
+      reader.dropped();
+
       if (stream.readyState === stream.CLOSED) {
         void reopen();
       }
