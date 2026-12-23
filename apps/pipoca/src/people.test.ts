@@ -628,7 +628,7 @@ test("links an email invite to the server's configured URL, not the host it came
 
   await forwarded.api("/api/invites", {
     body: { emails: ["dan@example.com"] },
-    headers: { host: "localhost:7420" },
+    headers: { host: `localhost:${forwarded.url.port}` },
   });
 
   await forwarded.close();

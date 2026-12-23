@@ -9613,8 +9613,8 @@ test("opens the team hub from the sidebar and lists team work anyone can pick up
   await page.goto(server.url.href);
 
   // An earlier test signs out and back in, which ends the first cookie.
-  const signedIn = (await page.context().cookies()).find(
-    ({ name }) => name === "pipoca-session",
+  const signedIn = (await page.context().cookies()).find(({ name }) =>
+    name.startsWith("pipoca-session"),
   );
 
   const current = `${signedIn?.name ?? ""}=${signedIn?.value ?? ""}`;
@@ -9940,8 +9940,8 @@ test("opens the team hub from the sidebar and lists team work anyone can pick up
 test("opens the Team assistant as the same Project page as a person's own assistant", async () => {
   await page.goto(server.url.href);
 
-  const signedIn = (await page.context().cookies()).find(
-    ({ name }) => name === "pipoca-session",
+  const signedIn = (await page.context().cookies()).find(({ name }) =>
+    name.startsWith("pipoca-session"),
   );
 
   const current = `${signedIn?.name ?? ""}=${signedIn?.value ?? ""}`;
@@ -10268,8 +10268,8 @@ test("switches between your workspace and the team's with the keyboard", async (
 test("keeps team talk off team work nobody else sees, such as a Team assistant", async () => {
   await page.goto(server.url.href);
 
-  const signedIn = (await page.context().cookies()).find(
-    ({ name }) => name === "pipoca-session",
+  const signedIn = (await page.context().cookies()).find(({ name }) =>
+    name.startsWith("pipoca-session"),
   );
 
   const current = `${signedIn?.name ?? ""}=${signedIn?.value ?? ""}`;
@@ -10321,8 +10321,8 @@ test("keeps team talk off team work nobody else sees, such as a Team assistant",
 test("offers a fork once the team said more than Pi reads", async () => {
   await page.goto(server.url.href);
 
-  const signedIn = (await page.context().cookies()).find(
-    ({ name }) => name === "pipoca-session",
+  const signedIn = (await page.context().cookies()).find(({ name }) =>
+    name.startsWith("pipoca-session"),
   );
 
   const current = `${signedIn?.name ?? ""}=${signedIn?.value ?? ""}`;
@@ -10414,8 +10414,8 @@ test("offers a fork once the team said more than Pi reads", async () => {
 test("shows what is sent while Pi starts, and how far the start got, until it is taken back", async () => {
   await page.goto(server.url.href);
 
-  const signedIn = (await page.context().cookies()).find(
-    ({ name }) => name === "pipoca-session",
+  const signedIn = (await page.context().cookies()).find(({ name }) =>
+    name.startsWith("pipoca-session"),
   );
 
   const signedInCookie = `${signedIn?.name ?? ""}=${signedIn?.value ?? ""}`;
@@ -10497,8 +10497,8 @@ test("shows what is sent while Pi starts, and how far the start got, until it is
 test("names a teammate with @ in team work, who finds it on Activity", async () => {
   await page.goto(server.url.href);
 
-  const signedIn = (await page.context().cookies()).find(
-    ({ name }) => name === "pipoca-session",
+  const signedIn = (await page.context().cookies()).find(({ name }) =>
+    name.startsWith("pipoca-session"),
   );
 
   const current = `${signedIn?.name ?? ""}=${signedIn?.value ?? ""}`;
@@ -10599,8 +10599,8 @@ test("names a teammate with @ in team work, who finds it on Activity", async () 
 test("shows on the hub's Home who limited team work", async () => {
   await page.goto(server.url.href);
 
-  const signedIn = (await page.context().cookies()).find(
-    ({ name }) => name === "pipoca-session",
+  const signedIn = (await page.context().cookies()).find(({ name }) =>
+    name.startsWith("pipoca-session"),
   );
 
   const current = `${signedIn?.name ?? ""}=${signedIn?.value ?? ""}`;
@@ -10660,8 +10660,8 @@ test("shows on the hub's Home who limited team work", async () => {
 test("an admin pastes the key of a team runner's extension provider, and Credentials shows it reaching the runner", async () => {
   await page.goto(server.url.href);
 
-  const signedIn = (await page.context().cookies()).find(
-    ({ name }) => name === "pipoca-session",
+  const signedIn = (await page.context().cookies()).find(({ name }) =>
+    name.startsWith("pipoca-session"),
   );
 
   const { key, ...environment } = (await (
@@ -10744,8 +10744,8 @@ test("an admin pastes the key of a team runner's extension provider, and Credent
 test("drops a plugin's parts from open team work once an admin keeps it out", async () => {
   await page.goto(server.url.href);
 
-  const signedIn = (await page.context().cookies()).find(
-    ({ name }) => name === "pipoca-session",
+  const signedIn = (await page.context().cookies()).find(({ name }) =>
+    name.startsWith("pipoca-session"),
   );
 
   const current = `${signedIn?.name ?? ""}=${signedIn?.value ?? ""}`;
@@ -10798,8 +10798,8 @@ test("drops a plugin's parts from open team work once an admin keeps it out", as
 test("keeps team work inside the team's area, with the server's pages shared from Team setup", async () => {
   await page.goto(server.url.href);
 
-  const signedIn = (await page.context().cookies()).find(
-    ({ name }) => name === "pipoca-session",
+  const signedIn = (await page.context().cookies()).find(({ name }) =>
+    name.startsWith("pipoca-session"),
   );
 
   const current = `${signedIn?.name ?? ""}=${signedIn?.value ?? ""}`;

@@ -553,7 +553,7 @@ function responseHeader(name: string, value: string): boolean {
   const cookie = (pair.split("=")[0] ?? "").trim().toLowerCase();
 
   return (
-    !cookie.endsWith("pipoca-session") &&
+    !cookie.includes("pipoca-session") &&
     !cookie.endsWith("pipoca-preview") &&
     !attributes.some((attribute) =>
       attribute.trim().toLowerCase().startsWith("domain"),

@@ -115,7 +115,9 @@ test("remembers that the server's setup is finished after a restart", async () =
     finished: true,
   });
 
-  expect(await setupOf(cookie)).toMatchObject({ serverPending: false });
+  expect(await setupOf(await server.signedIn())).toMatchObject({
+    serverPending: false,
+  });
 });
 
 test("only admins see or change the server's setup", async () => {

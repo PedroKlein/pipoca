@@ -94,8 +94,8 @@ export interface TestServer {
 }
 
 // The first user is made on first use, unless a cookie from an earlier
-// server on the same database is given. A clock from an earlier server keeps
-// its time.
+// server on the same database is given, which then takes the name this
+// server's port gives it. A clock from an earlier server keeps its time.
 export function testServer(
   options: Partial<Omit<ServeOptions, "clock" | "timer">> & {
     readonly cookie?: string;
@@ -118,7 +118,9 @@ export function testServer(
   });
 
   let signedIn: Promise<string> | undefined =
-    cookie === undefined ? undefined : Promise.resolve(cookie);
+    cookie === undefined
+      ? undefined
+      : Promise.resolve(cookie.replace(/-\d+=/, `-${server.url.port}=`));
 
   const firstUser = async (): Promise<string> => {
     signedIn ??= firstUserCookie(fetch, server.url, setupTokenOf(logs));

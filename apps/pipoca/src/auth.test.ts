@@ -54,7 +54,7 @@ test("creates the first user from the one-time setup link and signs them in", as
   expect(created.status).toBe(201);
 
   expect(created.headers.get("set-cookie")).toMatch(
-    /^pipoca-session=[\w-]+; Path=\/; Max-Age=\d+; HttpOnly; SameSite=Strict$/,
+    /^pipoca-session-\d+=[\w-]+; Path=\/; Max-Age=\d+; HttpOnly; SameSite=Strict$/,
   );
 
   expect(
@@ -340,10 +340,9 @@ test("names the cookie __Host- behind an HTTPS gateway, so a subdomain can't pla
   });
 
   const cookie = cookieOf(signedIn);
-  const token = cookie.split("=")[1] ?? "";
 
   expect(signedIn.headers.get("set-cookie")).toMatch(
-    /^__Host-pipoca-session=[\w-]+; Path=\/; Max-Age=\d+; Secure; HttpOnly; SameSite=Strict$/,
+    /^__Host-pipoca-session-\d+=[\w-]+; Path=\/; Max-Age=\d+; Secure; HttpOnly; SameSite=Strict$/,
   );
 
   expect(
@@ -352,7 +351,7 @@ test("names the cookie __Host- behind an HTTPS gateway, so a subdomain can't pla
 
   expect(
     (
-      await server.as(`pipoca-session=${token}`)("/api/sessions", {
+      await server.as(cookie.replace("__Host-", ""))("/api/sessions", {
         headers: https,
       })
     ).status,
@@ -361,14 +360,28 @@ test("names the cookie __Host- behind an HTTPS gateway, so a subdomain can't pla
 
 test("treats a request carrying two session cookies as signed out", async () => {
   const cookie = await setUp();
+  const planted = `${cookie.split("=")[0] ?? ""}=planted`;
 
   expect((await server.as(cookie)("/api/sessions")).status).toBe(200);
 
-  for (const both of [
-    `pipoca-session=planted; ${cookie}`,
-    `${cookie}; pipoca-session=planted`,
-  ]) {
+  for (const both of [`${planted}; ${cookie}`, `${cookie}; ${planted}`]) {
     expect((await server.as(both)("/api/sessions")).status).toBe(401);
+  }
+});
+
+test("stays signed in while signing in to another server on the machine", async () => {
+  const cookie = await setUp();
+  const other = testServer();
+  const otherCookie = await other.signedIn();
+  const [name] = cookie.split("=");
+  const [otherName] = otherCookie.split("=");
+
+  expect(otherName).not.toBe(name);
+
+  for (const each of [server, other]) {
+    const both = each.as(`${cookie}; ${otherCookie}`);
+
+    expect((await both("/api/sessions")).status).toBe(200);
   }
 });
 
@@ -397,10 +410,10 @@ test("keeps users and browser sessions across a restart, with no new setup link"
   const cookie = await setUp();
 
   await server.close();
-  server = testServer({ database });
+  server = testServer({ database, cookie });
 
   expect(server.logs.some((line) => line.includes("#setup/"))).toBe(false);
-  expect((await server.as(cookie)("/api/sessions")).status).toBe(200);
+  expect((await server.api("/api/sessions")).status).toBe(200);
 });
 
 test("refuses passwords when only single sign-on is on, but keeps the setup link", async () => {
