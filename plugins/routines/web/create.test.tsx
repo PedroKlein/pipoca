@@ -539,6 +539,44 @@ test("the step picker goes when and what to the same draft", async () => {
   );
 });
 
+test("only a routine an event starts can work in the event's repository", async () => {
+  const { shown } = page();
+
+  const worksIn = () =>
+    [
+      ...shown.querySelectorAll<HTMLOptionElement>(
+        "select[aria-label='Works in'] option",
+      ),
+    ].map(({ value }) => value);
+
+  await click(
+    shown,
+    "Pick step by step",
+    () => shown.querySelector("[role='radiogroup']") !== null,
+  );
+
+  await click(shown, "Next: what it does", () => worksIn().length > 0);
+  expect(worksIn()).toEqual(["group", "clone", "folder"]);
+
+  await click(shown, "1 When", () => worksIn().length === 0);
+
+  await act(async () => {
+    shown
+      .querySelector<HTMLInputElement>("input[type='radio'][value='event']")
+      ?.click();
+
+    await Promise.resolve();
+  });
+
+  await click(shown, "Next: what it does", () => worksIn().length > 0);
+  expect(worksIn()).toEqual(["event-repository", "group", "clone", "folder"]);
+
+  expect(
+    shown.querySelector<HTMLSelectElement>("select[aria-label='Works in']")
+      ?.value,
+  ).toBe("event-repository");
+});
+
 test("an event is picked as chips whose menus hold what it has, and Only if opens the whole trigger with its recent events", async () => {
   const { shown, asked } = page(({ method }) =>
     method === "PUT" ? {} : undefined,

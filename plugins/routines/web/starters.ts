@@ -7,6 +7,18 @@ const workspace = { kind: "clone", repository };
 const eventRepository = { kind: "event-repository" };
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+const placeholders = [
+  "owner/name",
+  "your-github-app",
+  "the-routine-it-follows",
+] as const;
+
+export function placeholderIn(text: string): string | undefined {
+  return placeholders.find(
+    (each) => text.includes(`"${each}"`) || text.includes(`/${each}"`),
+  );
+}
+
 export interface Starter {
   readonly name: string;
   readonly label: string;

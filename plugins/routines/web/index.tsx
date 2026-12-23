@@ -46,7 +46,7 @@ import {
 import { GroupPage, GroupPicker } from "./groups";
 import { RoutineList, TeamRoutinesScreen } from "./list";
 import { ReachWarning } from "./reach";
-import { starters } from "./starters";
+import { placeholderIn, starters } from "./starters";
 import { placeWords, shortTime, whenWords } from "./words";
 
 // Routines, a Session's pending wake-ups above its composer, and the notice
@@ -535,6 +535,14 @@ function Editor({
       value = JSON.parse(text);
     } catch (error) {
       setFailure(`Not JSON: ${String(error)}`);
+
+      return;
+    }
+
+    const placeholder = placeholderIn(text);
+
+    if (placeholder !== undefined) {
+      setFailure(`Replace ${placeholder} with your own first.`);
 
       return;
     }

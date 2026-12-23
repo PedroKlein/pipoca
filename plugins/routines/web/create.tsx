@@ -419,7 +419,11 @@ type TriggerKind = (typeof triggerTiles)[number]["value"] | "once";
 const blank: Json = {
   title: "",
   when: [{ kind: "schedule", cron: "0 8 * * 1-5", timeZone }],
-  do: { kind: "session", prompt: "", workspace: { kind: "event-repository" } },
+  do: {
+    kind: "session",
+    prompt: "",
+    workspace: { kind: "clone", repository: "" },
+  },
 };
 
 // When and what, one at a time, as another way to the same draft.
@@ -561,6 +565,7 @@ function StepPicker({
               />
               <WorkspaceFields
                 work={work}
+                timed={isTimed(listOf(value["when"]))}
                 team={prefix !== ""}
                 onChange={(each) => {
                   change(put(value, "do", each));
@@ -1244,7 +1249,14 @@ function PartFields({
     case "agent":
       return <AgentFields work={work} onChange={setWork} />;
     case "workspace":
-      return <WorkspaceFields work={work} team={team} onChange={setWork} />;
+      return (
+        <WorkspaceFields
+          work={work}
+          timed={isTimed(listOf(value["when"]))}
+          team={team}
+          onChange={setWork}
+        />
+      );
   }
 }
 
@@ -1325,7 +1337,10 @@ function AgentFields({
 }
 
 const workspaceKinds = [
-  { value: "event-repository", label: "The repository the event names" },
+  {
+    value: "event-repository",
+    label: "The repository the event names",
+  },
   { value: "group", label: "The group's repositories" },
   { value: "clone", label: "A clone of a repository" },
   { value: "folder", label: "A folder on the runner" },
@@ -1333,10 +1348,13 @@ const workspaceKinds = [
 
 function WorkspaceFields({
   work,
+  timed,
   team,
   onChange,
 }: {
   readonly work: Json;
+  // Only time starts it, so no event names a repository.
+  readonly timed: boolean;
   readonly team: boolean;
   readonly onChange: (work: Json) => void;
 }): ReactElement {
@@ -1358,11 +1376,13 @@ function WorkspaceFields({
             setWorkspace(workspaceOfKind(event.target.value));
           }}
         >
-          {workspaceKinds.map((each) => (
-            <option key={each.value} value={each.value}>
-              {each.label}
-            </option>
-          ))}
+          {workspaceKinds
+            .filter(({ value }) => value !== "event-repository" || !timed)
+            .map((each) => (
+              <option key={each.value} value={each.value}>
+                {each.label}
+              </option>
+            ))}
         </Select>
       </Field>
       {kind === "clone" && (
@@ -1700,6 +1720,32 @@ function triggerOfKind(kind: TriggerKind): Json {
   }
 }
 
+function isTimed(when: readonly unknown[]): boolean {
+  return when.every((each) =>
+    ["schedule", "once"].includes(stringOf(objectOf(each)["kind"])),
+  );
+}
+
+// A draft with no repository of its own works in the one its event names.
 function withTrigger(value: Json, trigger: Json): Json {
-  return put(value, "when", [trigger, ...listOf(value["when"]).slice(1)]);
+  const when = [trigger, ...listOf(value["when"]).slice(1)];
+  const next = put(value, "when", when);
+  const work = objectOf(value["do"]);
+  const workspace = objectOf(work["workspace"]);
+
+  const unnamed =
+    workspace["kind"] === "event-repository" ||
+    (workspace["kind"] === "clone" && workspace["repository"] === "");
+
+  return unnamed
+    ? put(
+        next,
+        "do",
+        put(
+          work,
+          "workspace",
+          workspaceOfKind(isTimed(when) ? "clone" : "event-repository"),
+        ),
+      )
+    : next;
 }
