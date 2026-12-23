@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -166,6 +173,14 @@ test("only a solo install finds its person's Pi setup, without the logins in it"
   await writeFile(join(pi, "skills", "review", "SKILL.md"), "Review well.");
   await writeFile(join(pi, "auth.json"), "{}");
 
+  // As dotfile managers keep them.
+  const dotfiles = join(root, "dotfiles");
+  await mkdir(join(dotfiles, "prompts"), { recursive: true });
+  await writeFile(join(dotfiles, "AGENTS.md"), "Be brief.");
+  await writeFile(join(dotfiles, "prompts", "fix.md"), "Fix it.");
+  await symlink(join(dotfiles, "AGENTS.md"), join(pi, "AGENTS.md"));
+  await symlink(join(dotfiles, "prompts"), join(pi, "prompts"));
+
   const found = async (as: TestServer["api"]): Promise<unknown> =>
     (await as("/api/me/pi-setup")).json();
 
@@ -187,6 +202,10 @@ test("only a solo install finds its person's Pi setup, without the logins in it"
   const cookie = visit.headers.get("set-cookie")?.split(";")[0] ?? "";
 
   expect(await found(server.as(cookie))).toMatchObject({
-    files: { "skills/review/SKILL.md": btoa("Review well.") },
+    files: {
+      "AGENTS.md": btoa("Be brief."),
+      "prompts/fix.md": btoa("Fix it."),
+      "skills/review/SKILL.md": btoa("Review well."),
+    },
   });
 });

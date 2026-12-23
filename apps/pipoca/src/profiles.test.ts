@@ -915,6 +915,9 @@ test("hands runners a Profile's whole folder, without what machines keep", async
   await writeFile(join(folder, "auth.json"), "{}");
   await writeFile(join(folder, "git", "cached"), "x");
   await symlink("/etc/hostname", join(folder, "linked"));
+  await symlink("review", join(folder, "skills", "check"));
+  await symlink("..", join(folder, "skills", "review", "around"));
+  await symlink("nowhere", join(folder, "broken"));
 
   const session = await json<Session>(
     server.api("/api/sessions", {
@@ -947,7 +950,11 @@ test("hands runners a Profile's whole folder, without what machines keep", async
         Buffer.from(encoded, "base64").toString("utf8"),
       ]),
     ),
-  ).toEqual({ "AGENTS.md": "Be brief.", "skills/review/SKILL.md": "# Review" });
+  ).toEqual({
+    "AGENTS.md": "Be brief.",
+    "skills/check/SKILL.md": "# Review",
+    "skills/review/SKILL.md": "# Review",
+  });
 });
 
 test("fails a Session whose Profile is too big for runners", async () => {
