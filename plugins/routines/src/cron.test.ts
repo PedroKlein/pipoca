@@ -55,6 +55,39 @@ test("reads the time in the routine's zone, across a daylight saving change", ()
   );
 });
 
+test("fires once a day when the clocks change over its time", () => {
+  const berlin = (expression: string, after: string) =>
+    next(expression, after, "Europe/Berlin");
+
+  // 02:00 to 03:00 doesn't exist that day.
+  expect(berlin("30 2 * * *", "2027-03-27T12:00:00Z")).toBe(
+    "2027-03-28T01:00:00.000Z",
+  );
+
+  expect(berlin("30 2 * * *", "2027-03-28T01:00:00Z")).toBe(
+    "2027-03-29T00:30:00.000Z",
+  );
+
+  // 02:00 to 03:00 comes twice that day.
+  expect(berlin("30 2 * * *", "2027-10-30T12:00:00Z")).toBe(
+    "2027-10-31T00:30:00.000Z",
+  );
+
+  expect(berlin("30 2 * * *", "2027-10-31T00:30:00Z")).toBe(
+    "2027-11-01T01:30:00.000Z",
+  );
+});
+
+test("fires every hour that passes when the clocks change", () => {
+  expect(next("30 * * * *", "2027-03-28T00:30:00Z", "Europe/Berlin")).toBe(
+    "2027-03-28T01:30:00.000Z",
+  );
+
+  expect(next("30 * * * *", "2027-10-31T00:30:00Z", "Europe/Berlin")).toBe(
+    "2027-10-31T01:30:00.000Z",
+  );
+});
+
 test("has no firing for a date that never comes", () => {
   expect(next("0 0 30 2 *", "2026-11-03T00:00:00Z")).toBeUndefined();
 });

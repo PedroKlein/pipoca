@@ -19,6 +19,7 @@ export interface Schedule {
 }
 
 const minuteMs = 60_000;
+const hourMs = 60 * minuteMs;
 const searchDays = 4 * 366;
 
 const ranges = [
@@ -54,14 +55,23 @@ const names: readonly (readonly string[] | undefined)[] = [
 export function cronSchedule(expression: string, timeZone: string): Schedule {
   const fields = parse(expression);
   const zoned = wallClock(timeZone);
+  const everyHour = fields.hours.size === 24;
 
   return {
     next: (after) => {
       let at = Math.floor(after / minuteMs) * minuteMs + minuteMs;
       const end = at + searchDays * 24 * 60 * minuteMs;
 
+      let before = zoned(at - minuteMs);
+
       while (at < end) {
         const wall = zoned(at);
+
+        if (!everyHour && skipped(fields, before, wall)) {
+          return at;
+        }
+
+        before = wall;
 
         // Hour by hour, since a day can have 23 or 25 of them.
         if (!dayMatches(fields, wall) || !fields.hours.has(wall.hour)) {
@@ -69,7 +79,10 @@ export function cronSchedule(expression: string, timeZone: string): Schedule {
           continue;
         }
 
-        if (fields.minutes.has(wall.minute)) {
+        if (
+          fields.minutes.has(wall.minute) &&
+          (everyHour || !repeated(wall, zoned(at - hourMs)))
+        ) {
           return at;
         }
 
@@ -79,6 +92,27 @@ export function cronSchedule(expression: string, timeZone: string): Schedule {
       return undefined;
     },
   };
+}
+
+// Whether the clocks went forward over a time that matches, which then fires
+// as soon as they did.
+function skipped(fields: Fields, before: Wall, wall: Wall): boolean {
+  const gone = (wall.hour - before.hour + 24) % 24;
+
+  return (
+    gone > 1 &&
+    gone < 4 &&
+    dayMatches(fields, wall) &&
+    Array.from(
+      { length: gone - 1 },
+      (_, at) => (before.hour + 1 + at) % 24,
+    ).some((hour) => fields.hours.has(hour))
+  );
+}
+
+// Whether the clocks went back, so the hour before read the same.
+function repeated(wall: Wall, hourBefore: Wall): boolean {
+  return wall.hour === hourBefore.hour && wall.minute === hourBefore.minute;
 }
 
 export interface TimeWindow {
