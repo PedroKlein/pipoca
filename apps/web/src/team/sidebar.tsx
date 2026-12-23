@@ -66,7 +66,7 @@ export function TeamSidebar({
   readonly onNewSession: () => void;
 }): ReactElement {
   const me = useMe();
-  const search = useSessionSearch("Search team sessions");
+  const search = useSessionSearch("Search team sessions", { scope: "team" });
   const [mine, setMine] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const showMore = moreOpen || more.some(({ current }) => current);
@@ -74,15 +74,17 @@ export function TeamSidebar({
   const nameOf = useStartedBy();
 
   const shown = listedSessions(
-    sessions.filter(
+    (search.sessions ?? sessions).filter(
       (session) =>
-        session.archivedAt === null &&
+        (session.archivedAt === null || search.query !== "") &&
         (!mine || session.startedBy === me.user.id),
     ),
     search.query,
     environments,
   );
 
+  const link = ({ id }: Session): string => href("teamSession", { id });
+  const [first] = shown;
   const here = people.filter((person) => person.here === true);
 
   const row = (entry: TeamEntry): ReactElement => (
@@ -173,7 +175,7 @@ export function TeamSidebar({
           />
         </div>
 
-        {search.field}
+        {search.field(first && link(first))}
 
         <SessionList
           id="team-sessions"
@@ -183,7 +185,7 @@ export function TeamSidebar({
           none="No team sessions yet."
           opened={opened}
           who={({ startedBy }) => nameOf(startedBy)}
-          link={({ id }) => href("teamSession", { id })}
+          link={link}
           className="flex flex-col gap-0.5 px-2 pb-2"
         />
       </div>

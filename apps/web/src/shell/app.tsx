@@ -76,6 +76,8 @@ function Screens(): ReactElement {
     setup !== undefined && !setup.finished,
   );
 
+  const [showArchived, setShowArchived] = useState(false);
+
   // A solo install has no wizard: Home lists what is left (ADR 0089).
   if (!solo && (settingUp || route.name === "getStarted")) {
     return (
@@ -105,7 +107,13 @@ function Screens(): ReactElement {
     );
   }
 
-  return <Work route={route} />;
+  return (
+    <Work
+      route={route}
+      showArchived={showArchived}
+      onShowArchived={setShowArchived}
+    />
+  );
 }
 
 function Area({ children }: { readonly children: ReactNode }): ReactElement {
@@ -127,8 +135,15 @@ function Area({ children }: { readonly children: ReactNode }): ReactElement {
 // A person's own work: the sidebar beside home, a Session or a plugin's page.
 const noFirstMessage: FirstMessage = { text: "", attachments: [] };
 
-function Work({ route }: { readonly route: Route }): ReactElement {
-  const [showArchived, setShowArchived] = useState(false);
+function Work({
+  route,
+  showArchived,
+  onShowArchived,
+}: {
+  readonly route: Route;
+  readonly showArchived: boolean;
+  readonly onShowArchived: (show: boolean) => void;
+}): ReactElement {
   const [creating, setCreating] = useState(false);
   const [first, setFirst] = useState<FirstMessage>(noFirstMessage);
   const [drawer, setDrawer] = useState(false);
@@ -228,7 +243,7 @@ function Work({ route }: { readonly route: Route }): ReactElement {
           route={route}
           sessions={sessions}
           showArchived={showArchived}
-          onShowArchived={setShowArchived}
+          onShowArchived={onShowArchived}
           onNewSession={newSession}
         />
       </Drawer>

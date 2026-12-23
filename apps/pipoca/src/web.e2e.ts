@@ -4541,7 +4541,22 @@ test("archives a session, shows it only with archived sessions and unarchives it
   await page.locator("#status", { hasText: "archived" }).waitFor();
 
   await item.waitFor({ state: "detached" });
+
+  await page.goto(server.url.href);
+  await page.getByRole("button", { name: "Search" }).click();
+  await page.getByLabel("Search sessions").fill("pipoca-e2e");
+  await item.waitFor();
+  await page.getByLabel("Search sessions").press("Enter");
+  await page.locator("#status").waitFor();
+  await page.getByLabel("Search sessions").waitFor({ state: "detached" });
+  await page.evaluate(`location.hash = "#${id}"`);
+  await page.locator("#status", { hasText: "archived" }).waitFor();
+
   await page.getByLabel("Show archived").check();
+  await item.waitFor();
+  await page.evaluate('location.hash = "#settings/general"');
+  await page.getByRole("heading", { name: "General" }).waitFor();
+  await page.evaluate(`location.hash = "#${id}"`);
   await item.waitFor();
   await page.getByRole("button", { name: "Session actions" }).click();
   await page.getByRole("menuitem", { name: "Unarchive" }).click();
