@@ -427,7 +427,7 @@ export function ModelPicker({
           role="dialog"
           aria-label={`Pick a ${label.toLowerCase()}`}
           className={cn(
-            "z-30 flex w-[680px] max-w-[calc(100vw-32px)] animate-pop-in flex-col overflow-hidden rounded-2xl border border-line bg-elevated shadow-pop",
+            "z-30 flex w-[680px] max-w-[calc(100vw-32px)] animate-pop-in flex-col overflow-hidden rounded-xl border border-line bg-elevated shadow-pop",
           )}
         >
           <div className="flex items-center gap-2.5 border-b border-line px-4">

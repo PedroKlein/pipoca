@@ -10,7 +10,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import {
   fauxAssistantMessage,
   type FauxResponseFactory,
@@ -582,7 +582,10 @@ async function pickWorkspace(
     .first()
     .click();
 
-  await form.getByLabel(/^Share the folder/).setChecked(share);
+  if (isAbsolute(where)) {
+    await form.getByLabel(/^Share the folder/).setChecked(share);
+  }
+
   await search.press("Escape");
 }
 
@@ -1617,7 +1620,7 @@ test("starts a session in an empty folder when the New session form picks none",
 
   await form
     .getByRole("button", { name: "Folder or repository" })
-    .filter({ hasText: "No folder" })
+    .filter({ hasText: "Choose a folder" })
     .waitFor();
 
   const task = form.getByLabel("What should Pi do?");
