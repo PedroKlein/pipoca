@@ -1689,6 +1689,17 @@ test("keeps a setup step on home until it's done, and opens it from there", asyn
   await page.goto(server.url.href);
   const reminders = page.getByRole("region", { name: "Finish setting up" });
 
+  await page.getByRole("button", { name: "Connect a machine" }).click();
+
+  const where = page.getByRole("dialog", { name: "Where should Pi work?" });
+  await where.getByText("Another machine").waitFor();
+  await page.keyboard.press("Escape");
+  await where.waitFor({ state: "hidden" });
+
+  expect(
+    await page.getByRole("button", { name: "Start session" }).isDisabled(),
+  ).toBe(true);
+
   await reminders.getByText("Where should Pi work?").waitFor();
 
   await reminders

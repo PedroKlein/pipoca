@@ -39,7 +39,7 @@ import { request } from "../data/client";
 import { useAction, useMe, useQuery } from "../data/hooks";
 import { branchesOf } from "../plugins";
 import { href, navigate } from "../router";
-import { useDone } from "../setup/step";
+import { useDone, type WizardStep } from "../setup/step";
 import { StepDialog } from "../setup/step-dialog";
 import { personSteps } from "../setup/steps";
 import { useGit } from "./git-missing";
@@ -259,7 +259,8 @@ export function NewSessionForm({
   readonly children?: ReactNode;
 }): ReactElement {
   const scope = team ? { query: { scope: "team" } as const } : undefined;
-  const environments = useQuery("environments.list", scope).data ?? [];
+  const listed = useQuery("environments.list", scope).data;
+  const environments = listed ?? [];
   const privateHosts = useQuery("settings.privateHosts").data?.hosts ?? [];
   const profiles = useQuery("profiles.list", scope).data ?? [];
 
@@ -289,7 +290,8 @@ export function NewSessionForm({
   const [startPoint, setStartPoint] = useState(first.startPoint ?? "");
   const branches = useBranches(choices.where, team);
   const [invalid, setInvalid] = useState<string>();
-  const [connecting, setConnecting] = useState(false);
+  const [connecting, setConnecting] = useState<WizardStep>();
+  const connected = useDone(connecting) === true;
   const [steer, setSteer] = useState<Steer>(first.steer ?? "team");
 
   const start = useAction(
@@ -370,12 +372,22 @@ export function NewSessionForm({
   });
 
   // Runners that haven't been heard from may have models of their own.
-  const modelStep = team
-    ? undefined
-    : personSteps().find(({ step }) => step.connectsModel === true);
+  const steps = team ? [] : personSteps();
 
-  const needsModel =
+  const modelStep = steps.find(({ step }) => step.connectsModel === true);
+
+  const noModel =
     useDone(modelStep) === false && (chosen?.runners.length ?? 0) > 0;
+
+  const machineStep = steps.find(({ id }) => id === "where");
+
+  // What Pi can't start without, asked for in place of the model.
+  const [needs] = [
+    { what: "a machine", step: machineStep, missing: listed?.length === 0 },
+    { what: "a model", step: modelStep, missing: noModel },
+  ].flatMap(({ what, step, missing }) =>
+    missing && step ? [{ what, step }] : [],
+  );
 
   // Pods share no folders, so only repositories are offered there.
   const withFolders =
@@ -397,8 +409,8 @@ export function NewSessionForm({
       return;
     }
 
-    if (needsModel) {
-      setConnecting(true);
+    if (needs) {
+      setConnecting(needs.step);
 
       return;
     }
@@ -603,16 +615,16 @@ export function NewSessionForm({
           </Picker>
         )}
 
-        {needsModel ? (
+        {needs ? (
           <button
             type="button"
             onClick={() => {
-              setConnecting(true);
+              setConnecting(needs.step);
             }}
             className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-fg-strong bg-hover px-3 text-label font-medium text-fg-strong"
           >
             <Icon name="plus" className="size-3" />
-            Connect a model
+            Connect {needs.what}
           </button>
         ) : (
           <ModelField
@@ -697,8 +709,8 @@ export function NewSessionForm({
         <Button
           variant="primary"
           type="submit"
-          disabled={submitting || needsModel || needsGit}
-          title={needsModel ? "Connect a model first" : undefined}
+          disabled={submitting || needs !== undefined || needsGit}
+          title={needs && `Connect ${needs.what} first`}
           className="ml-auto"
         >
           {action}
@@ -729,8 +741,8 @@ export function NewSessionForm({
       {form}
       {boxed && (
         <p className="text-center text-caption text-fg-dim">
-          {needsModel ? (
-            "Connect a model to start"
+          {needs ? (
+            `Connect ${needs.what} to start`
           ) : (
             <>
               <span className="pointer-coarse:hidden">Enter starts · </span>
@@ -740,11 +752,11 @@ export function NewSessionForm({
         </p>
       )}
       {git.notice}
-      {connecting && needsModel && modelStep && (
+      {connecting && !connected && (
         <StepDialog
-          step={modelStep}
+          step={connecting}
           onClose={() => {
-            setConnecting(false);
+            setConnecting(undefined);
             message.current?.focus();
           }}
         />
