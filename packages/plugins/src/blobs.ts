@@ -8,6 +8,9 @@ import type { StoredBlob } from "./server";
 
 export const chunkBytes = 8 * 1024 * 1024;
 
+// How many hashes the server looks up at once.
+const maxHashes = 1000;
+
 const attempts = 5;
 const firstWaitMs = 1000;
 
@@ -30,11 +33,17 @@ export function sessionBlobs(api: TypedClient, timer: Timer): SessionBlobs {
   const missing = async (
     hashes: readonly string[],
   ): Promise<readonly string[]> => {
-    const answer = await api.post<{ missing: string[] }>(blobRoutes.missing, {
-      hashes,
-    });
+    const found: string[] = [];
 
-    return answer.missing;
+    for (let from = 0; from < hashes.length; from += maxHashes) {
+      const answer = await api.post<{ missing: string[] }>(blobRoutes.missing, {
+        hashes: hashes.slice(from, from + maxHashes),
+      });
+
+      found.push(...answer.missing);
+    }
+
+    return found;
   };
 
   const route = (path: string, hash: string): string =>
