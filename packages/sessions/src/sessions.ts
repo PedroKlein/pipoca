@@ -1762,6 +1762,10 @@ export class Sessions {
     return { ok: true, value: undefined };
   }
 
+  handOver(from: string, to: string): void {
+    this.#outbox.handOver(from, to);
+  }
+
   // A safety net for a host that came back without its stream connecting.
   flushOutbox(): void {
     this.#outbox.flushAll();

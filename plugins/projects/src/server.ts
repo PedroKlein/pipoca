@@ -558,6 +558,7 @@ export const server = defineServer(projects, (context) => {
     );
 
     store.replaceCoordinator(project, coordinator.id);
+    sessions.handOver(project.coordinatorId, coordinator.id);
 
     try {
       sessions.archive(project.coordinatorId);
