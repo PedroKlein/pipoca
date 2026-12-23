@@ -594,6 +594,30 @@ function checked(value: unknown): Routine {
   return value;
 }
 
+// A run that clones a repository needs to know which one: the routine's own,
+// or the one an event names, which time never does.
+export function checkRepository({ when, do: does }: Routine): void {
+  if (does.kind !== "session") {
+    return;
+  }
+
+  const { workspace } = does;
+
+  if (workspace.kind === "clone" && workspace.repository.trim() === "") {
+    throw new Error("choose the repository it works in");
+  }
+
+  if (
+    workspace.kind === "event-repository" &&
+    when.length > 0 &&
+    when.every(({ kind }) => kind === "schedule" || kind === "once")
+  ) {
+    throw new Error(
+      "a schedule names no repository: choose the one it works in, with a clone workspace",
+    );
+  }
+}
+
 // Each event trigger names an event an enabled plugin declares, and its
 // conditions name that event's fields with values that fit them.
 // A trigger on runEnded that names the routine it follows checks output

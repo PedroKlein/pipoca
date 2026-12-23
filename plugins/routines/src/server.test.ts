@@ -1115,6 +1115,24 @@ test("reads a routine file in the first shape as the new one, and saving writes 
   );
 });
 
+test("refuses a schedule with no repository to work in", async () => {
+  await using t = await started();
+
+  const daily = (workspace: object) => ({
+    title: "Daily",
+    when: [{ kind: "schedule", cron: "0 8 * * *", timeZone: "UTC" }],
+    do: { kind: "session", prompt: "Look.", workspace },
+  });
+
+  expect(save(t, "daily", daily({ kind: "event-repository" }))).rejects.toThrow(
+    "a schedule names no repository",
+  );
+
+  expect(
+    save(t, "daily", daily({ kind: "clone", repository: "" })),
+  ).rejects.toThrow("choose the repository it works in");
+});
+
 test("refuses a routine whose event, fields or inputs don't exist", async () => {
   await using t = await started();
 

@@ -394,6 +394,39 @@ test("the list shows each routine's place, chain, schedule, last run and action,
   ]);
 });
 
+test("a starter isn't saved until its placeholders are replaced", async () => {
+  const asked: string[] = [];
+
+  const slots = { page: web.pages?.[0]?.Page };
+
+  const page = renderPart(
+    { ...web, slots },
+    "page",
+    { path: "new/daily-issues" },
+    {
+      fetch: async (url, init) => {
+        asked.push(`${init?.method ?? "GET"} ${url}`);
+
+        return Promise.resolve(Response.json([]));
+      },
+    },
+  );
+
+  await act(async () => {
+    [...page.querySelectorAll("button")]
+      .find(({ textContent }) => textContent === "Save")
+      ?.click();
+
+    await Promise.resolve();
+  });
+
+  expect(page.querySelector("[role='alert']")?.textContent).toBe(
+    "Replace owner/name with your own first.",
+  );
+
+  expect(asked.some((each) => each.startsWith("PUT"))).toBe(false);
+});
+
 test("a run's row shows what it proposed and where each stands, and a waiting one is approved there", async () => {
   const asked: string[] = [];
   const slots = { page: web.pages?.[0]?.Page };

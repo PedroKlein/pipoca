@@ -57,6 +57,7 @@ import {
   allowedActions,
   admitsSender,
   checkEvents,
+  checkRepository,
   eventsText,
   fill,
   fillAll,
@@ -3670,6 +3671,7 @@ export function routinesEngine(context: Context): Routines {
 
       try {
         routine = routineOf(value);
+        checkRepository(routine);
 
         checkEvents(
           routine,

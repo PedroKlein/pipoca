@@ -18,6 +18,7 @@ import type { RoutineDraft } from "./model";
 import {
   allowedActions,
   checkEvents,
+  checkRepository,
   namePattern,
   routineOf,
   routineSchema,
@@ -92,6 +93,7 @@ export function problemOf(
 ): string | undefined {
   try {
     const routine = routineOf(value);
+    checkRepository(routine);
     checkEvents(routine, declared.events);
     allowedActions(routine, declared.actions);
 
