@@ -76,6 +76,7 @@ import {
 } from "./canvas";
 import { lineDiff } from "./diff";
 import { presences, presentations } from "./presence";
+import { remember } from "./remember";
 import { rendered } from "./render";
 import {
   builtInSystem,
@@ -771,13 +772,10 @@ export const server = defineServer(
 
     // What each version's file says it is, and the options it gives a
     // decision, read once.
-    const marks = new Map<
-      string,
-      Promise<{
-        readonly mark: DocMark | undefined;
-        readonly options: readonly DecisionOption[];
-      }>
-    >();
+    const marks = remember<{
+      readonly mark: DocMark | undefined;
+      readonly options: readonly DecisionOption[];
+    }>();
 
     const markOf = async (latest: VersionRow) => {
       const kind = kindOf(latest.name);
@@ -786,20 +784,15 @@ export const server = defineServer(
         return { mark: undefined, options: [] };
       }
 
-      const known =
-        marks.get(latest.hash) ??
-        blobs.bytes(latest.hash).then((kept) => {
-          const text = kept === undefined ? "" : new TextDecoder().decode(kept);
+      return marks(latest.hash, async () => {
+        const kept = await blobs.bytes(latest.hash);
+        const text = kept === undefined ? "" : new TextDecoder().decode(kept);
 
-          return {
-            mark: kept === undefined ? undefined : docMark(kind, text),
-            options: decisionOptions(kind, text),
-          };
-        });
-
-      marks.set(latest.hash, known);
-
-      return known;
+        return {
+          mark: kept === undefined ? undefined : docMark(kind, text),
+          options: decisionOptions(kind, text),
+        };
+      });
     };
 
     // Someone who can no longer see the doc no longer reviews it.
@@ -4524,43 +4517,31 @@ export const server = defineServer(
     // Design systems (ADR 0085): Pipoca's own, and every artifact whose
     // latest version is a folder with tokens.json and README.md, read once
     // per file.
-    const readTokens = new Map<string, Promise<ReturnType<typeof tokensOf>>>();
+    const readTokens = remember<ReturnType<typeof tokensOf>>();
 
     const tokensAt = async (
       hash: string,
-    ): Promise<ReturnType<typeof tokensOf>> => {
-      const known =
-        readTokens.get(hash) ??
-        blobs
-          .bytes(hash)
-          .then((kept) =>
-            tokensOf(new TextDecoder().decode(kept ?? new Uint8Array())),
-          );
+    ): Promise<ReturnType<typeof tokensOf>> =>
+      readTokens(hash, async () =>
+        tokensOf(
+          new TextDecoder().decode(
+            (await blobs.bytes(hash)) ?? new Uint8Array(),
+          ),
+        ),
+      );
 
-      readTokens.set(hash, known);
-
-      return known;
-    };
-
-    const readRecords = new Map<string, Promise<ReturnType<typeof recordOf>>>();
+    const readRecords = remember<ReturnType<typeof recordOf>>();
 
     const recordAt = async (
       hash: string,
-    ): Promise<ReturnType<typeof recordOf>> => {
-      const known =
-        readRecords.get(hash) ??
-        blobs
-          .bytes(hash)
-          .then((kept) =>
-            kept === undefined
-              ? undefined
-              : recordOf(new TextDecoder().decode(kept)),
-          );
+    ): Promise<ReturnType<typeof recordOf>> =>
+      readRecords(hash, async () => {
+        const kept = await blobs.bytes(hash);
 
-      readRecords.set(hash, known);
-
-      return known;
-    };
+        return kept === undefined
+          ? undefined
+          : recordOf(new TextDecoder().decode(kept));
+      });
 
     const pipocaTokens = tokensOf(pipoca["tokens.json"] ?? "");
 
