@@ -20,13 +20,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { BadRequest, definePlugin, defineServer } from "@pipoca/plugins";
-import type {
-  ImportSetup,
-  PluginContents,
-  PluginInfo,
-  PluginNewer,
-  Profile,
-  Setup,
+import {
+  type ImportSetup,
+  type PluginContents,
+  type PluginInfo,
+  type PluginNewer,
+  type Profile,
+  type Setup,
+  setupPicksOf,
 } from "@pipoca/protocol";
 import { type GitHost, gitHost } from "./testdata/git-host";
 import {
@@ -761,6 +762,153 @@ function pluginUrl(url: string, path?: string): string {
   });
 
   return `/api/setups/plugins?${query.toString()}`;
+}
+
+test("an MCP client reads a setup, and a person does the rest on the page it links to", async () => {
+  const url = await repository(reviewer);
+  const { text } = await tool("setups_read", { url });
+
+  expect(JSON.parse(text)).toMatchObject({
+    readme: "# House setup",
+    profiles: [
+      { path: "profiles/house-rules" },
+      {
+        path: "profiles/reviewer",
+        buildsOn: "profiles/house-rules",
+        runs: expect.arrayContaining([
+          expect.objectContaining({ kind: "package", what: "npm:pi-lint" }),
+        ]) as unknown,
+        files: expect.arrayContaining([
+          "profiles/reviewer/AGENTS.md",
+        ]) as unknown,
+      },
+    ],
+  });
+
+  expect(text).not.toContain("Review carefully.");
+
+  expect(
+    await tool("setups_read", { url, file: "profiles/reviewer/AGENTS.md" }),
+  ).toEqual({
+    text: JSON.stringify({
+      path: "profiles/reviewer/AGENTS.md",
+      text: "Review carefully.",
+    }),
+  });
+
+  const { link = "" } = await tool("setups_open_import", {
+    url,
+    picks: ["profiles/reviewer"],
+    team: true,
+  });
+
+  const [page, code = ""] = link.split("/look/");
+
+  expect(page).toBe(new URL("/#team/setup/import", server.url).href);
+  expect(setupPicksOf(code)).toEqual({ url, picks: ["profiles/reviewer"] });
+  expect(await profileNames()).toEqual(["Default"]);
+
+  const exporting = await tool("setups_open_export", { picks: ["a:b/ü"] });
+
+  expect(setupPicksOf(exporting.link?.split("/export/")[1] ?? "")).toEqual({
+    picks: ["a:b/ü"],
+  });
+});
+
+test("an MCP client learns what changed in an imported Profile, without what the person wrote in it", async () => {
+  const url = await repository(reviewer);
+
+  const [profile] = await take({
+    ...(await looked(url)),
+    profiles: ["profiles/reviewer"],
+    versions: {
+      "npm:pi-lint": "npm:pi-lint@2.0.0",
+      "npm:files-mcp": "npm:files-mcp@3.1.0",
+    },
+  });
+
+  const id = profile?.id ?? "";
+
+  await push({ "profiles/reviewer/AGENTS.md": "Review twice." });
+
+  expect(JSON.parse((await tool("profiles_newer", { id })).text)).toMatchObject(
+    {
+      edited: false,
+      changes: [
+        {
+          path: "AGENTS.md",
+          changed: "- Review carefully.\n+ Review twice.",
+        },
+      ],
+    },
+  );
+
+  const mine = JSON.stringify({
+    mcpServers: { files: { url: "https://x.test", headers: { a: "k3y" } } },
+  });
+
+  const saved = await server.api(`/api/profiles/${id}/files`, {
+    body: { files: { "mcp.json": btoa(mine) } },
+  });
+
+  expect(saved.ok).toBe(true);
+
+  const { text } = await tool("profiles_newer", { id });
+
+  expect(JSON.parse(text)).toMatchObject({
+    edited: true,
+    changes: expect.arrayContaining([
+      {
+        path: "AGENTS.md",
+        changed: "+ Review twice.",
+        replacesLinesOfTheUser: 1,
+      },
+    ]) as unknown,
+  });
+
+  expect(text).toContain("files-mcp");
+  expect(text).not.toContain("k3y");
+});
+
+async function tool(
+  name: string,
+  input: Readonly<Record<string, unknown>>,
+): Promise<{ readonly text: string; readonly link?: string }> {
+  const { secret } = await json<{ secret: string }>(
+    server.api("/api/me/access-tokens", { body: { name: "Client" } }),
+  );
+
+  const response = await fetch(new URL("/api/mcp", server.url), {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${secret}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name, arguments: input },
+    }),
+  });
+
+  const { result } = (await response.json()) as {
+    readonly result: {
+      readonly content: readonly { readonly text: string }[];
+      readonly isError: boolean;
+    };
+  };
+
+  const [answer, link] = result.content;
+
+  if (result.isError) {
+    throw new Error(answer?.text);
+  }
+
+  return {
+    text: answer?.text ?? "",
+    ...(link && { link: /http\S+/.exec(link.text)?.[0] ?? "" }),
+  };
 }
 
 async function read(url: string): Promise<Setup> {

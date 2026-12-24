@@ -1,4 +1,9 @@
-import { ApiError, type Exportable, type ExportReview } from "@pipoca/protocol";
+import {
+  ApiError,
+  type Exportable,
+  type ExportReview,
+  type SetupPicks,
+} from "@pipoca/protocol";
 import { useLayerNames } from "@pipoca/plugins/web";
 import {
   Badge,
@@ -11,6 +16,7 @@ import {
   DialogFoot,
   EmptyState,
   ErrorText,
+  Notice,
   plural,
   raisedCardClass,
   Row,
@@ -41,8 +47,11 @@ interface Reviewing {
 // showing every file of it (ADR 0091).
 export function ExportSetup({
   team,
+  asked,
 }: {
   readonly team: boolean;
+  // What a link opens the page with picked, and where it would go.
+  readonly asked: SetupPicks | undefined;
 }): ReactElement {
   const layerNames = useLayerNames();
 
@@ -78,7 +87,12 @@ export function ExportSetup({
         : "You have nothing to export yet. Your Profiles and routines show here."}
     </EmptyState>
   ) : (
-    <Picking team={team} found={found} summaries={listed.summaries} />
+    <Picking
+      team={team}
+      found={found}
+      summaries={listed.summaries}
+      asked={asked}
+    />
   );
 }
 
@@ -86,15 +100,25 @@ function Picking({
   team,
   found,
   summaries,
+  asked,
 }: {
   readonly team: boolean;
   readonly found: readonly Exportable[];
+  readonly asked: SetupPicks | undefined;
   readonly summaries: ReadonlyMap<string, string>;
 }): ReactElement {
   const { user, admin } = useMe();
   const owner = team ? `team.${user.id}` : user.id;
   const plugins = useQuery("plugins.list").data ?? [];
-  const [last, setLast] = useState(() => lastExport(owner));
+
+  const [last, setLast] = useState(() => {
+    const kept = lastExport(owner);
+
+    return asked === undefined
+      ? kept
+      : { ...kept, picks: asked.picks, url: asked.url ?? kept.url };
+  });
+
   const [reading, setReading] = useState<Exportable>();
   const [reviewing, setReviewing] = useState<Reviewing>();
   const [done, setDone] = useState<string>();
@@ -110,7 +134,11 @@ function Picking({
 
     setDone(undefined);
     setLast(all);
-    rememberExport(owner, all);
+
+    // What a link picked is the person's own once they export it.
+    if (asked === undefined) {
+      rememberExport(owner, all);
+    }
   };
 
   const toggle = (key: string): void => {
@@ -172,6 +200,7 @@ function Picking({
       setDone(`Exported to ${repositoryName(to)} at ${commit.slice(0, 7)}.`);
     }
 
+    rememberExport(owner, last);
     setReviewing(undefined);
   };
 
@@ -229,6 +258,20 @@ function Picking({
 
   return (
     <>
+      {asked !== undefined && (
+        <div className="mt-9">
+          <Notice>
+            A link picked these
+            {asked.url !== undefined && (
+              <>
+                , to send to{" "}
+                <span className="font-mono break-all">{asked.url}</span>
+              </>
+            )}
+            . Check both before you export.
+          </Notice>
+        </div>
+      )}
       {profiles.length > 0 && (
         <Section title={team ? "Team Profiles" : "Profiles"}>
           <Rows label="Profiles to export">

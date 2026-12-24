@@ -138,6 +138,7 @@ test("lists the kernel's route tools by the names the meta toolsets had, and non
     "environments_update",
     "plugins_files",
     "plugins_list",
+    "plugins_newer",
     "plugins_read_file",
     "profile_defaults_files",
     "profile_defaults_get",
@@ -145,6 +146,7 @@ test("lists the kernel's route tools by the names the meta toolsets had, and non
     "profiles_get",
     "profiles_list",
     "profiles_make_default",
+    "profiles_newer",
     "profiles_update",
     "projects_archive",
     "projects_create",
@@ -156,6 +158,10 @@ test("lists the kernel's route tools by the names the meta toolsets had, and non
     "sessions_list",
     "sessions_open",
     "sessions_start",
+    "setups_exports",
+    "setups_open_export",
+    "setups_open_import",
+    "setups_read",
   ]);
 });
 

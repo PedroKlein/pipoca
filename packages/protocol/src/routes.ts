@@ -1,6 +1,7 @@
 import { type TObject, type TProperties, Type } from "typebox";
 import { environmentRelays, privateHosts } from "./reach";
 import {
+  type Exportable,
   exportables,
   exportDownload,
   exportReview,
@@ -9,8 +10,17 @@ import {
   importSetup,
   pluginAt,
   pluginContents,
+  type Setup,
   setup,
 } from "./setups";
+import {
+  exportablesView,
+  newerView,
+  pluginNewerView,
+  setupPage,
+  setupTools,
+  setupView,
+} from "./setup-tools";
 import {
   newerVersion,
   takeNewer,
@@ -50,6 +60,7 @@ import {
   pinnedPagesChange,
   profile,
   type Profile,
+  type NewerVersion,
   profileContent,
   profileEntry,
   repositoryManifest,
@@ -90,6 +101,7 @@ import {
   type PluginInfo,
   pluginInstall,
   pluginNewer,
+  type PluginNewer,
   pluginUpdate,
   toolSpec,
 } from "./plugins";
@@ -121,6 +133,8 @@ const any = Type.Unknown();
 const generation = Type.Object({ generation: Type.Integer() });
 
 const id = { id: Type.String() };
+
+const offered = "Offered the page to the user.";
 
 const toolParams = (properties: TProperties): TObject =>
   Type.Object(properties, { additionalProperties: false });
@@ -592,6 +606,14 @@ export const routes = {
     long: true,
     // One that is at the newest version already stops offering an update.
     changes: ["plugins"],
+    tool: {
+      name: "plugins_newer",
+      namespace: pluginTools,
+      description:
+        "Say what an update of a plugin installed from git changes. An admin updates it on the Plugins page.",
+      annotations: { readOnlyHint: true, openWorldHint: true },
+      result: (body) => pluginNewerView(body as PluginNewer),
+    },
   },
   "plugins.remove": {
     method: "DELETE",
@@ -665,7 +687,7 @@ export const routes = {
         ...pluginSummary(body as PluginInfo),
         note: "It builds. The user turns it on on the Plugins page, then restarts the server.",
       }),
-      opens: () => ({ route: "plugins", label: "the Plugins page" }),
+      opens: () => ({ route: "settings/plugins", label: "the Plugins page" }),
     },
   },
   // Its tables, emptied when its schema changed (ADR 0068).
@@ -862,6 +884,46 @@ export const routes = {
     query: Type.Object({ url: Type.String() }),
     response: setup,
     long: true,
+    tool: [
+      {
+        name: "setups_read",
+        namespace: setupTools,
+        description:
+          "Read a setup in a git repository: its README, Profiles, plugins and items such as routines, and what in them runs code. Runs nothing. With file, the text of one file of its Profiles and items. The import page shows the files of its plugins.",
+        params: toolParams({
+          url: Type.String({
+            description:
+              "The repository's https URL, with #branch for another branch",
+          }),
+          file: Type.Optional(Type.String()),
+        }),
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        result: (body, input) => setupView(body as Setup, input),
+      },
+      {
+        name: "setups_open_import",
+        namespace: setupTools,
+        description:
+          "Open the import page on a repository with Profiles picked, for the user to look at and import.",
+        params: toolParams({
+          url: Type.String(),
+          picks: Type.Optional(
+            Type.Array(Type.String(), {
+              description: "The paths of Profiles there, from setups_read",
+            }),
+          ),
+          team: Type.Optional(
+            Type.Boolean({ description: "Import for the whole team" }),
+          ),
+        }),
+        annotations: { readOnlyHint: true, openWorldHint: true },
+        result: () => offered,
+        opens: (_body, input) => ({
+          route: setupPage("import", input),
+          label: "the import page",
+        }),
+      },
+    ],
   },
   "setups.import": {
     method: "POST",
@@ -904,6 +966,37 @@ export const routes = {
     auth: "person",
     query: Type.Object({ team: Type.Optional(Type.Boolean()) }),
     response: exportables,
+    tool: [
+      {
+        name: "setups_exports",
+        namespace: setupTools,
+        description:
+          "List what the user, or with team the team, can export to a repository, and what each uses.",
+        annotations: { readOnlyHint: true },
+        result: (body) => exportablesView(body as readonly Exportable[]),
+      },
+      {
+        name: "setups_open_export",
+        namespace: setupTools,
+        description:
+          "Open the export page with things picked, for the user to review and send or download.",
+        params: toolParams({
+          picks: Type.Array(Type.String(), {
+            description: "The keys of what to export, from setups_exports",
+          }),
+          url: Type.Optional(
+            Type.String({ description: "The repository to send it to" }),
+          ),
+          team: Type.Optional(Type.Boolean()),
+        }),
+        annotations: { readOnlyHint: true },
+        result: () => offered,
+        opens: (_body, input) => ({
+          route: setupPage("export", input),
+          label: "the export page",
+        }),
+      },
+    ],
   },
   // Writes nothing.
   "setups.exports.review": {
@@ -1084,6 +1177,14 @@ export const routes = {
     auth: "person",
     response: newerVersion,
     long: true,
+    tool: {
+      name: "profiles_newer",
+      namespace: profileTools,
+      description:
+        "Say whether the repository a Profile was imported from has a newer version, what it changes, and whether the user edited theirs. The user takes it on the Profile's page.",
+      annotations: { readOnlyHint: true, openWorldHint: true },
+      result: (body) => newerView(body as NewerVersion),
+    },
   },
   "profiles.newer.take": {
     method: "POST",

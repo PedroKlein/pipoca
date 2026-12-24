@@ -9,7 +9,6 @@ import { request } from "../../data/client";
 import { useLoad, useMe, useQuery } from "../../data/hooks";
 import { navigate, scopedHref } from "../../router";
 import { dayOf, Newer, statusOf } from "../came-from";
-import { repositoryName } from "./plugins";
 
 type Imported = Profile & { readonly source: RepositorySource };
 
@@ -91,7 +90,7 @@ function FromRepository({
   );
 
   return (
-    <section aria-label={`From ${repositoryName(url)}`} className="mt-9">
+    <section aria-label={`From ${url}`} className="mt-9">
       <Notice
         action={
           error !== undefined && (
@@ -101,8 +100,9 @@ function FromRepository({
           )
         }
       >
-        You took {namesOf(profiles)} from {repositoryName(url)}
-        {days.size === 1 && days}.{" "}
+        You took {namesOf(profiles)} from{" "}
+        <span className="font-mono break-all">{url}</span>
+        {days.size === 1 && [...days][0]}.{" "}
         {statusOf(
           newer.data?.flatMap(({ found }) => found ?? []),
           error,

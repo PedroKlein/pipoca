@@ -1087,7 +1087,7 @@ async function installProfile(
   return {
     text: `Wrote ${String(Object.keys(files).length)} files into the Profile ${target}.`,
     isError: false,
-    opened: { kind: "open", route: `profiles/${target}`, label: name },
+    opened: { kind: "open", route: `settings/profiles/${target}`, label: name },
   };
 }
 

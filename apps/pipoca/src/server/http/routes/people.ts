@@ -4,6 +4,7 @@ import type { Teammate } from "@pipoca/protocol";
 import type { AccessToken } from "@pipoca/people";
 import { gitInstalled } from "@pipoca/workspaces";
 import type { ApiDeps, Group } from "../deps";
+import { originOf } from "../origin";
 import type { Handlers } from "../router";
 
 export function peopleRoutes({
@@ -107,7 +108,7 @@ export function peopleRoutes({
           plugins.publish({
             type: "PersonInvited",
             email: invite.email,
-            link: `${url?.origin ?? originOf(request)}/#join/${invite.token}`,
+            link: `${originOf(request, url)}/#join/${invite.token}`,
             invitedBy: { id: caller.id, name },
             admin: invite.admin,
             expiresAt: invite.expiresAt,
@@ -244,17 +245,4 @@ function tokenView({
   createdAt,
 }: AccessToken): Omit<AccessToken, "userId"> {
   return { id, name, createdAt };
-}
-
-// Without --url, the host the request came through. The Host header already
-// passed the server's own site check, and HTTPS usually ends in a gateway in
-// front of the server (ADR 0034).
-function originOf(request: Request): string {
-  const url = new URL(request.url);
-
-  const secure =
-    url.protocol === "https:" ||
-    request.headers.get("x-forwarded-proto") === "https";
-
-  return `${secure ? "https" : "http"}://${request.headers.get("host") ?? url.host}`;
 }
