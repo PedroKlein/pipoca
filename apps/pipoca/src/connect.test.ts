@@ -461,6 +461,88 @@ test("service install runs up at login as a solo server with systemd, and uninst
   }
 });
 
+test("service rollback stops the server, puts back what the update replaced, and starts it", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "pipoca-service-")));
+  const bin = join(root, "bin");
+  const calls = join(root, "calls");
+  const data = join(root, "data");
+  const database = join(data, "server.db");
+  const backup = join(data, "update-backup");
+  const binary = join(root, "pipoca");
+
+  await mkdir(bin);
+  await mkdir(join(data, "config"), { recursive: true });
+  await mkdir(join(backup, "config"), { recursive: true });
+
+  await executable(
+    join(bin, "systemctl"),
+    `#!/bin/sh\necho "$@" "$(cat ${binary})" >> ${calls}\n`,
+  );
+
+  const run = async (
+    ...args: string[]
+  ): Promise<{ readonly code: number; readonly out: string }> => {
+    const child = Bun.spawn([process.execPath, main, "service", ...args], {
+      cwd: root,
+      env: {
+        ...process.env,
+        HOME: root,
+        PATH: `${bin}:${process.env["PATH"] ?? ""}`,
+      },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+
+    const out = await new Response(child.stdout).text();
+
+    return { code: await child.exited, out };
+  };
+
+  try {
+    await writeFile(binary, "new");
+    expect((await run("rollback", "--yes")).code).toBe(1);
+
+    await run("install", "connect", "server", "--name", "laptop");
+    // systemd starts it in the home folder, which this one is relative to.
+    await run("install", "up", "--database", join("data", "server.db"));
+    await rm(calls);
+    await writeFile(database, "new");
+    await writeFile(join(backup, "server.db"), "old");
+    await writeFile(join(backup, "pipoca"), "old");
+
+    await writeFile(
+      join(backup, "backup.json"),
+      JSON.stringify({
+        from: "0.2.0",
+        to: "0.2.1",
+        at: "2027-01-02T00:00:00.000Z",
+        binary,
+        database,
+        configDir: join(data, "config"),
+      }),
+    );
+
+    const unsure = await run("rollback");
+
+    expect(unsure.code).toBe(1);
+    expect(unsure.out).toContain("from Pipoca 0.2.1 to 0.2.0");
+    expect(unsure.out).toContain("is lost");
+    expect(await readFile(database, "utf8")).toBe("new");
+
+    expect((await run("rollback", "--yes")).code).toBe(0);
+    expect(await readFile(database, "utf8")).toBe("old");
+
+    expect((await readFile(calls, "utf8")).trim().split("\n")).toEqual([
+      "--user disable --now pipoca-up.service new",
+      "--user daemon-reload old",
+      "--user enable --now pipoca-up.service old",
+    ]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 30_000);
+
 test("service install refuses an option the command doesn't have, and leaves the service there alone", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "pipoca-service-")));
   const bin = join(root, "bin");

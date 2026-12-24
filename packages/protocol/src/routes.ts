@@ -66,6 +66,7 @@ import {
   repositoryManifest,
   restartRequest,
   serverUpdate,
+  updateRequest,
   sessionChange,
   serverSetup,
   serverSetupChange,
@@ -254,6 +255,15 @@ export const routes = {
     path: "/api/server/update/checks",
     auth: "admin",
     response: serverUpdate,
+    long: true,
+  },
+  // Installs the release, then restarts.
+  "server.update.install": {
+    method: "POST",
+    path: "/api/server/update",
+    auth: "admin",
+    body: updateRequest,
+    status: 202,
     long: true,
   },
   "server.restart": {

@@ -2,6 +2,8 @@ import { BadRequest, HttpError, NotFound } from "@pipoca/plugins";
 import { VERSION as piVersion } from "@earendil-works/pi-coding-agent";
 import { version as serverVersion } from "../../../../package.json";
 import { mcpHandler } from "../../../mcp";
+import type { ServerUpdate } from "@pipoca/protocol";
+import { UpdateFailed } from "../../../updater";
 import type { Releases } from "../../../releases";
 import type { ApiDeps, Group } from "../deps";
 import type { Handlers } from "../router";
@@ -17,10 +19,19 @@ export function serverRoutes({
   checkStore,
   restart,
   releases,
+  install,
   log,
   url,
 }: ApiDeps): Handlers<"health" | "mcp" | "changes" | Group<"server">> {
   const mcp = mcpHandler(people, plugins, serverVersion, log, url);
+
+  const update = (): ServerUpdate => ({
+    ...known(releases).found(),
+    installs: install !== undefined && restart !== undefined,
+    running: restart?.busy() ?? 0,
+  });
+
+  let installing = false;
 
   return {
     health: () => {
@@ -37,13 +48,61 @@ export function serverRoutes({
     mcp: async ({ request }) => mcp(request),
     changes: ({ caller }) =>
       changes.stream((end) => people.connected(caller.id, end)),
-    "server.update": () => known(releases).found(),
+    "server.update": update,
     "server.update.check": async () => {
-      const newer = known(releases);
+      await known(releases).check();
 
-      await newer.check();
+      return update();
+    },
+    "server.update.install": async ({ body: { version, stepsDone } }) => {
+      if (install === undefined || restart === undefined) {
+        throw new BadRequest(
+          "this server can't update itself, so update it where it was installed",
+        );
+      }
 
-      return newer.found();
+      const { newer, needsSteps } = update();
+
+      if (newer[0]?.version !== version) {
+        throw new HttpError(
+          409,
+          "Another release is the newest now. Look at it first.",
+          "release_changed",
+        );
+      }
+
+      if (needsSteps && stepsDone !== true) {
+        throw new BadRequest(
+          "the release notes can ask for more than an update, so confirm that you did it",
+        );
+      }
+
+      if (installing) {
+        throw new HttpError(409, "The server is already updating.", "updating");
+      }
+
+      installing = true;
+
+      try {
+        await install(version);
+      } catch (error) {
+        installing = false;
+
+        throw error instanceof UpdateFailed
+          ? new HttpError(
+              502,
+              `${error.message} The server still runs ${serverVersion}.`,
+              "update_failed",
+            )
+          : error;
+      }
+
+      log("server restarting", { interrupted: restart.busy(), version });
+
+      // After the answer is on its way.
+      setTimeout(restart.now, 100);
+
+      return undefined;
     },
     "server.restart": ({ body: { force } }) => {
       if (restart === undefined) {

@@ -4271,6 +4271,58 @@ test("an admin sees which release is newer and what it brings", async () => {
     .waitFor();
 }, 30_000);
 
+test("the update asks first, with what stops and what the notes ask, and says why it failed", async () => {
+  await page.route("**/api/server/update", async (route) => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({
+        status: 502,
+        json: {
+          error: "update_failed",
+          message: "Pipoca's key didn't sign release 99.1.0.",
+        },
+      });
+
+      return;
+    }
+
+    await route.fulfill({
+      json: {
+        ...((await (await route.fetch()).json()) as object),
+        runsAs: "service",
+        installs: true,
+        running: 2,
+      },
+    });
+  });
+
+  try {
+    await page.goto(new URL("/#settings/updates", server.url).href);
+    await page.reload();
+
+    await page
+      .getByRole("main")
+      .getByRole("button", { name: "Update", exact: true })
+      .click();
+
+    const dialog = page.getByRole("dialog", { name: "Update to 99.1.0?" });
+    const go = dialog.getByRole("button", { name: "Update" });
+
+    await dialog.getByText("2 Sessions are running").waitFor();
+    expect(await go.isDisabled()).toBe(true);
+    await dialog.getByRole("checkbox").check();
+
+    const [sent] = await Promise.all([
+      page.waitForRequest((request) => request.method() === "POST"),
+      go.click(),
+    ]);
+
+    expect(sent.postDataJSON()).toEqual({ version: "99.1.0", stepsDone: true });
+    await dialog.getByText("didn't sign release 99.1.0").waitFor();
+  } finally {
+    await page.unroute("**/api/server/update");
+  }
+}, 30_000);
+
 test("shows what a plugin's update changes before taking it", async () => {
   const folder = await mkdtemp(join(tmpdir(), "pipoca-dated-"));
 

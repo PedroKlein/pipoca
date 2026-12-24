@@ -1,13 +1,13 @@
 import { existsSync } from "node:fs";
 import type { RunsAs } from "@pipoca/protocol";
 import { realPath } from "./real-path";
-import { serviceRunning } from "./service";
 
 // How this server was put here, which says who may replace its binary
 // (ADR 0092). The desktop app updates the pipoca inside it.
-export async function runsAs(
+export function runsAs(
   env: Readonly<Record<string, string | undefined>>,
-): Promise<RunsAs> {
+  isService: boolean,
+): RunsAs {
   if (env["PIPOCA_DESKTOP"] !== undefined) {
     return "app";
   }
@@ -24,5 +24,5 @@ export async function runsAs(
     return "homebrew";
   }
 
-  return (await serviceRunning(process.execPath)) ? "service" : "command";
+  return isService ? "service" : "command";
 }

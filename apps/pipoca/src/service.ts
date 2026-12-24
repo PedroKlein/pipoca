@@ -2,7 +2,6 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
-import { realPath } from "./real-path";
 
 // What one version before named services installed, for every command.
 export const olderService = "pipoca";
@@ -97,6 +96,14 @@ export async function installService(
   return path;
 }
 
+export async function stopService(name: string): Promise<void> {
+  await runAll(manager().stop(name), false);
+}
+
+export async function startService(name: string): Promise<void> {
+  await runAll(manager().start(name), true);
+}
+
 // Undefined when there was no unit of that name to remove.
 export async function uninstallService(
   name: string,
@@ -127,17 +134,14 @@ export async function installedServices(): Promise<readonly Service[]> {
     });
 }
 
-// Whether a unit runs a server with the binary.
-export async function serviceRunning(binary: string): Promise<boolean> {
-  const commands = await Promise.all(
-    (await installedServices()).map(async ({ name }) => serviceCommand(name)),
-  );
-
-  return commands.some(
-    (command) =>
-      command?.[0] !== undefined &&
-      realPath(command[0]) === realPath(binary) &&
-      command[1] === "server",
+export async function serviceCommands(): Promise<
+  readonly { readonly name: string; readonly words: readonly string[] }[]
+> {
+  return Promise.all(
+    (await installedServices()).map(async ({ name }) => ({
+      name,
+      words: (await serviceCommand(name)) ?? [],
+    })),
   );
 }
 

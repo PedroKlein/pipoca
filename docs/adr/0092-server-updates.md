@@ -30,7 +30,7 @@ Homebrew and Helm each keep track of what they installed, and a server that repl
 
 1. It shows the release notes and how many Sessions are running, and asks.
 2. It downloads the binary and checks its signature.
-3. It backs up the database and the config folder next to them, and keeps the old binary.
+3. It backs up the database, the config folder and the old binary in `update-backup`, next to the database. The backup before it goes away.
 4. It moves the new binary into place and restarts, as **Restart now** does.
 
 A step that fails before the restart changes nothing.
@@ -45,7 +45,7 @@ A patch release, such as 0.1.8 after 0.1.7, never needs an admin to do anything 
 
 ### Signed releases
 
-The release lists checksums in `SHA256SUMS`, next to the files they cover, so whoever could change one could change both. The release workflow signs that file with a key kept in the `release` environment, which needs an approval, and Pipoca's binary carries the public half. The button refuses a release that isn't signed.
+The release lists checksums in `SHA256SUMS`, next to the files they cover, so whoever could change one could change both. The release workflow signs that file with the key that signs the desktop app's updates, which is kept in the `release` environment and needs an approval. Pipoca's binary carries the public half. The signature names the version, so an older release can't pass for a new one. The button refuses a release that isn't signed.
 
 ### Order
 
@@ -61,6 +61,6 @@ The release lists checksums in `SHA256SUMS`, next to the files they cover, so wh
 ## Consequences
 
 - The button works only from the first signed release on.
-- Losing the signing key means one update by hand for every server.
+- Losing the signing key means one update by hand for every server and desktop app.
 - The rule for patch releases binds every release from now on.
 - A backup needs room for a second copy of the database.
