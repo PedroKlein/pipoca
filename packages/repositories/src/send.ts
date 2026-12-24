@@ -7,6 +7,7 @@ import {
   type CloneOptions,
   git,
   latestCommit,
+  LoginNeeded,
   refOf,
   trusted,
 } from "./fetch";
@@ -49,6 +50,14 @@ export async function withTarget<T>(
 
       await git(["init", "-q"], dir, env);
 
+      // What the repository says of its files can't change what is written.
+      await mkdir(join(dir, ".git/info"), { recursive: true });
+
+      await writeFile(
+        join(dir, ".git/info/attributes"),
+        "* -text -ident -filter -working-tree-encoding\n",
+      );
+
       if (commit !== null) {
         await git(
           [
@@ -74,7 +83,6 @@ export async function withTarget<T>(
         send: async (folders, files, message) => {
           await written(dir, folders, files);
 
-          // Nothing of the repository's own decides what is added, or as what.
           await git(
             [
               "-c",
@@ -126,12 +134,16 @@ export async function withTarget<T>(
   }
 }
 
-// Whether someone without any login can read the repository.
-export async function anyoneCanRead(url: string): Promise<boolean> {
-  return latestCommit(url, { anonymous: true }).then(
-    () => true,
-    () => false,
-  );
+// Whether someone without any login can read the repository, or null when the
+// host didn't say.
+export async function anyoneCanRead(url: string): Promise<boolean | null> {
+  try {
+    await latestCommit(url, { anonymous: true });
+
+    return true;
+  } catch (error) {
+    return error instanceof LoginNeeded ? false : null;
+  }
 }
 
 // The files under the folders and the pipoca.json as the repository has them.
@@ -179,9 +191,11 @@ async function written(
 // A folder that is a link would take what is written out of the repository.
 function refuseLinkedParents(dir: string, path: string): void {
   for (let at = dirname(join(dir, path)); at !== dir; at = dirname(at)) {
-    if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink() === true) {
+    const info = lstatSync(at, { throwIfNoEntry: false });
+
+    if (info !== undefined && !info.isDirectory()) {
       throw new InvalidRepository(
-        `${relative(dir, at)} in the repository is a link, so nothing is written there.`,
+        `${relative(dir, at)} in the repository is a ${info.isSymbolicLink() ? "link" : "file"}, so nothing is written there.`,
       );
     }
   }

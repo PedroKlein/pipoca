@@ -271,10 +271,7 @@ test("exports to an empty repository, then only what changed, and leaves the res
     "pipoca.json": JSON.stringify({
       note: "kept",
       templates: [{ name: "Node", path: "node.json" }],
-      profiles: [
-        { name: "Hers", path: "hers" },
-        { name: "Reviewer", path: "profiles/reviewer" },
-      ],
+      profiles: [{ name: "Hers", path: "hers" }, ...(await listedIn("mine"))],
     }),
     "hers/AGENTS.md": "Hers.",
   });
@@ -311,6 +308,74 @@ test("exports to an empty repository, then only what changed, and leaves the res
 
   const nothing = await review(picks, url);
   expect(nothing.repository?.changes).toEqual([]);
+});
+
+test("exporting one Profile again keeps its link, its folder under a new name, and what someone added", async () => {
+  const url = await bare("mine", open);
+  const base = await profile("Base", { "AGENTS.md": "Base." });
+  const top = await profile("Top", { "AGENTS.md": "Top." }, base.id);
+  const twin = await profile("Top", { "AGENTS.md": "Twin." });
+  const all = [base, top, twin].map(({ id }) => `profiles/${id}`);
+
+  await send(all, url, await review(all, url));
+
+  const profiles = await listedIn("mine");
+
+  await commit("mine", {
+    "pipoca.json": JSON.stringify({
+      profiles: profiles.map((each) => ({ ...each, note: "kept" })),
+    }),
+  });
+
+  const renamed = await server.api(`/api/profiles/${top.id}`, {
+    method: "PATCH",
+    body: { name: "Peak" },
+  });
+
+  expect(renamed.ok).toBe(true);
+  await upload(twin.id, { "AGENTS.md": "Twin, edited." });
+
+  const picks = [`profiles/${top.id}`, `profiles/${twin.id}`];
+  const again = await review(picks, url);
+
+  expect(again.repository?.changes.map(({ path }) => path)).toEqual([
+    "pipoca.json",
+    "profiles/top-2/AGENTS.md",
+  ]);
+
+  await send(picks, url, again);
+
+  expect(await listedIn("mine")).toMatchObject([
+    { name: "Base", path: "profiles/base", note: "kept" },
+    {
+      name: "Peak",
+      path: "profiles/top",
+      buildsOn: "profiles/base",
+      note: "kept",
+    },
+    { name: "Top", path: "profiles/top-2", note: "kept" },
+  ]);
+});
+
+test("writes files as they were shown, whatever the repository says of them", async () => {
+  const url = await bare("mine", open);
+
+  await commit("mine", {
+    ".gitattributes": "* text eol=lf\n*.md ident\n",
+    ".gitignore": "*.md\n",
+  });
+
+  const text = "One\r\nTwo $Id: abc $\r\n";
+  const { id } = await profile("Reviewer", { "AGENTS.md": text });
+  const picks = [`profiles/${id}`];
+
+  await send(picks, url, await review(picks, url));
+
+  expect(await git("mine", "show", "main:profiles/reviewer/AGENTS.md")).toBe(
+    text,
+  );
+
+  expect((await review(picks, url)).repository?.changes).toEqual([]);
 });
 
 test("sends nothing when the repository or what is picked changed since", async () => {
@@ -359,6 +424,19 @@ test("doesn't write over a folder it didn't make, or through a link", async () =
 
   expect(linked.status).toBe(400);
   expect(await linked.text()).toContain("out in the repository is a link");
+
+  const flat = await bare("flat", open);
+  await commit("flat", { profiles: "A file." });
+
+  const blocked = await server.api("/api/setups/exports/reviews", {
+    body: { picks, url: flat },
+  });
+
+  expect(blocked.status).toBe(400);
+
+  expect(await blocked.text()).toContain(
+    "profiles in the repository is a file",
+  );
 });
 
 test("exports only to a host the person has a login for", async () => {
@@ -459,7 +537,19 @@ test("a plugin put here by hand goes out as its files, without what it was built
     body: { url, commit: (await setupAt(url)).commit, path: "board" },
   });
 
-  await write(folder, { "node_modules/x/index.js": "", ".build/web.js": "" });
+  await write(folder, {
+    ".build/web.js": "",
+    "node_modules/x/index.js": "",
+    "web/node_modules/x/index.js": "",
+  });
+
+  await symlink(join(root, "server.db"), join(folder, "notes.txt"));
+  await symlink(join(root, "missing"), join(folder, "gone.txt"));
+
+  expect(await exportables()).toMatchObject([
+    { kind: "item" },
+    { key: "plugins/board", files: [] },
+  ]);
 
   const { files } = await review(["plugins/board"]);
 
@@ -608,6 +698,16 @@ async function git(name: string, ...args: readonly string[]): Promise<string> {
   ]);
 
   return stdout;
+}
+
+async function listedIn(
+  name: string,
+): Promise<readonly Readonly<Record<string, string>>[]> {
+  const { profiles } = JSON.parse(
+    await git(name, "show", "main:pipoca.json"),
+  ) as { readonly profiles: readonly Readonly<Record<string, string>>[] };
+
+  return profiles;
 }
 
 async function filesIn(name: string): Promise<readonly string[]> {

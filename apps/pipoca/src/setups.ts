@@ -9,7 +9,7 @@ import {
   readAt,
   withClone,
 } from "@pipoca/repositories";
-import { contentsOf } from "./installed";
+import { ownFiles } from "./installed";
 
 const scheme = "upload:";
 const keptMs = 60 * 60_000;
@@ -102,7 +102,7 @@ export function setups(
     pluginFiles: async (id) =>
       pluginsFolder === undefined
         ? new Map()
-        : contentsOf(join(pluginsFolder, id)),
+        : ownFiles(join(pluginsFolder, id)),
   };
 }
 

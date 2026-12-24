@@ -1,4 +1,4 @@
-import type { Exportable, ExportReview } from "@pipoca/protocol";
+import { ApiError, type Exportable, type ExportReview } from "@pipoca/protocol";
 import { useLayerNames } from "@pipoca/plugins/web";
 import {
   Badge,
@@ -21,6 +21,7 @@ import {
 import { type ReactElement, type ReactNode, useState } from "react";
 import { request } from "../../data/client";
 import { useAction, useLoad, useMe, useQuery } from "../../data/hooks";
+import { saveFile } from "../../save-file";
 import { href, scopedHref } from "../../router";
 import { FileDiff } from "../file-diff";
 import { type Layer, layerHashes } from "../profiles/layers";
@@ -90,9 +91,10 @@ function Picking({
   readonly found: readonly Exportable[];
   readonly summaries: ReadonlyMap<string, string>;
 }): ReactElement {
-  const { admin } = useMe();
+  const { user, admin } = useMe();
+  const owner = team ? `team.${user.id}` : user.id;
   const plugins = useQuery("plugins.list").data ?? [];
-  const [last, setLast] = useState(() => lastExport(team));
+  const [last, setLast] = useState(() => lastExport(owner));
   const [reading, setReading] = useState<Exportable>();
   const [reviewing, setReviewing] = useState<Reviewing>();
   const [done, setDone] = useState<string>();
@@ -108,7 +110,7 @@ function Picking({
 
     setDone(undefined);
     setLast(all);
-    rememberExport(team, all);
+    rememberExport(owner, all);
   };
 
   const toggle = (key: string): void => {
@@ -138,15 +140,29 @@ function Picking({
     });
   });
 
-  const finish = useAction(async ({ review, url: to }: Reviewing) => {
+  // What changed since they looked is there to look at again.
+  const orLookAgain = async (
+    to: string | undefined,
+    work: Promise<void>,
+  ): Promise<void> =>
+    work.catch(async (reason: unknown) => {
+      if (reason instanceof ApiError && reason.status === 409) {
+        await look.run(to);
+      }
+
+      throw reason;
+    });
+
+  const send = async ({ review, url: to }: Reviewing): Promise<void> => {
     const { digest, repository } = review;
     const body = { picks, team, digest, notKeys: [...last.notKeys] };
 
     if (to === undefined) {
-      save(
+      saveFile(
         await (
           await request.response("setups.exports.download", { body })
         ).blob(),
+        "pipoca-setup.tar.gz",
       );
     } else {
       const { commit } = await request("setups.exports.send", {
@@ -157,6 +173,27 @@ function Picking({
     }
 
     setReviewing(undefined);
+  };
+
+  const finish = useAction(async (seen: Reviewing) =>
+    orLookAgain(seen.url, send(seen)),
+  );
+
+  const read = useAction(async (thing: Exportable) => {
+    if (thing.kind !== "plugin") {
+      setReading(thing);
+
+      return;
+    }
+
+    const { files } = await request("setups.exports.review", {
+      body: { picks: [thing.key], team },
+    });
+
+    setReading({
+      ...thing,
+      files: files.filter(({ path }) => path !== "pipoca.json"),
+    });
   });
 
   const nameOf = (key: string): string =>
@@ -178,7 +215,7 @@ function Picking({
         change({ picks: [...picks, ...keys] });
       }}
       onRead={() => {
-        setReading(thing);
+        void read.run(thing);
       }}
     />
   );
@@ -288,7 +325,7 @@ function Picking({
                   <OpenFile
                     team={team}
                     thing={found.find((each) => each.key === key)}
-                    onRead={setReading}
+                    onRead={(thing) => void read.run(thing)}
                   />
                   {last.notKeys.includes(hash) ? (
                     <Button
@@ -342,7 +379,9 @@ function Picking({
               : "You see every file before it is written."}
           </span>
           <ErrorText size="caption">
-            {look.error ?? (picks.length > 0 ? checked.error : undefined)}
+            {look.error ??
+              read.error ??
+              (picks.length > 0 ? checked.error : undefined)}
           </ErrorText>
         </div>
         <Button
@@ -388,7 +427,7 @@ function Picking({
 }
 
 function PickRow({
-  thing: { name, uses, files },
+  thing: { kind, name, address, uses, files },
   description,
   picked,
   missing,
@@ -406,6 +445,7 @@ function PickRow({
   readonly onRead: () => void;
 }): ReactElement {
   const see = `See file${files.length === 1 ? "" : "s"}`;
+  const readable = files.length > 0 || (kind === "plugin" && address === null);
   const elsewhere = uses.filter(({ key }) => key === null);
   const names = namesOf(missing);
 
@@ -425,7 +465,6 @@ function PickRow({
     >
       {picked && missing.length > 0 && (
         <Button
-          aria-label={`Add ${names}`}
           onClick={() => {
             onAdd(missing.flatMap(({ key }) => (key === null ? [] : [key])));
           }}
@@ -433,7 +472,7 @@ function PickRow({
           Add {names}
         </Button>
       )}
-      {files.length > 0 && (
+      {readable && (
         <Button
           variant="ghost"
           aria-label={`${see} of ${name}`}
@@ -520,7 +559,6 @@ function Repository({
       </label>
       <TextInput
         id="export-repository"
-        type="url"
         value={typed}
         placeholder="https://github.com/me/my-pipoca"
         aria-describedby="export-repository-hint"
@@ -528,7 +566,10 @@ function Repository({
           setTyped(event.target.value);
         }}
         onBlur={() => {
-          onChange(typed.trim());
+          const address = addressOf(typed.trim());
+
+          setTyped(address);
+          onChange(address);
         }}
       />
       <span id="export-repository-hint" className="text-caption text-fg-dim">
@@ -540,6 +581,8 @@ function Repository({
         )}
         {readers?.anyoneCanRead === false &&
           "Only people you gave access can read this one. "}
+        {readers?.anyoneCanRead === null &&
+          "Pipoca couldn’t tell who can read this one. "}
         Exporting here again adds a commit with what changed.
       </span>
       <ErrorText size="caption">{url === "" ? undefined : error}</ErrorText>
@@ -581,6 +624,11 @@ function ReviewDialog({
         {repository?.anyoneCanRead === true && (
           <p className="mb-3 text-label font-medium text-waiting">
             Anyone can read this repository.
+          </p>
+        )}
+        {repository !== null && repository.anyoneCanRead === null && (
+          <p className="mb-3 text-label text-fg-dim">
+            Pipoca couldn’t tell who can read this repository.
           </p>
         )}
         {repository === null && <Files files={files} />}
@@ -635,6 +683,13 @@ function layerOf({ key }: Exportable): Layer | undefined {
   );
 }
 
+// owner/name is a repository on github.com.
+function addressOf(typed: string): string {
+  return /^[\w.-]+\/[\w.-]+$/.test(typed)
+    ? `https://github.com/${typed}`
+    : typed;
+}
+
 function profileSays(thing: Exportable, holds: string): string {
   const { from } = thing;
 
@@ -660,13 +715,4 @@ function standing(picked: number, suspects: number): string {
   return suspects > 0
     ? `${plural(suspects, "thing")} to fix first`
     : `${String(picked)} picked`;
-}
-
-function save(archive: Blob): void {
-  const link = document.createElement("a");
-
-  link.href = URL.createObjectURL(archive);
-  link.download = "pipoca-setup.tar.gz";
-  link.click();
-  URL.revokeObjectURL(link.href);
 }

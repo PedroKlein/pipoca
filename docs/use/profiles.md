@@ -125,7 +125,7 @@ Pick what goes, and Pipoca offers the Profiles it uses. A key of an MCP server o
 
 Then choose where it goes, and look at every file first:
 
-- **Review and export** adds a commit to an `https://` repository you already have, which can be empty, on a git host you connected in Accounts. It shows what the commit changes, and says when anyone can read the repository. Add `#branch` to the address for another branch than the default one. Exporting again updates the folders of what you picked and leaves everything else there alone. Pipoca never force-pushes.
+- **Review and export** adds a commit to an `https://` repository you already have, which can be empty, on a git host you connected in Accounts. It shows what the commit changes, and says when anyone can read the repository. Add `#branch` to the address for another branch than the default one. Exporting again updates the folders of what you picked and leaves everything else there alone. It knows them by the `id` in `pipoca.json`, also after you rename one here. Pipoca never force-pushes.
 - **Download** gives a `.tar.gz`, which **Choose a file** under Import reads.
 
 Server settings, logins, people, machines and Sessions are never exported.

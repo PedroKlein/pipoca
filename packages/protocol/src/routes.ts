@@ -937,7 +937,9 @@ export const routes = {
     path: "/api/setups/exports/readers",
     auth: "person",
     query: Type.Object({ url: Type.String() }),
-    response: Type.Object({ anyoneCanRead: Type.Boolean() }),
+    response: Type.Object({
+      anyoneCanRead: Type.Union([Type.Boolean(), Type.Null()]),
+    }),
     long: true,
   },
   // An export someone downloaded, which the server keeps for a while under

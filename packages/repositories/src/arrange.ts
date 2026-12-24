@@ -19,10 +19,12 @@ const kinds = ["profiles", "plugins", "items"] as const;
 export interface Shared {
   readonly kind: (typeof kinds)[number];
   readonly name: string;
+  // Its entry's id, which stays when it gets another name.
+  readonly id?: string;
   // The folder it gets when the repository doesn't list it yet, or undefined
   // for one that is only an address.
   readonly folder: string | undefined;
-  // Whether the repository's entry is an earlier export of it.
+  // Whether an entry without a known id is an earlier export of it.
   readonly is: (entry: Entry) => boolean;
 }
 
@@ -32,6 +34,8 @@ export interface Arrangement {
   // The pipoca.json with these entries, one for each in the same order, and
   // all it held besides.
   readonly manifest: (entries: readonly Entry[]) => Buffer;
+  // Where the repository has something that isn't exported now.
+  readonly pathOf: (other: Shared) => string | undefined;
 }
 
 // Finds a place for each in the repository: where an earlier export put it,
@@ -39,6 +43,8 @@ export interface Arrangement {
 export function arranged(
   dir: string | undefined,
   shared: readonly Shared[],
+  // The ids of everything the person could export.
+  ids: ReadonlySet<string>,
 ): Arrangement {
   const found = dir !== undefined && manifestFound(dir);
   const manifest = found ? manifestIn(dir) : {};
@@ -56,10 +62,23 @@ export function arranged(
 
   const replaced = new Set<Entry>();
 
-  const places = shared.map(({ kind, name, folder, is }) => {
-    const entry = listed
-      .get(kind)
-      ?.find((each) => !replaced.has(each) && is(each));
+  const entryOf = ({ kind, id, is }: Shared): Entry | undefined => {
+    const entries = (listed.get(kind) ?? []).filter(
+      (each) => !replaced.has(each),
+    );
+
+    return (
+      entries.find((each) => id !== undefined && each["id"] === id) ??
+      entries.find(
+        (each) =>
+          is(each) && !(typeof each["id"] === "string" && ids.has(each["id"])),
+      )
+    );
+  };
+
+  const places = shared.map((each) => {
+    const { kind, name, folder } = each;
+    const entry = entryOf(each);
 
     if (entry !== undefined) {
       replaced.add(entry);
@@ -80,7 +99,7 @@ export function arranged(
 
     if (
       path === "." ||
-      taken.filter((each) => overlap(each, path)).length > 1
+      taken.filter((other) => overlap(other, path)).length > 1
     ) {
       throw new InvalidRepository(
         `The repository keeps ${name} in a folder with other things. Give it a folder of its own there first.`,
@@ -92,6 +111,11 @@ export function arranged(
 
   return {
     paths: places.map(({ path }) => path),
+    pathOf: (other) => {
+      const path = entryOf(other)?.["path"];
+
+      return typeof path === "string" ? insidePath(path) : undefined;
+    },
     manifest: (entries) => {
       const next = { ...manifest };
 
@@ -101,7 +125,7 @@ export function arranged(
         const changed = new Map(
           places.flatMap((place, at) =>
             place.kind === kind && place.entry !== undefined
-              ? [[place.entry, entries[at] ?? {}] as const]
+              ? [[place.entry, { ...place.entry, ...entries[at] }] as const]
               : [],
           ),
         );

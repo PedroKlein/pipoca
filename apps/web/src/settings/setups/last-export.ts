@@ -9,13 +9,12 @@ export interface LastExport {
 
 const none: LastExport = { picks: [], url: "", notKeys: [] };
 
-const keyFor = (team: boolean): string =>
-  `pipoca.export.${team ? "team" : "mine"}`;
+const keyFor = (owner: string): string => `pipoca.export.${owner}`;
 
-export function lastExport(team: boolean): LastExport {
+export function lastExport(owner: string): LastExport {
   try {
     const kept = JSON.parse(
-      localStorage.getItem(keyFor(team)) ?? "{}",
+      localStorage.getItem(keyFor(owner)) ?? "{}",
     ) as Partial<LastExport>;
 
     return { ...none, ...kept };
@@ -24,9 +23,9 @@ export function lastExport(team: boolean): LastExport {
   }
 }
 
-export function rememberExport(team: boolean, last: LastExport): void {
+export function rememberExport(owner: string, last: LastExport): void {
   try {
-    localStorage.setItem(keyFor(team), JSON.stringify(last));
+    localStorage.setItem(keyFor(owner), JSON.stringify(last));
   } catch {
     // Without storage, the next export starts empty.
   }

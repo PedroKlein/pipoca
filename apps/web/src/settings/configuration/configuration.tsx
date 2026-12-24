@@ -12,6 +12,7 @@ import {
 import { type ReactElement, useState } from "react";
 import { request } from "../../data/client";
 import { seed, useAction, useQuery } from "../../data/hooks";
+import { saveFile } from "../../save-file";
 import { treeOf, shownOf, toggled, jsonError, pretty } from "./tree";
 
 function textOf({ name, text }: ConfigFile): string {
@@ -82,13 +83,10 @@ export function ConfigurationPage(): ReactElement {
   };
 
   const download = (): void => {
-    const link = document.createElement("a");
-
-    link.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-
-    link.download = chosen.split("/").at(-1) ?? chosen;
-    link.click();
-    URL.revokeObjectURL(link.href);
+    saveFile(
+      new Blob([text], { type: "text/plain" }),
+      chosen.split("/").at(-1) ?? chosen,
+    );
   };
 
   return (

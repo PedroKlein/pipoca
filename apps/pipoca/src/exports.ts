@@ -31,8 +31,8 @@ interface Thing extends Omit<Exportable, "files"> {
   readonly place: Shared;
   readonly replaced: readonly ReplacedKey[];
   // Its files, with the paths Profiles have in the setup.
-  readonly files: (pathOf: PathOf) => Files;
-  // Its entry in pipoca.json.
+  readonly files: (pathOf: PathOf) => Files | Promise<Files>;
+  // Its entry in pipoca.json, with undefined for what it no longer has.
   readonly entry: (
     path: string | undefined,
     pathOf: PathOf,
@@ -76,10 +76,19 @@ export function setupExports({
   readonly setups: Setups;
   readonly log: Log;
 }): Exports {
-  const things = async (who: Who): Promise<readonly Thing[]> => {
+  const things = (who: Who): readonly Thing[] => {
+    const owner: Owner = who.team ? "team" : `person:${who.id}`;
     const owned = profiles.shareable(who.id, who.team);
 
     const keyOf = (id: string): string => `profiles/${id}`;
+
+    // Tells what a person exports apart from the rest, without saying who
+    // they are here.
+    const idOf = (key: string): string =>
+      new Bun.CryptoHasher("sha256")
+        .update(JSON.stringify([owner, key]))
+        .digest("hex")
+        .slice(0, 12);
 
     const usesOf = (ids: readonly string[]): Exportable["uses"] =>
       ids.flatMap((id) => {
@@ -111,6 +120,7 @@ export function setupExports({
           replaced,
           place: {
             kind: "profiles",
+            id: idOf(keyOf(id)),
             name,
             folder: `profiles/${slug(name)}`,
             is: (entry) => entry["name"] === name,
@@ -121,17 +131,16 @@ export function setupExports({
               buildsOn === null ? undefined : pathOf(keyOf(buildsOn));
 
             return {
+              id: idOf(keyOf(id)),
               name,
               path,
-              ...(under !== undefined && { buildsOn: under }),
-              ...(from !== null && { from }),
+              buildsOn: under,
+              from: from ?? undefined,
             };
           },
         };
       },
     );
-
-    const owner: Owner = who.team ? "team" : `person:${who.id}`;
 
     const fromItems = plugins.names.flatMap((plugin) => {
       const sharing = plugins.sharing(plugin);
@@ -150,6 +159,7 @@ export function setupExports({
             replaced: [],
             place: {
               kind: "items",
+              id: idOf(`items/${plugin}/${id}`),
               name,
               folder: `${plugin}/${slug(name)}`,
               is: (entry) =>
@@ -163,7 +173,12 @@ export function setupExports({
                   ) ?? {},
                 ).map(([path, text]) => [path, Buffer.from(text)]),
               ),
-            entry: (path) => ({ plugin, name, path }),
+            entry: (path) => ({
+              id: idOf(`items/${plugin}/${id}`),
+              plugin,
+              name,
+              path,
+            }),
           }),
         );
       } catch (error) {
@@ -180,56 +195,73 @@ export function setupExports({
       ? plugins.list().filter(({ source }) => source === "installed")
       : [];
 
-    const fromPlugins = await Promise.all(
-      installed.map(async (info): Promise<Thing> => {
-        const { id, title } = info;
-        const address = addressOf(info);
+    const fromPlugins = installed.map((info): Thing => {
+      const { id, title } = info;
+      const address = addressOf(info);
 
-        const files =
-          address === undefined ? await setups.pluginFiles(id) : new Map();
-
-        return {
-          key: `plugins/${id}`,
-          kind: "plugin",
+      return {
+        key: `plugins/${id}`,
+        kind: "plugin",
+        name: title,
+        plugin: null,
+        without: "",
+        from: null,
+        address: address === undefined ? null : address.url,
+        uses: [],
+        replaced: [],
+        place: {
+          kind: "plugins",
           name: title,
-          plugin: null,
-          without: "",
-          from: null,
-          address: address === undefined ? null : address.url,
-          uses: [],
-          replaced: [],
-          place: {
-            kind: "plugins",
-            name: title,
-            folder: address === undefined ? `plugins/${id}` : undefined,
-            is: ({ path, url }) =>
-              address === undefined
-                ? url === undefined &&
-                  typeof path === "string" &&
-                  basename(path) === id
-                : typeof url === "string" &&
-                  withoutRef(url) === withoutRef(address.url) &&
-                  path === address.path,
-          },
-          files: () => files,
-          entry: (path) => address ?? { path },
-        };
-      }),
-    );
+          folder: address === undefined ? `plugins/${id}` : undefined,
+          is: ({ path, url }) =>
+            address === undefined
+              ? url === undefined &&
+                typeof path === "string" &&
+                basename(path) === id
+              : typeof url === "string" &&
+                withoutRef(url) === withoutRef(address.url) &&
+                path === address.path,
+        },
+        files: async () =>
+          address === undefined ? setups.pluginFiles(id) : new Map(),
+        entry: (path) => address ?? { path },
+      };
+    });
 
     return [...fromProfiles, ...fromItems, ...fromPlugins];
   };
 
   return {
-    list: async (who) =>
-      (await things(who)).map(
-        ({ place: _place, replaced: _replaced, entry: _entry, ...thing }) => ({
-          ...thing,
-          files: shown(thing.files(() => undefined)),
+    list: async (who) => {
+      const listed = await Promise.all(
+        things(who).map(async (thing) => {
+          const { place: _, replaced: __, entry: ___, files, ...rest } = thing;
+
+          try {
+            return [
+              {
+                ...rest,
+                files:
+                  thing.kind === "plugin"
+                    ? []
+                    : shown(await files(() => undefined)),
+              },
+            ];
+          } catch (error) {
+            log("something can't be exported", {
+              key: thing.key,
+              error: errorText(error),
+            });
+
+            return [];
+          }
         }),
-      ),
+      );
+
+      return listed.flat();
+    },
     of: async (who, picks, target) => {
-      const all = await things(who);
+      const all = things(who);
 
       const picked = picks.map((key) => {
         const thing = all.find((each) => each.key === key);
@@ -243,19 +275,32 @@ export function setupExports({
         return thing;
       });
 
-      const { paths, manifest } = arranged(
+      const arrangement = arranged(
         target?.dir,
         picked.map(({ place }) => place),
+        new Set(all.flatMap(({ place: { id } }) => id ?? [])),
       );
 
+      const { paths, manifest } = arrangement;
       const places = new Map(picked.map(({ key }, at) => [key, paths[at]]));
-      const pathOf: PathOf = (key) => places.get(key);
 
-      const placed = picked.map((thing) => ({
-        thing,
-        path: pathOf(thing.key),
-        files: thing.files(pathOf),
-      }));
+      // A Profile that isn't picked may be there from an earlier export.
+      const pathOf: PathOf = (key) => {
+        const other = all.find((each) => each.key === key);
+
+        return (
+          places.get(key) ??
+          (other === undefined ? undefined : arrangement.pathOf(other.place))
+        );
+      };
+
+      const placed = await Promise.all(
+        picked.map(async (thing, at) => ({
+          thing,
+          path: paths[at],
+          files: await thing.files(pathOf),
+        })),
+      );
 
       const files = new Map([
         [
@@ -332,17 +377,15 @@ function refuseTooMuch(files: Files): void {
 function addressOf({
   installedFrom,
 }: PluginInfo): { readonly url: string; readonly path?: string } | undefined {
-  if (installedFrom === undefined || installedFrom.url.startsWith("file:")) {
+  const { url = "file:", path, pinned = "" } = installedFrom ?? {};
+
+  // Only a git repository can be read again.
+  if (url.startsWith("file:") || !/^[0-9a-f]{40}$/.test(pinned)) {
     return undefined;
   }
 
-  const { url, path, pinned } = installedFrom;
-
   return {
-    url:
-      /^[0-9a-f]{40}$/.test(pinned) && !url.includes("#")
-        ? `${url}#${pinned}`
-        : url,
+    url: url.includes("#") ? url : `${url}#${pinned}`,
     ...(path !== undefined && { path }),
   };
 }

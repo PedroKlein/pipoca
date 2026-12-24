@@ -99,7 +99,7 @@ The person picks Profiles and items, and an admin plugins too. The page offers t
 - A token in `mcp.json` is replaced by a name such as `${LINEAR_TOKEN}`, which Pi reads from the Environment's variables. Keys in `models.json` are handled already ([ADR 0090](0090-a-profiles-models-json.md)). For other text that looks like a key, the person removes it or says it isn't one.
 - The page says so when anyone can read the repository.
 - Pipoca never force-pushes. A folder it exports to holds what was picked and nothing else, and it leaves the rest of the repository alone.
-- A plugin written in place goes out as files, without its settings, `node_modules` or build. One installed from a URL goes out as that URL at its commit, so its author's fixes still reach people.
+- A plugin written in place goes out as files, without its settings, `node_modules` or build. One installed from a git URL goes out as that URL, at the tag or branch it names or else at its commit, so its author's fixes still reach people.
 - A Profile that was imported goes out as files, and its entry in `pipoca.json` names where it came from.
 
 ### Updates

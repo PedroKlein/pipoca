@@ -307,7 +307,7 @@ function startWords({
   ];
 }
 
-function repositoryName(repository: string): string {
+export function repositoryName(repository: string): string {
   return repository.replace(/^https?:\/\/[^/]+\//, "").replace(/\.git$/, "");
 }
 

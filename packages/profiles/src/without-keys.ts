@@ -1,3 +1,4 @@
+import { looksRandom } from "@pipoca/repositories";
 import { modelsIn, namesIn, withoutKeys } from "./model-keys";
 import { isRecord } from "./record";
 
@@ -11,7 +12,10 @@ export interface ReplacedKey {
   readonly as: string;
 }
 
-const secret = /auth|cookie|key|password|secret|token/i;
+const secret = /auth|cookie|credential|key|passw|pwd|secret|token|(?:^|_)pat$/i;
+
+// A header can hold a key under any name, and these never do.
+const plainHeader = /^(?:accept|accept-.*|content-type|user-agent)$/i;
 
 // A Profile's files as others may have them: a name such as ${LINEAR_TOKEN},
 // which Pi reads from the Environment's variables, in place of each key of a
@@ -88,6 +92,7 @@ function withoutTokens(content: Buffer): {
   const named = (
     server: string,
     values: unknown,
+    holdsKey: (key: string, value: string) => boolean,
     nameOf: (key: string) => string,
   ): unknown =>
     isRecord(values)
@@ -96,7 +101,7 @@ function withoutTokens(content: Buffer): {
             if (
               typeof value !== "string" ||
               value === "" ||
-              !secret.test(key) ||
+              !holdsKey(key, value) ||
               value.startsWith("!") ||
               namesIn(Buffer.from(value)).length > 0
             ) {
@@ -118,10 +123,20 @@ function withoutTokens(content: Buffer): {
         ? {
             ...server,
             ...("env" in server && {
-              env: named(name, server["env"], (key) => key),
+              env: named(
+                name,
+                server["env"],
+                (key, value) => secret.test(key) || looksRandom(value),
+                (key) => key,
+              ),
             }),
             ...("headers" in server && {
-              headers: named(name, server["headers"], () => `${name}_TOKEN`),
+              headers: named(
+                name,
+                server["headers"],
+                (key) => !plainHeader.test(key),
+                (key) => `${name}_${secret.test(key) ? "TOKEN" : key}`,
+              ),
             }),
           }
         : server,

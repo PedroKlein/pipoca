@@ -14,7 +14,12 @@ import {
   type Trigger,
 } from "./routine";
 import { messageOf, omit, routineName } from "./run-text";
-import { alsoWords, anyRepository, triggerWords } from "./words";
+import {
+  alsoWords,
+  anyRepository,
+  repositoryName,
+  triggerWords,
+} from "./words";
 
 // What the form opens with to set up a shared routine or group.
 export type SharedValue =
@@ -211,10 +216,6 @@ function leftBehind({
   return left.length === 0
     ? ""
     : `Without ${new Intl.ListFormat("en").format(left)}. Whoever imports it picks their own.`;
-}
-
-function repositoryName(repository: string): string {
-  return repository.replace(/^https:\/\/[^/]+\//, "").replace(/\.git$/, "");
 }
 
 function sharedRoutine(

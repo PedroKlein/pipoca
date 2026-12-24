@@ -149,6 +149,7 @@ const exportable = Type.Object({
   // The Profiles it names or builds on. One that can't be exported here has no
   // key.
   uses: Type.Array(Type.Object({ key: nullableText, name: Type.String() })),
+  // Empty for a plugin, which is only read once picked.
   files: Type.Array(setupFile),
 });
 
@@ -167,8 +168,6 @@ export const exportWanted = Type.Object({
   ...picks,
   url: Type.Optional(Type.String()),
 });
-
-export type ExportWanted = Wire<typeof exportWanted>;
 
 // Every file an export writes, and what to look at before it does.
 export const exportReview = Type.Object({
@@ -197,7 +196,8 @@ export const exportReview = Type.Object({
     Type.Object({
       // Null for one that is empty.
       commit: nullableText,
-      anyoneCanRead: Type.Boolean(),
+      // Null when the host didn't say.
+      anyoneCanRead: Type.Union([Type.Boolean(), Type.Null()]),
       changes: Type.Array(fileChange),
     }),
     Type.Null(),

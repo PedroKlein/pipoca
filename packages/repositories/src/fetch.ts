@@ -29,6 +29,9 @@ export interface CloneOptions {
   readonly credentials?: Readonly<Record<string, string>>;
 }
 
+// The host answered, and wants a login.
+export class LoginNeeded extends InvalidRepository {}
+
 const timeoutMs = 2 * 60_000;
 
 // A list of refs is small, and a person waits for it as they save.
@@ -366,6 +369,7 @@ export async function git(
 function environment(home?: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
+    LC_ALL: "C",
     GIT_TERMINAL_PROMPT: "0",
     GIT_SSH_COMMAND: "ssh -o BatchMode=yes",
   };
@@ -406,8 +410,23 @@ async function run(
 
     return stdout;
   } catch (error) {
-    throw new InvalidRepository(failure(command, label, error, timeout));
+    const message = failure(command, label, error, timeout);
+
+    throw loginRefused(error)
+      ? new LoginNeeded(message)
+      : new InvalidRepository(message);
   }
+}
+
+function loginRefused(error: unknown): boolean {
+  const { stderr } = error as { stderr?: unknown };
+
+  return (
+    typeof stderr === "string" &&
+    /could not read username|authentication failed|returned error: 40[134]|repository .*not found/i.test(
+      stderr,
+    )
+  );
 }
 
 function failure(

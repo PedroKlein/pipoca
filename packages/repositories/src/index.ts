@@ -7,7 +7,7 @@ export {
   latestCommit,
   withClone,
 } from "./fetch";
-export { type FoundKey, keysIn } from "./keys";
+export { keysIn, looksRandom } from "./keys";
 export {
   InvalidRepository,
   itemsIn,

@@ -54,7 +54,6 @@ export {
 export type {
   Exportable,
   ExportReview,
-  ExportWanted,
   ImportSetup,
   RunsCode,
   Setup,
