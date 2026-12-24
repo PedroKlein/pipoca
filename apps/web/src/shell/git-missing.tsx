@@ -1,19 +1,18 @@
 import type { ApiReply } from "@pipoca/protocol";
 import { Button, Code, Notice } from "@pipoca/ui";
 import type { ReactElement } from "react";
-import { useMe, useQuery } from "../data/hooks";
+import { useQuery } from "../data/hooks";
 
 interface Git {
   readonly missing: boolean;
   readonly notice: ReactElement | null;
 }
 
-// A solo install runs Sessions on its own machine, which may have no git
-// (ADR 0089).
+// The server says what its machine has only when Sessions run there, as on a
+// solo install (ADR 0089).
 export function useGit(): Git {
-  const { solo } = useMe();
-  const { data, reload } = useQuery("me.machine", {}, { enabled: solo });
-  const missing = solo && data?.git === false;
+  const { data, reload } = useQuery("me.machine");
+  const missing = data?.git === false;
 
   return {
     missing,

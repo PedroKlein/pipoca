@@ -98,7 +98,7 @@ test("adds a sign-in step to a team server's setup, done once a provider is adde
   expect(step).toMatchObject({
     audience: "server",
     after: "plugins",
-    teamOnly: true,
+    only: "team",
     title: "Sign-in",
     optional: true,
   });

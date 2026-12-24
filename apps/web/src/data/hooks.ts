@@ -246,7 +246,6 @@ interface Me {
   readonly admin: boolean;
   // A server several people use has a team (ADR 0064).
   readonly team: boolean;
-  readonly solo: boolean;
 }
 
 // Who is signed in, from the page's first read of the server.
@@ -303,5 +302,5 @@ export function useMe(): Me {
     throw new Error("useMe needs a signed-in page");
   }
 
-  return { user, admin: user.admin, team: !status.solo, solo: status.solo };
+  return { user, admin: user.admin, team: !status.solo };
 }

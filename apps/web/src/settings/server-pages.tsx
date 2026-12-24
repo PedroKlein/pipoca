@@ -1,17 +1,18 @@
-import type { SettingsGroup } from "@pipoca/plugins/web";
+import type { Scoped, SettingsGroup } from "@pipoca/plugins/web";
 import { Icon, Page } from "@pipoca/ui";
 import type { ReactElement, ReactNode } from "react";
 import { PeoplePage } from "./people/people";
 import { PluginBoundary } from "../plugin-boundary";
 import { enabledPlugins, PluginSettings, pluginTitle } from "../plugins";
 import { href } from "../router";
+import { showsFor } from "../scope";
 import { ConfigurationPage } from "./configuration/configuration";
 import { PluginsPage } from "./plugins/plugins";
 import { IntegrationsPage } from "./integrations/integrations";
 import { PrivateHostsPage } from "./private-hosts/private-hosts";
 
 // A page of Settings, by its part of the address after settings/.
-export interface Entry {
+export interface Entry extends Scoped {
   readonly page: string;
   readonly label: string;
 }
@@ -23,9 +24,9 @@ export function pluginPages(group: SettingsGroup): readonly Entry[] {
 }
 
 // The pages the whole server shares, which Team setup shows too (ADR 0064).
-export function serverPages(people: boolean): readonly Entry[] {
-  return [
-    ...(people ? [{ page: "people", label: "People" }] : []),
+export function serverPages(team: boolean): readonly Entry[] {
+  const pages: readonly Entry[] = [
+    { page: "people", label: "People", only: "team" },
     ...pluginPages("server"),
     { page: "private-hosts", label: "Private hosts" },
     ...(pluginPages("integrations").length > 0
@@ -34,6 +35,8 @@ export function serverPages(people: boolean): readonly Entry[] {
     { page: "plugins", label: "Plugins" },
     { page: "configuration", label: "Configuration" },
   ];
+
+  return pages.filter(showsFor(team));
 }
 
 // The link to a server page in Settings, or in Team setup.

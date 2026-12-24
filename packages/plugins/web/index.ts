@@ -129,6 +129,12 @@ export interface SetupStepProps {
   readonly solo: boolean;
 }
 
+// Who a page or step is for, everyone when left out: "team" leaves it out where
+// a server is just for its person, such as sign-in, and "solo" on a team's.
+export interface Scoped {
+  readonly only?: "solo" | "team";
+}
+
 // A step a plugin adds to setup (ADR 0063, ADR 0072): to the server's,
 // which an admin does once for what the server shares, or to each person's.
 // It goes after a kernel step, by default after Plugins or Welcome, or
@@ -136,14 +142,12 @@ export interface SetupStepProps {
 // order the plugins load. done
 // says whether it was already done, and reloads when one of its topics
 // changes. A personal step that isn't done stays on home as a reminder.
-// A server step only for teams, such as sign-in, is left out on a server
-// just for its person.
 export type SetupStep = SetupStepAbout &
+  Scoped &
   (
     | {
         readonly audience: "server";
         readonly after?: SetupStepAnchor<ServerSetupStepId>;
-        readonly teamOnly?: boolean;
       }
     | {
         readonly audience: "person";

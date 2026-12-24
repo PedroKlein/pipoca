@@ -44,7 +44,7 @@ import type {
 const signInStep: SetupStep = {
   audience: "server",
   after: "plugins",
-  teamOnly: true,
+  only: "team",
   title: "Sign-in",
   summary: "Identity providers and who may join",
   heading: "How people sign in",

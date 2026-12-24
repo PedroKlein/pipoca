@@ -39,7 +39,7 @@ const upfront = new Set(["people", "integrations"]);
 
 // Settings is grouped by who it is for, and only admins see the server's
 // pages (ADR 0063).
-function groups(admin: boolean, people: boolean): readonly Group[] {
+function groups(admin: boolean, team: boolean): readonly Group[] {
   return [
     {
       label: "You",
@@ -59,7 +59,7 @@ function groups(admin: boolean, people: boolean): readonly Group[] {
       ],
     },
     ...(admin
-      ? [{ label: "Server, for admins", entries: serverPages(people) }]
+      ? [{ label: "Server, for admins", entries: serverPages(team) }]
       : []),
   ];
 }
@@ -74,7 +74,6 @@ export function SettingsLayout({
 }): ReactElement {
   const { user, admin, team } = useMe();
   const shown = useDisplayName();
-  const people = admin && team;
   const open = page === "" ? "general" : page;
   const environments = useQuery("environments.list").data;
   const profiles = useQuery("profiles.list").data;
@@ -83,7 +82,7 @@ export function SettingsLayout({
   const failed = installed.filter(({ state }) => state === "failed").length;
 
   const more = admin
-    ? serverPages(people).filter((entry) => !upfront.has(entry.page))
+    ? serverPages(team).filter((entry) => !upfront.has(entry.page))
     : [];
 
   const counts: Readonly<Record<string, number | undefined>> = {
@@ -104,7 +103,7 @@ export function SettingsLayout({
   });
 
   const shared = admin
-    ? serverPages(people).find((entry) => entry.page === open)
+    ? serverPages(team).find((entry) => entry.page === open)
     : undefined;
 
   const content = (): ReactNode => {
@@ -169,11 +168,11 @@ export function SettingsLayout({
       label="Settings"
       back={{ href: href("home"), label: "Back to Pipoca" }}
       heading="Settings"
-      groups={groups(admin, people).map((group) => ({
+      groups={groups(admin, team).map((group) => ({
         label: group.label,
         items: group.entries.map(itemOf),
       }))}
-      menuGroups={groups(admin, people).map((group) => ({
+      menuGroups={groups(admin, team).map((group) => ({
         label: group.label,
         items: [
           ...group.entries

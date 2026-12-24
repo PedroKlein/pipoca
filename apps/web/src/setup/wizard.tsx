@@ -43,7 +43,7 @@ export function SetupWizard({
   readonly start: string | undefined;
   readonly onLeave: () => void;
 }): ReactElement {
-  const { admin, solo: install, team: shared } = useMe();
+  const { admin, team: shared } = useMe();
   const setup = useQuery("me.setup").data;
 
   const server = useQuery("settings.serverSetup", undefined, {
@@ -53,9 +53,8 @@ export function SetupWizard({
   const newcomers = useNewcomers();
 
   // Unanswered, a server is for a team, as its first step preselects.
-  const solo = admin && server?.usedBy === "me";
-  const team = admin ? !solo : shared;
-  const people = personSteps(solo);
+  const team = admin ? server?.usedBy !== "me" : shared;
+  const people = personSteps(team);
 
   // A link can still open a server step, such as a plugin's flow coming back.
   const inServer =
@@ -63,7 +62,7 @@ export function SetupWizard({
     (server?.finished === false || start?.startsWith("server:") === true);
 
   const screens: readonly Screen[] = [
-    ...(inServer ? serverSteps({ solo, install }).map(asScreen) : []),
+    ...(inServer ? serverSteps(team).map(asScreen) : []),
     ...(team ? [{ kind: "welcome" } as const] : []),
     ...people.map(asScreen),
     { kind: "ready" },
@@ -200,7 +199,7 @@ export function SetupWizard({
           <CurrentStep
             key={keyOf(screen)}
             step={screen.step}
-            solo={solo}
+            solo={!team}
             footing={{
               ...footing,
               skippable:

@@ -1,6 +1,6 @@
 import { plural } from "@pipoca/ui";
 import { request } from "../data/client";
-import { useLoad, useMe } from "../data/hooks";
+import { useLoad } from "../data/hooks";
 import { type Picked, pickedOf } from "./profile-import";
 
 interface PiSetup {
@@ -10,26 +10,20 @@ interface PiSetup {
 
 // What the Pi agent folder on a solo install's own machine holds (ADR 0089).
 export function usePiSetup(): PiSetup {
-  const { solo } = useMe();
+  const { data, error } = useLoad("pi-setup", async () => {
+    const setup = await request("me.piSetup");
 
-  const { data, error } = useLoad(
-    "pi-setup",
-    async () => {
-      const setup = await request("me.piSetup");
+    const picked = await pickedOf(
+      Object.entries(setup?.files ?? {}).map(([path, content]) => [
+        path,
+        new File([bytes(content)], path),
+      ]),
+    );
 
-      const picked = await pickedOf(
-        Object.entries(setup?.files ?? {}).map(([path, content]) => [
-          path,
-          new File([bytes(content)], path),
-        ]),
-      );
+    return picked.items.length === 0 ? null : picked;
+  });
 
-      return picked.items.length === 0 ? null : picked;
-    },
-    { enabled: solo },
-  );
-
-  return { found: solo && error === undefined ? data : null };
+  return { found: error === undefined ? data : null };
 }
 
 const bytes = (content: string): Uint8Array<ArrayBuffer> =>

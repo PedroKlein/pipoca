@@ -55,7 +55,7 @@ function Overlays(): ReactElement {
 
 function Screens(): ReactElement {
   const route = useRoute();
-  const { solo, team } = useMe();
+  const { team } = useMe();
   const setup = useQuery("me.setup").data;
 
   // A finished Session is told about from either workspace.
@@ -79,7 +79,7 @@ function Screens(): ReactElement {
   const [showArchived, setShowArchived] = useState(false);
 
   // A solo install has no wizard: Home lists what is left (ADR 0089).
-  if (!solo && (settingUp || route.name === "getStarted")) {
+  if (team && (settingUp || route.name === "getStarted")) {
     return (
       <SetupWizard
         key={route.name === "getStarted" ? route.params.step : ""}

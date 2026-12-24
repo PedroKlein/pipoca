@@ -16,15 +16,13 @@ export function SetupReminders({
 }: {
   readonly opened: string | undefined;
 }): ReactElement {
-  const { solo } = useMe();
+  const { team } = useMe();
 
-  const steps = personSteps(solo).toSorted((a, b) => rank(a) - rank(b));
+  const steps = personSteps(team).toSorted((a, b) => rank(a) - rank(b));
 
-  // A plugin's flow may come back to its server step, which on a solo
-  // install its personal one covers.
-  const open = solo
-    ? steps.find(({ id }) => id === opened?.replace(/^server:/, ""))
-    : undefined;
+  // A plugin's flow may come back to its server step, which its personal one
+  // covers here.
+  const open = steps.find(({ id }) => id === opened?.replace(/^server:/, ""));
 
   const { dismissed = [], serverPending = false } =
     useQuery("me.setup").data ?? {};
@@ -36,7 +34,7 @@ export function SetupReminders({
     >
       <h2 className="text-label font-medium text-fg-dim">Finish setting up</h2>
       <Rows>
-        {serverPending && !solo && (
+        {serverPending && (
           <Row
             title="Set up the server"
             description="Sign-in, code hosts, shared models and where Sessions run"

@@ -13,6 +13,8 @@ export type StepAbout = Omit<SetupStep, "audience" | "after"> & {
   readonly ownFooter?: boolean;
   // Its reminder stays on home until it is done, but setup goes on without it.
   readonly canWait?: boolean;
+  // What it says instead on a server just for its person.
+  readonly solo?: Partial<Pick<SetupStep, "summary" | "description">>;
 };
 
 export interface WizardStep {

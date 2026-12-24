@@ -14,7 +14,7 @@ export function StepDialog({
   readonly step: WizardStep;
   readonly onClose: () => void;
 }): ReactElement {
-  const { solo } = useMe();
+  const { team } = useMe();
   const done = useDone({ id, phase, step });
 
   return (
@@ -40,7 +40,7 @@ export function StepDialog({
           }}
         >
           <PluginBoundary name={id}>
-            <step.Step solo={solo} />
+            <step.Step solo={!team} />
           </PluginBoundary>
           {step.ownFooter !== true && <StepFooter />}
         </FooterContext>

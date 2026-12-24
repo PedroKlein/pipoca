@@ -6,6 +6,7 @@ import type {
 } from "@pipoca/plugins/web";
 import { request } from "../data/client";
 import { enabledPlugins } from "../plugins";
+import { showsFor } from "../scope";
 import {
   type Phase,
   type StepAbout,
@@ -63,6 +64,7 @@ const serverKernel: Readonly<Record<ServerSetupStepId, StepAbout>> = {
     heading: "Where do Sessions run?",
     description:
       "Pick any that apply. People choose between them when they start a Session.",
+    only: "team",
     done: always,
     Step: ServerWhereStep,
   },
@@ -72,6 +74,7 @@ const serverKernel: Readonly<Record<ServerSetupStepId, StepAbout>> = {
     heading: "What new people get",
     description:
       "This is what someone sees the first time they sign in. Anything you've already answered for them is shown as done.",
+    only: "team",
     wide: true,
     done: always,
     ownFooter: true,
@@ -100,6 +103,11 @@ const personKernel: Readonly<
     heading: "Make Pi yours",
     description:
       "This sets up your default Profile: the instructions, skills and tools all your personal Sessions get, on top of the server's default. Team Sessions use team Profiles instead.",
+    solo: {
+      summary: "Bring your ~/.pi/agent, or start from a repository",
+      description:
+        "The instructions, skills and tools every Session of yours gets.",
+    },
     optional: true,
     // Pi's defaults is an answer too, kept as the step's reminder put away.
     done: async () => {
@@ -123,14 +131,6 @@ const personKernel: Readonly<
     ownFooter: true,
     Step: ProfileStepPage,
   },
-};
-
-// A solo install has no team to copy from or to tell apart (ADR 0089).
-const soloProfile: StepAbout = {
-  ...personKernel.profile,
-  summary: "Bring your ~/.pi/agent, or start from a repository",
-  description:
-    "The instructions, skills and tools every Session of yours gets.",
 };
 
 const serverOrder = [
@@ -157,7 +157,7 @@ interface Added extends WizardStep {
 // after a kernel step, and otherwise after the kernel step it names.
 function added(
   phase: Phase,
-  solo: boolean,
+  team: boolean,
   parts: readonly WebPart[],
 ): readonly Added[] {
   const order: readonly string[] =
@@ -175,13 +175,11 @@ function added(
     const step = setup.find(ofPhase);
 
     // On a server just for its person, a plugin's personal step sets up
-    // what its server step would have, and a step only for teams has nothing
-    // to set up.
+    // what its server step would have.
     if (
       step === undefined ||
-      (step.audience === "server" &&
-        solo &&
-        (step.teamOnly === true || setup.some((each) => !ofPhase(each))))
+      !showsFor(team)(step) ||
+      (!team && phase === "server" && setup.some((each) => !ofPhase(each)))
     ) {
       return [];
     }
@@ -214,11 +212,11 @@ const pluginAnchor = (id: string): string => `plugin:${id}`;
 function ordered(
   phase: Phase,
   order: readonly string[],
-  kernel: ReadonlyMap<string, StepAbout>,
-  solo: boolean,
+  kernel: Readonly<Record<string, StepAbout>>,
+  team: boolean,
   parts: readonly WebPart[],
 ): readonly WizardStep[] {
-  const plugins = added(phase, solo, parts);
+  const plugins = added(phase, team, parts);
 
   const following = (anchor: string): readonly WizardStep[] =>
     plugins
@@ -226,58 +224,31 @@ function ordered(
       .flatMap((each) => [each, ...following(pluginAnchor(each.id))]);
 
   return order.flatMap((anchor) => {
-    const own = kernel.get(anchor);
+    const own = kernel[anchor];
 
     return [
-      ...(own === undefined ? [] : [{ id: anchor, phase, step: own }]),
+      ...(own === undefined || !showsFor(team)(own)
+        ? []
+        : [{ id: anchor, phase, step: team ? own : { ...own, ...own.solo } }]),
       ...following(anchor),
     ];
   });
 }
 
-// What an admin sets for the whole server (ADR 0072). A solo install never
-// asks who it is for, and a server just for its person has no team to set
-// up where Sessions run or what new people get.
-export function serverSteps({
-  solo,
-  install,
+// What an admin sets for the whole server (ADR 0072).
+export function serverSteps(
+  team: boolean,
   parts = enabledPlugins(),
-}: {
-  readonly solo: boolean;
-  readonly install: boolean;
-  readonly parts?: readonly WebPart[];
-}): readonly WizardStep[] {
-  const shown = serverOrder.filter(
-    (id) =>
-      !(id === "who" && install) &&
-      !(solo && (id === "where" || id === "newcomers")),
-  );
-
-  return ordered(
-    "server",
-    serverOrder,
-    new Map(shown.map((id) => [id, serverKernel[id]])),
-    solo,
-    parts,
-  );
+): readonly WizardStep[] {
+  return ordered("server", serverOrder, serverKernel, team, parts);
 }
 
 // The steps each person does, admins too, between Welcome and Ready.
 export function personSteps(
-  solo = false,
+  team = true,
   parts = enabledPlugins(),
 ): readonly WizardStep[] {
-  return ordered(
-    "person",
-    personOrder,
-    new Map(
-      Object.entries(
-        solo ? { ...personKernel, profile: soloProfile } : personKernel,
-      ),
-    ),
-    solo,
-    parts,
-  );
+  return ordered("person", personOrder, personKernel, team, parts);
 }
 
 // The steps people may skip, which admins can make new people do.

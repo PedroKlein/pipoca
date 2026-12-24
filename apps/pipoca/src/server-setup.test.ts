@@ -153,7 +153,7 @@ test("a solo install is just for its person and can't be opened to a team", asyn
   const cookie = visit.headers.get("set-cookie")?.split(";")[0] ?? "";
   const as = server.as(cookie);
 
-  expect(await setupOf(cookie)).toMatchObject({ serverPending: true });
+  expect(await setupOf(cookie)).toMatchObject({ serverPending: false });
 
   expect(await json(serverSetup(undefined, as))).toEqual({
     usedBy: "me",

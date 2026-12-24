@@ -29,7 +29,7 @@ import type { MailboxView } from "../src/model";
 const mailboxStep: SetupStep = {
   audience: "server",
   after: "where",
-  teamOnly: true,
+  only: "team",
   title: "Email",
   summary: "A mailbox for routines and Sessions",
   heading: "Add a mailbox",
