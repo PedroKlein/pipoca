@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { ask as askPlugin } from "@pipoca/ask/plugin";
 import {
   BadRequest,
@@ -1819,11 +1820,18 @@ export function routinesEngine(context: RoutinesContext): Routines {
       );
     }
 
-    const [queued] = runsOfRoutine(
+    // Schedules due at the same minute wait for each other, each once.
+    const queued = runsOfRoutine(
       owner,
       name,
       "key = ? and outcome = 'queued' and parent_id is null",
       key,
+    ).find(
+      (run) =>
+        fired.after !== true ||
+        (isDeepStrictEqual(JSON.parse(run.inputs ?? "{}"), fired.inputs) &&
+          run.agent === (fired.agent ?? null) &&
+          run.workflow === (fired.workflow ?? null)),
     );
 
     if (queued !== undefined && events.length > 0) {
