@@ -57,6 +57,7 @@
 - Resolved for model aliases: alias config and backend health live on the server per Environment, through a `models` plugin with its own gateway ([ADR 0019](adr/0019-model-aliases.md)).
 - Resolved: credentials are never in a Profile ([ADR 0031](adr/0031-profiles.md)); provider and MCP logins are kept per person on the server ([ADR 0045](adr/0045-server-kept-logins.md)).
 - Resolved: an admin's base Profile loads under every Session's Profile, layered as Pi layers its global and project config, so provider extensions and shared skills reach every Session; the server remembers the models runners last reported ([ADR 0044](adr/0044-base-profile.md)).
+- Can a whole setup, with Profiles, My defaults, routines, aliases and the plugins it uses, be shared and tracked as a git repository? Proposed: one `pipoca.json` format for importing, sharing and tracking, where Settings stays the place to edit and only admins install plugins ([ADR 0091](adr/0091-setup-repositories.md)).
 - Resolved: the server keeps each person's model and MCP logins, runners read and write them through the server with a lock, and sign-ins open on the person's device from a Logins page ([ADR 0045](adr/0045-server-kept-logins.md)).
 - How are required packages distinguished from optional packages?
 - Resolved: Profiles have no revisions; a Session keeps its Profile and loads its current content whenever its process starts ([ADR 0031](adr/0031-profiles.md)).
