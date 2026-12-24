@@ -6266,14 +6266,19 @@ test("follows the system theme until a theme is picked, and keeps the pick", asy
 
   await page.locator('html[data-theme="dark"]').waitFor({ state: "attached" });
 
-  await page.getByRole("button", { name: /^Theme: system/ }).click();
+  const pick = async (label: string): Promise<void> => {
+    await page.getByRole("button", { name: "Account" }).click();
+    await page.getByRole("menuitemradio", { name: label }).click();
+  };
+
+  await pick("Light theme");
   expect(await theme()).toBe("light");
   await page.reload();
   expect(await theme()).toBe("light");
 
-  await page.getByRole("button", { name: /^Theme: light/ }).click();
-  await page.getByRole("button", { name: /^Theme: dark/ }).click();
-  await page.getByRole("button", { name: /^Theme: system/ }).waitFor();
+  await pick("Dark theme");
+  expect(await theme()).toBe("dark");
+  await pick("System theme");
   expect(await theme()).toBe("dark");
 });
 

@@ -276,7 +276,7 @@ export function ModelPicker({
         {heading && (
           <span
             aria-hidden
-            className="block px-2.5 pt-2.5 pb-1 text-caption tracking-wide text-fg-dim uppercase"
+            className="block px-2.5 pt-2.5 pb-1 text-caption text-fg-dim"
           >
             {model.providerName}
           </span>
@@ -480,7 +480,7 @@ export function ModelPicker({
                 lately.length,
                 "recent",
               )}
-              <span className="hidden px-2.5 pt-2 pb-1 text-caption tracking-wide text-fg-dim uppercase sm:block">
+              <span className="hidden px-2.5 pt-2 pb-1 text-caption text-fg-dim sm:block">
                 Providers
               </span>
               {providers.map(({ provider, name, count }) =>
@@ -510,7 +510,7 @@ export function ModelPicker({
             </div>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-2 max-sm:max-h-80">
               {needle === "" && (
-                <span className="px-2.5 pt-2 pb-1 text-caption tracking-wide text-fg-dim uppercase">
+                <span className="px-2.5 pt-2 pb-1 text-caption text-fg-dim">
                   {hiding ? `Shown in your pickers · ${viewName}` : viewName}
                 </span>
               )}

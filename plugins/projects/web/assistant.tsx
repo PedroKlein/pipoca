@@ -353,7 +353,7 @@ function Composer({
         value={text}
         readOnly={sending}
         aria-busy={sending}
-        placeholder="Set up a Project for my repositories, start a Session that fixes the failing tests…"
+        placeholder="Fix the failing tests, review a pull request, set up a Project…"
         onChange={(event) => {
           setText(event.target.value);
         }}

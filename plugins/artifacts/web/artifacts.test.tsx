@@ -5701,9 +5701,9 @@ test("Activity lists what's for the person, opens each where it happened and mar
       each.querySelector("[role=switch]")?.getAttribute("aria-checked"),
     ]),
   ).toEqual([
-    ["Mentions and review requests", "Here · push", "true"],
-    ["Replies in threads I'm in", "Here · push", "true"],
-    ["Every new comment on my artifacts", "Here · push", "false"],
+    ["Mentions and review requests", "Shown here · push", "true"],
+    ["Replies in threads I'm in", "Shown here · push", "true"],
+    ["Every new comment on my artifacts", "Shown here · push", "false"],
   ]);
 
   act(() => {
