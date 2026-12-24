@@ -460,18 +460,7 @@ export function serve(options: ServeOptions): {
     set: team.setDefaultProfile,
   });
 
-  // Profiles and templates that follow a repository keep up with it
-  // (ADR 0063).
-  let syncing: ReturnType<typeof setTimeout> | undefined;
-
-  const syncLater = (): void => {
-    syncing = setTimeout(() => {
-      void userProfiles.sync(options.log).then(async () => templates.sync());
-      syncLater();
-    }, ownConfig().repositorySyncMinutes * 60_000);
-  };
-
-  syncLater();
+  userProfiles.markFollowers();
 
   const pluginHost = startPlugins(enabled, {
     definitions,
@@ -836,7 +825,6 @@ export function serve(options: ServeOptions): {
   return {
     url: server.url,
     stop: async () => {
-      clearTimeout(syncing);
       clearInterval(checkingUpdates);
       clearInterval(flushingOutbox);
       sessions.close();

@@ -1,10 +1,4 @@
-import {
-  BadRequest,
-  Config,
-  HttpError,
-  NotFound,
-  type Static,
-} from "@pipoca/plugins";
+import { BadRequest, Config, NotFound, type Static } from "@pipoca/plugins";
 import {
   checkBody,
   type ConfigKey,
@@ -12,11 +6,14 @@ import {
   kernelConfig,
 } from "@pipoca/plugins/host";
 import {
+  changedFiles,
   type CloneOptions,
+  filesHash,
   listedIn,
   picked,
   repositoryFile,
-  syncFollowers,
+  readAt,
+  readNewer,
   withClone,
 } from "@pipoca/repositories";
 import {
@@ -24,6 +21,7 @@ import {
   environmentUpdate,
   type Log,
   type ManifestEntry,
+  type NewerVersion,
   type RepositorySource,
   templateEntry,
 } from "@pipoca/protocol";
@@ -34,7 +32,7 @@ export interface Templates {
   readonly update: (id: string, body: unknown) => EnvironmentTemplate;
   readonly remove: (id: string) => void;
   // What a repository's pipoca.json lists, and the picked ones as templates
-  // that follow it (ADR 0063).
+  // (ADR 0063).
   readonly listed: (
     url: string,
     clone?: CloneOptions,
@@ -42,8 +40,16 @@ export interface Templates {
   readonly importListed: (
     url: string,
     paths: readonly string[],
+    clone?: CloneOptions,
   ) => Promise<readonly EnvironmentTemplate[]>;
-  readonly sync: (url?: string) => Promise<void>;
+  // What the repository a template came from holds now, and that version in
+  // its place or as a second one (ADR 0091).
+  readonly newer: (id: string, clone?: CloneOptions) => Promise<NewerVersion>;
+  readonly takeNewer: (
+    id: string,
+    version: { readonly commit: string; readonly second: boolean },
+    clone?: CloneOptions,
+  ) => Promise<EnvironmentTemplate>;
   // A plugin's key in a template's entry, such as its pod settings.
   readonly config: (id: string, plugin: string) => unknown;
   readonly setConfig: (id: string, plugin: string, value: unknown) => void;
@@ -115,17 +121,27 @@ export function environmentTemplates(
     };
   };
 
-  // A template file's plugin keys replace the entry's.
+  // A template file's plugin keys replace the entry's, besides those only
+  // admins set.
   const save = (
     templates: readonly EnvironmentTemplate[],
     fromFiles: ReadonlyMap<string, PluginKeys> = new Map(),
   ): void => {
     config.set(
-      templates.map((template) => ({
-        ...pluginKeys(template.id),
-        ...fromFiles.get(template.id),
-        ...template,
-      })),
+      templates.map((template) => {
+        const own = Object.entries(pluginKeys(template.id));
+        const given = fromFiles.get(template.id);
+
+        return {
+          ...Object.fromEntries(
+            own.filter(
+              ([key]) => given === undefined || adminKeys.includes(key),
+            ),
+          ),
+          ...given,
+          ...template,
+        };
+      }),
     );
   };
 
@@ -140,33 +156,119 @@ export function environmentTemplates(
     return id;
   };
 
-  const sync = async (url?: string): Promise<void> => {
-    const updated = new Map<string, EnvironmentTemplate>();
+  const sourced = (
+    id: string,
+  ): {
+    readonly template: EnvironmentTemplate;
+    readonly source: RepositorySource;
+  } => {
+    const template = list().find((each) => each.id === id);
+
+    if (!template?.source) {
+      throw new NotFound(`no template ${id} from a repository`);
+    }
+
+    return { template, source: template.source };
+  };
+
+  // A template as the file it would be, to compare with the repository's.
+  const asFile = (
+    template: Omit<EnvironmentTemplate, "id">,
+    plugins: PluginKeys,
+  ): ReadonlyMap<string, Buffer> => {
+    const { isolation, image, setupScript, variables } = template;
+
+    const file = {
+      isolation,
+      image,
+      setupScript,
+      variables,
+      ...Object.fromEntries(
+        Object.entries(plugins)
+          .filter(([key]) => !adminKeys.includes(key))
+          .sort(([a], [b]) => (a < b ? -1 : 1)),
+      ),
+    };
+
+    return new Map([
+      [
+        template.source?.path ?? "",
+        Buffer.from(`${JSON.stringify(file, null, 2)}\n`),
+      ],
+    ]);
+  };
+
+  const importListed: Templates["importListed"] = async (url, paths, clone) =>
+    withClone(
+      url,
+      ({ dir, commit }) =>
+        added(dir, commit, url, picked(listedIn(dir, "templates"), paths)),
+      clone,
+    );
+
+  // Each file as a template of its own.
+  const added = (
+    dir: string,
+    commit: string,
+    url: string,
+    files: readonly ManifestEntry[],
+  ): readonly EnvironmentTemplate[] => {
+    const taken = new Set(list().map(({ id }) => id));
     const fromFiles = new Map<string, PluginKeys>();
 
-    await syncFollowers(list(), {
-      kind: "template",
-      url,
-      log,
-      update: (template, { dir }, source) => {
-        const { plugins, ...settings } = fileOf(dir, template.name, source);
+    const imported = files.map(({ name, path }) => {
+      const { plugins, ...settings } = taking(dir, name, { url, path, commit });
+      const template = { ...settings, id: freeId(name, taken) };
 
-        updated.set(template.id, { ...settings, id: template.id });
-        fromFiles.set(template.id, plugins);
-      },
-      updated: () => {
-        if (updated.size > 0) {
-          save(
-            list().map((template) => updated.get(template.id) ?? template),
-            fromFiles,
-          );
+      taken.add(template.id);
+      fromFiles.set(template.id, plugins);
 
-          updated.clear();
-          fromFiles.clear();
-        }
-      },
+      return template;
     });
+
+    save([...list(), ...imported], fromFiles);
+
+    return imported;
   };
+
+  const taking = (
+    dir: string,
+    name: string,
+    { url, path, commit }: RepositorySource,
+  ): ReturnType<typeof fileOf> => {
+    const source = { url, path, commit };
+    const file = fileOf(dir, name, source);
+
+    return {
+      ...file,
+      source: {
+        ...source,
+        takenAt: new Date().toISOString(),
+        hash: filesHash(asFile(file, file.plugins)),
+      },
+    };
+  };
+
+  // One that followed its repository couldn't be edited, so it is as it came.
+  const unmarked = list().filter(
+    ({ source }) => source !== null && source.hash === undefined,
+  );
+
+  if (unmarked.length > 0) {
+    save(
+      list().map((template) =>
+        unmarked.some(({ id }) => id === template.id) && template.source
+          ? {
+              ...template,
+              source: {
+                ...template.source,
+                hash: filesHash(asFile(template, pluginKeys(template.id))),
+              },
+            }
+          : template,
+      ),
+    );
+  }
 
   return {
     list,
@@ -197,14 +299,6 @@ export function environmentTemplates(
         throw new NotFound(`no template ${id}`);
       }
 
-      if (template.source !== null) {
-        throw new HttpError(
-          409,
-          "This template follows its repository. Change it there.",
-          "synced",
-        );
-      }
-
       const updated = { ...template, ...settingsOf(body) };
       save(templates.map((each) => (each.id === id ? updated : each)));
 
@@ -220,33 +314,71 @@ export function environmentTemplates(
     },
     listed: async (url, clone) =>
       withClone(url, ({ dir }) => listedIn(dir, "templates"), clone),
-    importListed: async (url, paths) =>
-      withClone(url, ({ dir, commit }) => {
-        const taken = new Set(list().map(({ id }) => id));
-        const fromFiles = new Map<string, PluginKeys>();
+    importListed,
+    newer: async (id, clone) => {
+      const { template, source } = sourced(id);
+      const plugins = pluginKeys(id);
+      const own = asFile(template, plugins);
 
-        const imported = picked(listedIn(dir, "templates"), paths).map(
-          ({ name, path }) => {
-            const { plugins, ...settings } = fileOf(dir, name, {
-              url,
-              path,
-              commit,
-            });
+      const found = await readNewer(
+        source,
+        ({ dir, commit }) => {
+          const file = fileOf(dir, template.name, source);
 
-            const template = { ...settings, id: freeId(name, taken) };
+          return {
+            commit,
+            runsCode:
+              (file.setupScript !== "" &&
+                file.setupScript !== template.setupScript) ||
+              (file.image !== null && file.image !== template.image) ||
+              Object.entries(file.plugins).some(
+                ([key, value]) => !Bun.deepEquals(value, plugins[key]),
+              ),
+            files: changedFiles(own, asFile(file, file.plugins)),
+          };
+        },
+        clone,
+      );
 
-            taken.add(template.id);
-            fromFiles.set(template.id, plugins);
+      return {
+        edited: filesHash(own) !== source.hash,
+        ...(found ?? { commit: source.commit, runsCode: false, files: [] }),
+      };
+    },
+    takeNewer: async (id, { commit, second }, clone) => {
+      const { template, source } = sourced(id);
+      const { url, path } = source;
 
-            return template;
-          },
-        );
+      return readAt(
+        source,
+        commit,
+        ({ dir }) => {
+          if (second) {
+            const [made] = added(dir, commit, url, [
+              { name: template.name, path },
+            ]);
 
-        save([...list(), ...imported], fromFiles);
+            return made ?? template;
+          }
 
-        return imported;
-      }),
-    sync,
+          const { plugins, ...settings } = taking(dir, template.name, {
+            url,
+            path,
+            commit,
+          });
+
+          const updated = { ...settings, id };
+
+          save(
+            list().map((each) => (each.id === id ? updated : each)),
+            new Map([[id, plugins]]),
+          );
+
+          return updated;
+        },
+        clone,
+      );
+    },
     config: (id, plugin) => {
       const entry = entryOf(id);
 

@@ -13,4 +13,10 @@ export {
   repositoryFile,
   repositoryFolder,
 } from "./manifest";
-export { syncFollowers } from "./sync";
+export {
+  changedFiles,
+  filesHash,
+  readAt,
+  readNewer,
+  RepositoryChanged,
+} from "./newer";

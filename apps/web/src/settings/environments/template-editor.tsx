@@ -13,6 +13,7 @@ import { type ReactElement, type SubmitEvent, useState } from "react";
 import { request } from "../../data/client";
 import { useAction } from "../../data/hooks";
 import { PluginBoundary } from "../../plugin-boundary";
+import { CameFrom } from "../came-from";
 import { fillsOf } from "../../plugins";
 
 export function TemplateEditor({
@@ -76,6 +77,9 @@ export function TemplateEditor({
     });
   };
 
+  // Asks the repository only for the template someone looks at.
+  const [open, setOpen] = useState(false);
+
   const remove = (): void => {
     void ask({
       title: `Delete ${template.name}?`,
@@ -94,22 +98,37 @@ export function TemplateEditor({
   };
 
   return (
-    <details>
+    <details
+      onToggle={(event) => {
+        setOpen(event.currentTarget.open);
+      }}
+    >
       <summary className="flex cursor-pointer list-none flex-col gap-0.5 px-4 py-3 hover:bg-hover">
         <span className="text-ui font-medium text-fg-strong">
           {template.name}
         </span>
         <span className="text-label text-fg-dim">{summaryOf(template)}</span>
       </summary>
-      {template.source && (
-        <p className="mx-5 mb-4 rounded-lg bg-hover p-3.5 text-label text-fg">
-          Follows <span className="font-mono">{template.source.path}</span> in{" "}
-          <span className="font-mono break-all">{template.source.url}</span> at{" "}
-          <span className="font-mono">
-            {template.source.commit.slice(0, 7)}
-          </span>
-          . Change it in the repository.
-        </p>
+      {open && template.source && (
+        <div className="px-5 pb-5">
+          <CameFrom
+            id={template.id}
+            name={template.name}
+            kind="template"
+            source={template.source}
+            load={async () =>
+              request("environmentTemplates.newer", {
+                params: { id: template.id },
+              })
+            }
+            take={async (version) =>
+              request("environmentTemplates.newer.take", {
+                params: { id: template.id },
+                body: version,
+              })
+            }
+          />
+        </div>
       )}
       <form
         onSubmit={save}
@@ -148,23 +167,9 @@ export function TemplateEditor({
           />
         </Field>
         <div className="flex flex-wrap items-center gap-2">
-          {template.source ? (
-            <Button
-              onClick={() => {
-                void action.run(async () =>
-                  request("environmentTemplates.syncs.create", {
-                    params: { id: template.id },
-                  }),
-                );
-              }}
-            >
-              Sync now
-            </Button>
-          ) : (
-            <Button variant="primary" type="submit">
-              Save
-            </Button>
-          )}
+          <Button variant="primary" type="submit">
+            Save
+          </Button>
           <Button onClick={remove}>Delete</Button>
           <p role="status" className="text-caption">
             {error !== undefined ? (
@@ -191,7 +196,7 @@ function summaryOf(template: EnvironmentTemplate): string {
   const variables = Object.keys(template.variables).length;
 
   return [
-    template.source && "follows its repository",
+    template.source && "from a repository",
     template.isolation === "container"
       ? (template.image ?? "the default image")
       : "on the machine",

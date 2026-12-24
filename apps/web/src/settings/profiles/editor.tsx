@@ -137,11 +137,9 @@ export function Editor({
           />
         )}
         <div className="flex flex-wrap items-center gap-2">
-          {!profile?.source && (
-            <Button variant="primary" type="submit">
-              {profile ? "Save" : "Create Profile"}
-            </Button>
-          )}
+          <Button variant="primary" type="submit">
+            {profile ? "Save" : "Create Profile"}
+          </Button>
           {profile &&
             !profile.isDefault &&
             (profile.ownerId !== "team" || admin) && (
@@ -163,8 +161,7 @@ export function Editor({
           {profile &&
             admin &&
             profile.id !== "default" &&
-            profile.ownerId !== "team" &&
-            !profile.source && (
+            profile.ownerId !== "team" && (
               <Button
                 onClick={() => {
                   run(async () => {

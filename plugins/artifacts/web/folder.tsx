@@ -11,7 +11,7 @@ import {
   type VersionFiles,
   versionOf,
 } from "../src/artifacts";
-import { type DiffLine, lineDiff } from "../src/diff";
+import { type DiffLine, lineDiff } from "@pipoca/protocol";
 import { DiffView, fetched, fetchedBytes } from "./versions";
 
 type How = "changes" | "whole";

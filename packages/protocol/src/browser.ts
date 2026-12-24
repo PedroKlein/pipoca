@@ -255,15 +255,45 @@ export function availability(
   return of.onDemand ? "On demand" : "Offline";
 }
 
-// A folder or file a repository's pipoca.json lists, at the commit last
-// synced (ADR 0063).
+// Where something imported came from: a folder or file a repository's
+// pipoca.json lists, at a commit (ADR 0091).
 const repositorySource = Type.Object({
   url: Type.String(),
   path: Type.String(),
   commit: Type.String(),
+  takenAt: Type.Optional(Type.String()),
+  // Of what came, to tell whether it was edited since.
+  hash: Type.Optional(Type.String()),
 });
 
 export type RepositorySource = Wire<typeof repositorySource>;
+
+const fileChange = Type.Object({
+  path: Type.String(),
+  before: nullable(Type.String()),
+  after: nullable(Type.String()),
+});
+
+export type FileChange = Wire<typeof fileChange>;
+
+// What the repository holds now of something that came from it, next to what
+// is here. No files when nothing changed.
+export const newerVersion = Type.Object({
+  commit: Type.String(),
+  edited: Type.Boolean(),
+  // A change can run code that didn't run before.
+  runsCode: Type.Boolean(),
+  files: Type.Array(fileChange),
+});
+
+export type NewerVersion = Wire<typeof newerVersion>;
+
+// Takes the version the person looked at, in place of theirs or as a second
+// one next to it.
+export const takeNewer = Type.Object({
+  commit: Type.String(),
+  second: Type.Optional(Type.Boolean()),
+});
 
 // What a repository's pipoca.json lists that can be imported (ADR 0063).
 const manifestEntry = Type.Object({

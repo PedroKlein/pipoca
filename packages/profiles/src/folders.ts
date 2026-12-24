@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -70,7 +71,7 @@ interface Meta {
   readonly owner?: string;
   // The Profile this one builds on (ADR 0063).
   readonly buildsOn?: string;
-  // The repository folder the Profile follows (ADR 0063).
+  // The repository folder the Profile came from (ADR 0091).
   readonly source?: RepositorySource;
   readonly createdAt: string;
   // What the Profile turned off of the layers below it (ADR 0074).
@@ -434,6 +435,9 @@ export class ProfileFolders {
       }
     }
 
+    // A file can take the place of a folder that held some.
+    removeEmpty(join(this.#root, id));
+
     this.writeFiles(id, files);
   }
 
@@ -726,6 +730,18 @@ function listOf(value: unknown): readonly string[] {
     : [];
 }
 
+function removeEmpty(dir: string): void {
+  for (const entry of entries(dir).filter((each) => each.isDirectory())) {
+    const folder = join(dir, entry.name);
+
+    removeEmpty(folder);
+
+    if (entries(folder).length === 0) {
+      rmdirSync(folder);
+    }
+  }
+}
+
 function nameOf(id: string): string {
   return id === defaultProfileId ? "Default" : id;
 }
@@ -769,7 +785,15 @@ function sourceOf(value: unknown): RepositorySource | null {
     typeof value["url"] === "string" &&
     typeof value["path"] === "string" &&
     typeof value["commit"] === "string"
-    ? { url: value["url"], path: value["path"], commit: value["commit"] }
+    ? {
+        url: value["url"],
+        path: value["path"],
+        commit: value["commit"],
+        ...(typeof value["takenAt"] === "string" && {
+          takenAt: value["takenAt"],
+        }),
+        ...(typeof value["hash"] === "string" && { hash: value["hash"] }),
+      }
     : null;
 }
 

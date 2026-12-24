@@ -19,7 +19,12 @@ import {
   testSession,
 } from "@pipoca/testing";
 import { until } from "@pipoca/testing/until";
-import { blobRoutes, type Session, type SessionAccess } from "@pipoca/protocol";
+import {
+  blobRoutes,
+  lineDiff,
+  type Session,
+  type SessionAccess,
+} from "@pipoca/protocol";
 import {
   type ActivityItem,
   type ArtifactSummary,
@@ -32,7 +37,7 @@ import {
 } from "./artifacts";
 import { artifacts } from "../plugin";
 import { canvasOf } from "./canvas";
-import { lineDiff, textChanges } from "./diff";
+import { textChanges } from "./diff";
 import { server } from "./server";
 import { session } from "./session";
 import {

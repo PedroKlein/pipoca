@@ -18,6 +18,7 @@ import { type ReactElement, useState } from "react";
 import { request } from "../../data/client";
 import { useAction, useMe, useQuery } from "../../data/hooks";
 import { href, navigate, scopedHref } from "../../router";
+import { CameFrom } from "../came-from";
 import { layerFolder, profileFolder } from "./folder";
 import { LayerOverview, ProfileOverviewOf } from "./targets";
 import { SettingsSlot } from "../settings-slot";
@@ -25,7 +26,6 @@ import { layerHashes, type Layer, useLayers, chipClass } from "./layers";
 import { Editor } from "./editor";
 import { ProfileTabs } from "./tabs";
 import { BuildsOn } from "./builds-on";
-import { Synced } from "./synced";
 import { Import } from "./import";
 
 // A person's Profiles in Settings, or with team the team's in Team setup.
@@ -51,6 +51,9 @@ export function ProfilesPage({
 
   const profile = profiles.find((each) => each.id === id);
   const root = scopedHref(team, "profiles");
+
+  const editable =
+    admin || (profile?.ownerId !== null && profile?.ownerId !== "team");
 
   const layer = team
     ? undefined
@@ -121,7 +124,6 @@ export function ProfilesPage({
               {each.name}
               {each.isDefault && <Badge state="done">Default</Badge>}
               {each.ownerId === null && <Badge state="offline">Shared</Badge>}
-              {each.source && <Badge state="offline">Synced</Badge>}
             </a>
           ))}
         </nav>
@@ -134,20 +136,36 @@ export function ProfilesPage({
           tab={tab}
           overview={
             <>
-              {profile.source && (
-                <Synced profile={profile} source={profile.source} />
+              {profile.source && editable && (
+                <CameFrom
+                  key={profile.id}
+                  id={profile.id}
+                  name={profile.name}
+                  kind="Profile"
+                  source={profile.source}
+                  load={async () =>
+                    request("profiles.newer", { params: { id: profile.id } })
+                  }
+                  take={async (version) => {
+                    const taken = await request("profiles.newer.take", {
+                      params: { id: profile.id },
+                      body: version,
+                    });
+
+                    navigate(`${root}/${taken.id}`);
+                  }}
+                />
               )}
               <ProfileOverviewOf
                 profile={profile}
                 profiles={profiles}
-                editable={profile.source === null}
+                editable={editable}
                 buildsOn={
                   <BuildsOn
                     profile={profile}
                     profiles={profiles}
                     value={profile.buildsOn}
                     team={team}
-                    disabled={profile.source !== null}
                     onChange={(buildsOn) => {
                       void buildOn.run(profile.id, buildsOn);
                     }}

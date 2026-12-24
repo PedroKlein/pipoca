@@ -10,7 +10,8 @@ import {
 import { canManage, canSteer, type Viewer } from "@pipoca/people";
 import type { Templates } from "@pipoca/environments";
 import type { ApiDeps, Group } from "../deps";
-import { checkFetchable } from "../private-address";
+import type { CloneOptions } from "@pipoca/repositories";
+import { changedSince, checkFetchable } from "../private-address";
 import { ok } from "../replies";
 import type { Handlers, PersonCaller } from "../router";
 
@@ -176,9 +177,18 @@ export function templateRoutes({
       plugins.startsRunners({ id: "", templateId: template.id }) ?? null,
   });
 
+  const cloneOf = async (id: string, person: string): Promise<CloneOptions> =>
+    checkFetchable(
+      made()
+        .list()
+        .find((each) => each.id === id)?.source?.url ?? "",
+      `person:${person}`,
+      plugins,
+    );
+
   return {
     "environmentTemplates.list": () => (templates?.list() ?? []).map(listed),
-    "environmentTemplates.create": async ({ body }) => {
+    "environmentTemplates.create": async ({ body, caller }) => {
       const { source } = isObject(body) ? checkBody(body, sourced) : {};
 
       if (source === undefined) {
@@ -194,7 +204,11 @@ export function templateRoutes({
         );
       }
 
-      const [imported] = await made().importListed(source.url, [source.path]);
+      const [imported] = await made().importListed(
+        source.url,
+        [source.path],
+        await checkFetchable(source.url, `person:${caller.id}`, plugins),
+      );
 
       if (imported === undefined) {
         throw new NotFound("The repository lists no template there.");
@@ -204,24 +218,20 @@ export function templateRoutes({
 
       return listed(imported);
     },
-    "environmentTemplates.syncs.create": async ({ params: { id } }) => {
-      const template = made()
-        .list()
-        .find((each) => each.id === id);
+    "environmentTemplates.newer": async ({ params: { id }, caller }) =>
+      made().newer(id, await cloneOf(id, caller.id)),
+    "environmentTemplates.newer.take": async ({
+      params: { id },
+      body: { commit, second = false },
+      caller,
+    }) => {
+      const taken = await made()
+        .takeNewer(id, { commit, second }, await cloneOf(id, caller.id))
+        .catch(changedSince);
 
-      const source = template?.source;
+      log("template updated", { templateId: taken.id, commit });
 
-      if (!template || !source) {
-        throw new NotFound("Not found.");
-      }
-
-      await made().sync(source.url);
-
-      return listed(
-        made()
-          .list()
-          .find((each) => each.id === id) ?? template,
-      );
+      return listed(taken);
     },
     "environmentTemplates.update": ({ params: { id }, body }) => {
       const updated = made().update(id, body);

@@ -93,6 +93,10 @@ A repository can share Profiles with a `pipoca.json` at its root that lists them
 }
 ```
 
-Import a Profile from that repository's https or ssh URL on the Profiles page, pick the ones to bring, and each becomes a Profile of yours that follows its folder. The server clones from a private address only on a host you have a git login for. It checks the repository every 15 minutes (`server.repositorySyncMinutes`), and **Sync now** on the Profile's page checks at once. A synced Profile can't be edited, since the next change in the repository would replace the edit: make a copy of your own, which stops following it, or make a Profile that builds on it. A repository without `pipoca.json` imports as one Profile from its root folder.
+Import a Profile from that repository's https or ssh URL on the Profiles page, pick the ones to bring, and each becomes a Profile of yours to edit. The server reads it with your own git login on a host you connected, and reaches a private address only there.
+
+A Profile keeps where it came from. Its page looks for a newer version in that repository and shows every changed file, marking one that runs new code. **Take the new version** puts it in place of yours. If you edited yours, choose: **Replace mine** loses your edits, and **Add as a second Profile** keeps both. Pipoca doesn't merge the two, and nothing reaches your Sessions until you take it ([ADR 0091](../adr/0091-setup-repositories.md)).
+
+A repository without `pipoca.json` imports as one Profile from its root folder.
 
 This `pipoca.json` is a different file from the server's config file of the same name. It can also list [Environment templates](../admin/environments.md#templates-from-a-repository).

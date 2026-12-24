@@ -1,7 +1,7 @@
-import { BadRequest } from "@pipoca/plugins";
+import { BadRequest, HttpError } from "@pipoca/plugins";
 import { addressOf } from "@pipoca/plugins/host";
 import type { PluginHost } from "@pipoca/pluginhost";
-import type { CloneOptions } from "@pipoca/repositories";
+import { type CloneOptions, RepositoryChanged } from "@pipoca/repositories";
 import { gitCredentials } from "@pipoca/workspaces";
 import type { Owner } from "@pipoca/protocol";
 
@@ -53,4 +53,14 @@ export async function checkFetchable(
       resolve: `${parsed.hostname}:${parsed.port || "443"}:${found.address}`,
     }),
   };
+}
+
+export function changedSince(error: unknown): never {
+  throw error instanceof RepositoryChanged
+    ? new HttpError(
+        409,
+        "The repository changed since you looked. Look at the changes again.",
+        "repository_changed",
+      )
+    : error;
 }

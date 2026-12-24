@@ -25,8 +25,7 @@ The kernel keeps these keys, which no plugin id can take:
 {
   "server": {
     "sessionDays": 30,
-    "runnerTokenDays": 30,
-    "repositorySyncMinutes": 15
+    "runnerTokenDays": 30
   },
   "team": { "name": "Acme", "messagesRead": 40 },
   "plugins": { "slack": { "personal": true, "team": false } },

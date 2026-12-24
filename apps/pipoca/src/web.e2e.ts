@@ -4018,7 +4018,7 @@ test("adds an Environment from a runner template whose name has a space, in setu
   await page.unroute(templates);
 }, 30_000);
 
-test("keeps a Profile that follows a repository read-only until it is copied", async () => {
+test("shows what changed in the repository a Profile came from, and takes it only when asked", async () => {
   const profile = (await (
     await fetch(new URL("/api/profiles", server.url), {
       method: "POST",
@@ -4037,23 +4037,86 @@ test("keeps a Profile that follows a repository read-only until it is copied", a
         url: "https://example.com/team/kit.git",
         path: "profiles/kit",
         commit: "0123456789abcdef",
+        takenAt: "2026-12-02T12:00:00Z",
       },
     }),
   );
 
+  let edited = false;
+  const taken: unknown[] = [];
+
+  await page.route(`**/api/profiles/${profile.id}/newer`, async (route) => {
+    if (route.request().method() === "POST") {
+      taken.push(route.request().postDataJSON());
+
+      await route.fulfill({
+        status: 409,
+        json: {
+          error: "repository_changed",
+          message: "The repository changed since you looked.",
+        },
+      });
+
+      return;
+    }
+
+    await route.fulfill({
+      json: {
+        commit: "9f8e7d6c5b4a",
+        edited,
+        runsCode: true,
+        files: [
+          {
+            path: "settings.json",
+            before: '{\n  "packages": [\n    "npm:pi-linear@1.4.2"\n  ]\n}\n',
+            after:
+              '{\n  "packages": [\n    "npm:pi-linear@1.4.2",\n    "npm:pi-test-runner@0.4.1"\n  ]\n}\n',
+          },
+          {
+            path: "skills/review/SKILL.md",
+            before: "Read the diff before the description.\n",
+            after: "Read the issue first, then the diff.\n",
+          },
+        ],
+      },
+    });
+  });
+
   await page.goto(`${server.url.href}#settings/profiles/${profile.id}`);
 
-  const synced = page.getByLabel("Synced from a repository");
-  await synced.getByText("0123456").waitFor();
+  const newer = page.getByRole("list", { name: "Newer version of Team kit" });
 
-  expect(await page.getByRole("button", { name: "Save" }).count()).toBe(0);
+  await page.getByText(/at 0123456, taken on/).waitFor();
+  await newer.getByText("You have not edited your copy").waitFor();
+  await newer.getByText("Runs new code").waitFor();
+  await newer.getByText("Read the issue first, then the diff.").waitFor();
+  await newer.getByRole("button", { name: "Take the new version" }).click();
+  await page.getByText("The repository changed since you looked.").waitFor();
+  await newer.getByRole("button", { name: "Not now" }).click();
+  await newer.waitFor({ state: "detached" });
 
-  await synced.getByRole("button", { name: "Make a copy" }).click();
+  edited = true;
+  await page.reload();
+  await newer.getByText("You edited your copy").waitFor();
+  expect(await newer.getByLabel("settings.json").count()).toBe(0);
+  await newer.getByRole("button", { name: "Compare" }).click();
+  await newer.getByLabel("settings.json").waitFor();
+  await newer.getByRole("button", { name: "Replace mine" }).click();
 
-  await page.getByRole("link", { name: "Team kit copy" }).waitFor();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Cancel" })
+    .click();
 
-  expect(await page.getByLabel("Synced from a repository").count()).toBe(0);
-  expect(await page.getByRole("button", { name: "Save" }).count()).toBe(1);
+  await newer.getByRole("button", { name: "Add as a second Profile" }).click();
+  await page.getByText("The repository changed since you looked.").waitFor();
+
+  expect(taken).toEqual([
+    { commit: "9f8e7d6c5b4a", second: false },
+    { commit: "9f8e7d6c5b4a", second: true },
+  ]);
+
+  await page.unroute(`**/api/profiles/${profile.id}/newer`);
 });
 
 test("lists a Profile's packages as chips and edits its folder's files", async () => {

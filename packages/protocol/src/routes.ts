@@ -1,6 +1,8 @@
 import { type TObject, type TProperties, Type } from "typebox";
 import { environmentRelays, privateHosts } from "./reach";
 import {
+  newerVersion,
+  takeNewer,
   account,
   accountChange,
   accessToken,
@@ -802,11 +804,18 @@ export const routes = {
     status: 204,
     changes: ["templates", "environments"],
   },
-  // Reads its repository again now, rather than at the next sync.
-  "environmentTemplates.syncs.create": {
-    method: "POST",
-    path: "/api/environment-templates/:id/syncs",
+  "environmentTemplates.newer": {
+    method: "GET",
+    path: "/api/environment-templates/:id/newer",
     auth: "admin",
+    response: newerVersion,
+    long: true,
+  },
+  "environmentTemplates.newer.take": {
+    method: "POST",
+    path: "/api/environment-templates/:id/newer",
+    auth: "admin",
+    body: takeNewer,
     response: listedTemplate,
     status: 201,
     changes: ["templates", "environments"],
@@ -946,10 +955,19 @@ export const routes = {
     status: 204,
     changes: ["profiles"],
   },
-  "profiles.syncs.create": {
-    method: "POST",
-    path: "/api/profiles/:id/syncs",
+  // What the repository a Profile came from holds now (ADR 0091).
+  "profiles.newer": {
+    method: "GET",
+    path: "/api/profiles/:id/newer",
     auth: "person",
+    response: newerVersion,
+    long: true,
+  },
+  "profiles.newer.take": {
+    method: "POST",
+    path: "/api/profiles/:id/newer",
+    auth: "person",
+    body: takeNewer,
     response: profile,
     status: 201,
     changes: ["profiles"],
