@@ -37,10 +37,9 @@ function ok<T>(result: Result<T>): T {
 }
 
 // Where a new Profile comes from, when not from its content: a copy of
-// another, or an exported Profile file.
+// another.
 const origin = Type.Object({
   from: Type.Optional(Type.String({ minLength: 1 })),
-  pipocaProfile: Type.Optional(Type.Unknown()),
 });
 
 // Shared Profiles are changed only by admins (ADR 0041).
@@ -80,13 +79,9 @@ export function profileRoutes({
     body: unknown,
     caller: PersonCaller,
   ): Promise<Profile> => {
-    const { from, pipocaProfile } = isObject(body)
-      ? checkBody(body, origin)
-      : {};
+    const { from } = isObject(body) ? checkBody(body, origin) : {};
 
-    const copies = from !== undefined || pipocaProfile !== undefined;
-
-    if (caller.team && copies) {
+    if (caller.team && from !== undefined) {
       throw new HttpError(
         403,
         "A team Session's tools make team Profiles only from their content.",
@@ -99,13 +94,6 @@ export function profileRoutes({
       log("profile copied", { profileId: copied.id, from });
 
       return copied;
-    }
-
-    if (pipocaProfile !== undefined) {
-      const imported = profiles.import(caller.id, body);
-      log("profile imported", { profileId: imported.id });
-
-      return imported;
     }
 
     const content = await versions.pinned(
@@ -132,19 +120,6 @@ export function profileRoutes({
     "profiles.list": ({ query: { scope }, caller }) =>
       profiles.list(caller.id, { team: scope === "team" || caller.team }),
     "profiles.create": async ({ body, caller }) => created(body, caller),
-    "profiles.archives.create": async ({ request, query, caller }) => {
-      const name = query.name ?? "";
-
-      const imported = await profiles.importArchive(
-        caller.id,
-        name.trim() === "" ? "Imported" : name,
-        await request.bytes(),
-      );
-
-      log("profile imported", { profileId: imported.id });
-
-      return imported;
-    },
     "profiles.get": ({ params: { id }, caller }) =>
       found(profiles.get(caller.id, reached(id, caller))),
     "profiles.update": async ({ params: { id }, body: given, caller }) => {
@@ -184,6 +159,7 @@ export function profileRoutes({
           caller.id,
           reached(id, caller),
           caller.admin,
+          async (files) => versions.pinnedFiles(files, ownerOf(caller)),
           await cloneOf(id, caller),
         ),
       ),
@@ -199,6 +175,7 @@ export function profileRoutes({
             reached(id, caller),
             { commit, second },
             caller.admin,
+            async (files) => versions.pinnedFiles(files, ownerOf(caller)),
             await cloneOf(id, caller),
           )
           .catch(changedSince),
@@ -231,8 +208,11 @@ export function profileRoutes({
       found(profiles.files(caller.id, reached(id, caller))),
     // Uploads files and folders as { files: { path: base64 } }, the way
     // runners get them.
-    "profiles.files.upload": ({ params: { id }, body, caller }) => {
-      const files = decoded(body.files);
+    "profiles.files.upload": async ({ params: { id }, body, caller }) => {
+      const files = await versions.pinnedFiles(
+        decoded(body.files),
+        ownerOf(caller),
+      );
 
       ok(
         profiles.writeFiles(
@@ -260,7 +240,10 @@ export function profileRoutes({
         profiles.writeFiles(
           caller.id,
           reached(id, caller),
-          new Map([[restOf(encoded), Buffer.from(await request.bytes())]]),
+          await versions.pinnedFiles(
+            new Map([[restOf(encoded), Buffer.from(await request.bytes())]]),
+            ownerOf(caller),
+          ),
           caller.admin,
         ),
       );
@@ -334,8 +317,12 @@ function layerRoutes<const Key extends LayerKey>(
     },
     "settings.baseProfile.files": ({ caller }) =>
       profiles.layerFiles(caller.id, which),
-    "settings.baseProfile.files.upload": ({ body, caller }) => {
-      const files = decoded(body.files);
+    "settings.baseProfile.files.upload": async ({ body, caller }) => {
+      const files = await versions.pinnedFiles(
+        decoded(body.files),
+        ownerOf(caller),
+      );
+
       ok(profiles.writeLayerFiles(caller.id, which, files, caller.admin));
       log(`${name} files uploaded`, { files: files.size });
 
@@ -354,7 +341,10 @@ function layerRoutes<const Key extends LayerKey>(
         profiles.writeLayerFiles(
           caller.id,
           which,
-          new Map([[restOf(encoded), Buffer.from(await request.bytes())]]),
+          await versions.pinnedFiles(
+            new Map([[restOf(encoded), Buffer.from(await request.bytes())]]),
+            ownerOf(caller),
+          ),
           caller.admin,
         ),
       );

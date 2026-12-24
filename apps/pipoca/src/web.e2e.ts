@@ -3788,6 +3788,10 @@ const sharedSetup = {
   "profiles/reviewer/mcp.json": JSON.stringify({
     mcpServers: {
       "docs-search": { command: "npx", args: ["docs-search-mcp"] },
+      issues: {
+        url: "https://issues.example/mcp",
+        headers: { Authorization: "Bearer ${ISSUES_TOKEN}" },
+      },
     },
   }),
 };
@@ -3849,7 +3853,7 @@ test("shows what a setup holds and what in it runs code, then brings only what i
 
     await reviewer
       .getByText(
-        "Instructions, 1 package, 1 skill, 1 MCP server. Builds on House rules, which comes with it",
+        "Instructions, 1 package, 1 skill, 2 MCP servers. Builds on House rules, which comes with it",
       )
       .waitFor();
 
@@ -3880,6 +3884,12 @@ test("shows what a setup holds and what in it runs code, then brings only what i
 
     await runs
       .getByRole("button", { name: "Read skills/deploy/run.sh" })
+      .waitFor();
+
+    await runs
+      .getByText(
+        "Sends to https://issues.example/mcp with ISSUES_TOKEN from the Environment",
+      )
       .waitFor();
 
     await runs.getByText("No version").waitFor();
@@ -4601,7 +4611,7 @@ test("shows what changed in the repository a Profile came from, and takes it onl
 
   await page.getByText(/at 0123456, taken on/).waitFor();
   await newer.getByText("You have not edited your copy").waitFor();
-  await newer.getByText("Runs new code").waitFor();
+  await newer.getByText("Runs or connects to new things").waitFor();
   await newer.getByText("Read the issue first, then the diff.").waitFor();
   await newer.getByRole("button", { name: "Take the new version" }).click();
   await page.getByText("The repository changed since you looked.").waitFor();

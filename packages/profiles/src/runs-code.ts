@@ -20,7 +20,7 @@ const programs = [
 const readers = new Map([
   ["settings.json", fromSettings],
   ["mcp.json", fromServers],
-  ["models.json", commandsIn],
+  ["models.json", fromModels],
 ]);
 
 export function runsCode(files: Files): readonly RunsCode[] {
@@ -49,7 +49,8 @@ export function runsCode(files: Files): readonly RunsCode[] {
   });
 }
 
-// Whether taking the new files can run something the old ones didn't.
+// Whether taking the new files can run something the old ones didn't, or
+// connect to it.
 export function runsNewCode(before: Files, after: Files): boolean {
   const known = new Set(runsCode(before).map(keyOf));
 
@@ -63,8 +64,8 @@ export function runsNewCode(before: Files, after: Files): boolean {
   );
 }
 
-function keyOf({ kind, path, name, what }: RunsCode): string {
-  return JSON.stringify([kind, path, name, what]);
+function keyOf({ kind, path, name, what, sent }: RunsCode): string {
+  return JSON.stringify([kind, path, name, what, sent]);
 }
 
 function fromSettings(path: string, settings: unknown): readonly RunsCode[] {
@@ -114,6 +115,11 @@ function fromServers(path: string, value: unknown): readonly RunsCode[] {
 
   return [
     ...Object.entries(servers).flatMap(([name, server]) =>
+      isRecord(server) && server["command"] === undefined
+        ? remote(path, name, server["url"], server)
+        : [],
+    ),
+    ...Object.entries(servers).flatMap(([name, server]) =>
       isRecord(server) && server["command"] !== undefined
         ? [
             {
@@ -127,6 +133,53 @@ function fromServers(path: string, value: unknown): readonly RunsCode[] {
         : [],
     ),
     ...commandsIn(path, value),
+  ];
+}
+
+function fromModels(path: string, value: unknown): readonly RunsCode[] {
+  const providers =
+    isRecord(value) && isRecord(value["providers"]) ? value["providers"] : {};
+
+  return [
+    ...Object.entries(providers).flatMap(([name, provider]) =>
+      isRecord(provider)
+        ? remote(path, name, provider["baseUrl"], provider)
+        : [],
+    ),
+    ...commandsIn(path, value),
+  ];
+}
+
+function remote(
+  path: string,
+  name: string,
+  url: unknown,
+  settings: Readonly<Record<string, unknown>>,
+): readonly RunsCode[] {
+  if (url === undefined) {
+    return [];
+  }
+
+  const { apiKey } = settings;
+
+  // Pi reads a key written as only a variable's name from that variable.
+  const sent = new Set([
+    ...(typeof apiKey === "string" && /^[A-Z][A-Z0-9_]*$/.test(apiKey)
+      ? [apiKey]
+      : []),
+    ...[...JSON.stringify(settings).matchAll(/\$\{?(\w+)/g)].flatMap(
+      ([, variable]) => variable ?? [],
+    ),
+  ]);
+
+  return [
+    {
+      kind: "remote",
+      path,
+      name,
+      what: textOf(url),
+      ...(sent.size > 0 && { sent: [...sent] }),
+    },
   ];
 }
 

@@ -189,32 +189,40 @@ test("says which version a package installs and whether a newer one is out", asy
   expect(await found("./own")).toEqual({ exact: "./own", newer: null });
 });
 
-test("writes down the version of a package a setup brings without one", async () => {
-  const archive = await new Bun.Archive(
-    {
-      "pipoca.json": JSON.stringify({ profiles: [{ name: "Kit", path: "a" }] }),
-      "a/settings.json": JSON.stringify({ packages: ["npm:pi-lint"] }),
-    },
-    { compress: "gzip" },
-  ).bytes();
-
-  const { url } = await json<{ url: string }>(
-    fetch(new URL("/api/setups/uploads", server.url), {
-      method: "POST",
-      headers: { cookie: await server.signedIn() },
-      body: archive,
-    }),
-  );
-
-  const { commit } = await json<Setup>(
-    server.api(`/api/setups?url=${encodeURIComponent(url)}`),
-  );
+test("writes down the version of a package a setup brings without one, or doesn't take it", async () => {
+  const kit = `git:https://localhost:${String(git.port)}/kit`;
 
   const [made] = await json<readonly { readonly profile: Profile }[]>(
-    server.api("/api/setups", { body: { url, commit, profiles: ["a"] } }),
+    brought(["npm:pi-lint", `${kit}@20240101`]),
   );
 
-  expect(made?.profile.packages).toEqual(["npm:pi-lint@2.0.0"]);
+  expect(made?.profile.packages).toEqual([
+    "npm:pi-lint@2.0.0",
+    `${kit}@${commits[0]}`,
+  ]);
+
+  const refused = await brought(["npm:pi-missing"]);
+
+  expect(refused.status).toBe(400);
+  expect(await refused.text()).toContain("which version of npm:pi-missing");
+});
+
+test("writes down the version of a package in a settings.json someone uploads", async () => {
+  const { id } = await created([]);
+  const settings = '{"theme":"dark","packages":["npm:pi-lint"]}';
+
+  for (const path of [`/api/profiles/${id}`, "/api/settings/base-profile"]) {
+    const saved = await server.api(`${path}/files`, {
+      body: { files: { "settings.json": btoa(settings) } },
+    });
+
+    expect(saved.ok).toBe(true);
+
+    expect(await json<ProfileContent>(server.api(path))).toMatchObject({
+      packages: ["npm:pi-lint@2.0.0"],
+      settings: { theme: "dark" },
+    });
+  }
 });
 
 test("keeps a package as written when nothing answers for it, or its name isn't one", async () => {
@@ -232,3 +240,29 @@ test("keeps a package as written when nothing answers for it, or its name isn't 
   process.env["npm_config_registry"] = "http://localhost:9";
   expect((await created(["npm:pi-lint"])).packages).toEqual(["npm:pi-lint"]);
 });
+
+async function brought(packages: readonly string[]): Promise<Response> {
+  const archive = await new Bun.Archive(
+    {
+      "pipoca.json": JSON.stringify({ profiles: [{ name: "Kit", path: "a" }] }),
+      "a/settings.json": JSON.stringify({ packages }),
+    },
+    { compress: "gzip" },
+  ).bytes();
+
+  const { url } = await json<{ url: string }>(
+    fetch(new URL("/api/setups/uploads", server.url), {
+      method: "POST",
+      headers: { cookie: await server.signedIn() },
+      body: archive,
+    }),
+  );
+
+  const { commit } = await json<Setup>(
+    server.api(`/api/setups?url=${encodeURIComponent(url)}`),
+  );
+
+  return server.api("/api/setups", {
+    body: { url, commit, profiles: ["a"] },
+  });
+}

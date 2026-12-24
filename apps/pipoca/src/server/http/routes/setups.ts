@@ -1,6 +1,11 @@
 import { readdir } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { Forbidden, isHttpError, type Sharing } from "@pipoca/plugins";
+import {
+  BadRequest,
+  Forbidden,
+  isHttpError,
+  type Sharing,
+} from "@pipoca/plugins";
 import {
   errorText,
   type ImportSetup,
@@ -68,11 +73,17 @@ export function setupRoutes(deps: ApiDeps): Handlers<Group<"setups">> {
       loose.map(async (source) => {
         const { exact } = await versions.find(source, owner);
 
-        return exact === null ? [] : [[source, exact] as const];
+        if (exact === null) {
+          throw new BadRequest(
+            `Pipoca couldn't find which version of ${source} to keep. Try again, or ask whoever shared it to name one.`,
+          );
+        }
+
+        return [source, exact] as const;
       }),
     );
 
-    return { ...Object.fromEntries(found.flat()), ...set };
+    return { ...Object.fromEntries(found), ...set };
   };
 
   return {
@@ -146,8 +157,8 @@ export function setupRoutes(deps: ApiDeps): Handlers<Group<"setups">> {
 
       return [...made];
     },
-    "setups.uploads.create": async ({ request, caller }) => ({
-      url: await setups.keep(caller.id, await request.bytes()),
+    "setups.uploads.create": async ({ request, query, caller }) => ({
+      url: await setups.keep(caller.id, await request.bytes(), query.name),
     }),
   };
 }

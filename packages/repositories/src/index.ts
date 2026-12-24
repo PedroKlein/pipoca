@@ -30,5 +30,6 @@ export {
   RepositoryChanged,
   readable,
   shownText,
+  tooLongToRead,
 } from "./newer";
 export { anyoneCanRead, filesUnder, type Target, withTarget } from "./send";

@@ -275,10 +275,13 @@ export function setupExports({
         return thing;
       });
 
+      // The team's and the person's own of one name stay apart.
+      const here = [...all, ...things({ ...who, team: !who.team })];
+
       const arrangement = arranged(
         target?.dir,
         picked.map(({ place }) => place),
-        new Set(all.flatMap(({ place: { id } }) => id ?? [])),
+        new Set(here.flatMap(({ place: { id } }) => id ?? [])),
       );
 
       const { paths, manifest } = arrangement;

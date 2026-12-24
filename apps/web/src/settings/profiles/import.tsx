@@ -20,22 +20,6 @@ export function Import(): ReactElement {
 
   const error = action.error;
 
-  const fromFile = async (file: File): Promise<Profile> => {
-    if (file.name.endsWith(".json")) {
-      return request("profiles.create", {
-        body: JSON.parse(await file.text()),
-      });
-    }
-
-    const name = file.name.replace(/\.(tar\.gz|tgz)$/, "");
-
-    return request("profiles.archives.create", {
-      query: { name },
-      headers: { "content-type": "application/gzip" },
-      body: file,
-    });
-  };
-
   const fromFolder = async (picked: readonly File[]): Promise<Profile> => {
     const name = picked[0]?.webkitRelativePath.split("/")[0] ?? "Imported";
     const profile = await request("profiles.create", { body: { name } });
@@ -68,24 +52,9 @@ export function Import(): ReactElement {
           </FileButton>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-label font-medium text-fg">
-            From an exported .tar.gz
-          </span>
-          <FileButton
-            accept=".gz,.tgz,.json,application/gzip,application/json"
-            onFiles={([file]) => {
-              if (file) {
-                imported(async () => fromFile(file));
-              }
-            }}
-          >
-            Choose a file
-          </FileButton>
-        </div>
-        <div className="flex items-center justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-0.5">
             <span className="text-label font-medium text-fg">
-              From a repository, or a whole setup
+              From a repository or a downloaded file
             </span>
             <span className="text-caption text-fg-dim">
               See every file in it first, then pick what to take.

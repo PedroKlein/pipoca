@@ -83,8 +83,8 @@ export function ExportSetup({
   return found.length === 0 ? (
     <EmptyState>
       {team
-        ? "The team has nothing to export yet. Its Profiles and routines show here."
-        : "You have nothing to export yet. Your Profiles and routines show here."}
+        ? "The team has nothing to export yet. Its Profiles, and what it makes in plugins, show here."
+        : "You have nothing to export yet. Your Profiles, and what you make in plugins, show here."}
     </EmptyState>
   ) : (
     <Picking

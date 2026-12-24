@@ -5,6 +5,7 @@ import type { Wire } from "./wire";
 
 // Something in a Profile's files that runs on the machine of a Session.
 const runsCode = Type.Object({
+  // Remote is a place Pi talks to: an MCP server, or a provider of models.
   // Unseen is a file no page can show, such as an image.
   kind: Type.Enum([
     "package",
@@ -12,13 +13,16 @@ const runsCode = Type.Object({
     "script",
     "server",
     "command",
+    "remote",
     "unseen",
   ]),
   path: Type.String(),
-  // The MCP server's name.
+  // The name of the MCP server or provider.
   name: Type.Optional(Type.String()),
-  // The package or command. A file has only its path.
+  // The package, command or URL. A file has only its path.
   what: Type.Optional(Type.String()),
+  // The variables of the Environment it is sent.
+  sent: Type.Optional(Type.Array(Type.String())),
   // The package it fetches at whatever version is newest, as a Pi source.
   unpinned: Type.Optional(Type.String()),
 });

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import {
   chmod,
   copyFile,
@@ -64,7 +65,7 @@ export async function installRelease(
   const fresh = `${folder}.new`;
   const release = `${downloads}/v${version}`;
   const file = `pipoca-${process.platform}-${process.arch}`;
-  let backedUp = false;
+  const previous = `${folder}.old`;
 
   try {
     const wanted = await signedSum(release, file, version, publicKey);
@@ -93,14 +94,23 @@ export async function installRelease(
     };
 
     await writeFile(join(fresh, "backup.json"), JSON.stringify(made));
-    await rm(folder, { recursive: true, force: true });
+    await rm(previous, { recursive: true, force: true });
+    await moved(folder, previous);
     await rename(fresh, folder);
-    backedUp = true;
-    await rename(downloaded, binary);
+
+    try {
+      await rename(downloaded, binary);
+    } catch (error) {
+      await rm(folder, { recursive: true, force: true });
+      await moved(previous, folder);
+      throw error;
+    }
+
+    await rm(previous, { recursive: true, force: true });
     log("release installed", { from: running, version, backup: folder });
   } catch (error) {
     await rm(downloaded, { force: true });
-    await rm(backedUp ? folder : fresh, { recursive: true, force: true });
+    await rm(fresh, { recursive: true, force: true });
     log("update failed", { version, error: errorText(error) });
 
     throw error instanceof UpdateFailed
@@ -146,6 +156,12 @@ export async function restoreBackup({
   await rename(restored(binary), binary);
   await rm(undone, { recursive: true, force: true });
   await rm(folder, { recursive: true, force: true });
+}
+
+async function moved(from: string, to: string): Promise<void> {
+  if (existsSync(from)) {
+    await rename(from, to);
+  }
 }
 
 function backupFolder(database: string): string {

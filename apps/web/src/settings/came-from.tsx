@@ -129,7 +129,9 @@ export function Newer({
                     : "You have not edited your copy"}
                   {shown.edited && <Badge state="waiting">Pick one</Badge>}
                   {shown.runsCode && (
-                    <Badge state="waiting">Runs new code</Badge>
+                    <Badge state="waiting">
+                      Runs or connects to new things
+                    </Badge>
                   )}
                 </>
               }

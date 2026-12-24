@@ -72,13 +72,13 @@ The kernel knows no plugin by name ([ADR 0069](0069-plugin-sdk-v2.md)), so it kn
 
 Its web part adds the form that **Set up** opens. The kernel does the rest for every plugin: the repository, the review page, the check for keys, and swapping a Profile's id for its path in the repository, and back.
 
-A plugin decides what makes sense elsewhere. That can include its own settings, but a value declared as `Secret` never goes out, and settings of the whole server can be shared and set up only by admins. A plugin that declares nothing shares nothing. An installed plugin can use this as a built-in one does.
+A plugin decides what makes sense elsewhere. It leaves out what is secret, and the check for keys below runs over what it gives as well. Settings of the whole server are for admins only, to share and to set up. A plugin that declares nothing shares nothing. An installed plugin can use this as a built-in one does.
 
 `routines` is the first to use it, for routines and groups. It replaces the group archive that plugin has today, so there is one way to move a group. An item whose plugin is missing or off is listed with the plugin it needs, and can't be set up.
 
 ### Import
 
-The person pastes a URL, or chooses an export someone downloaded. The server reads it, with their git login on a host they connected, and runs nothing. One page then shows every file, and marks what runs code: packages with their exact versions, extensions, scripts, the commands of MCP servers and values that run a command (`!command`).
+The person pastes a URL, or chooses an export someone downloaded. The server reads it, with their git login on a host they connected, and runs nothing. One page then shows every file, and marks what runs code: packages with their exact versions, extensions, scripts, the commands of MCP servers and values that run a command (`!command`). It also names every host Pi would send to, such as a remote MCP server or a provider of models, and the variables that go there.
 
 - **Profiles** are picked from a list and become the person's own, to edit. Picking one brings the Profile it builds on. Nothing they have is replaced: a name they already use gets a second Profile.
 - **Items** each have a **Set up** button, which opens the plugin's usual form filled in. An item exists once the person saves it. For a routine, the repository, Environment, git user and people are left empty for them to choose, and so is its Profile if they didn't import it.
@@ -126,7 +126,7 @@ The assistant helps with all of this and confirms none of it. Its tools can:
 
 - read a repository and say what is in it, what runs code and how it differs from what the person has
 - say what has an update, and what changes
-- open the import, export or update page with things already picked. The import page then looks inside the repository, which runs nothing
+- open the import or export page with things already picked, and say where an update is. The import page then looks inside the repository, which runs nothing
 
 **The person presses the button on that page.** The assistant has no tool that imports, exports, updates, installs a plugin or allows an install script. A permission card ([ADR 0050](0050-assistant-permission-prompts.md)) can't show every file, and can be allowed for the rest of a Session. An MCP client gets a link to the page.
 
