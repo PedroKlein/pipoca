@@ -8844,7 +8844,11 @@ test("makes a deck with the person's own design system, which keeps its copy unt
     name: "Acme v1, v2 is newer. Design system",
   });
 
-  await (await opened.elementHandle()).waitForElementState("stable");
+  await opened.waitFor();
+
+  await page.evaluate(
+    "Promise.all(document.querySelector('[role=menu]').getAnimations().map((each) => each.finished)).then(() => undefined)",
+  );
 
   const menu = await opened.boundingBox();
 
