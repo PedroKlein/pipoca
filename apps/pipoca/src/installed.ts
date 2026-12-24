@@ -314,10 +314,10 @@ async function withoutReserved(folder: string): Promise<void> {
   );
 }
 
+type PluginSummary = Pick<PluginManifest, "id" | "description" | "parts">;
+
 // What a folder says of the plugin in it, without running any of its code.
-export async function pluginIn(
-  folder: string,
-): Promise<Pick<PluginManifest, "id" | "description" | "parts">> {
+export async function pluginIn(folder: string): Promise<PluginSummary> {
   await refuseLinks(folder);
 
   return stagedManifest(folder).catch((error: unknown) => {
@@ -330,7 +330,7 @@ const maxPluginBytes = 20 * 1024 * 1024;
 // Every file an install would bring from the folder, to look at first.
 export async function pluginTexts(
   folder: string,
-): Promise<Pick<PluginContents, "files" | "unseen">> {
+): Promise<Omit<PluginContents, "commit" | keyof PluginSummary>> {
   await refuseLinks(folder);
 
   const paths = await filesIn(folder);
