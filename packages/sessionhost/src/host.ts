@@ -1,5 +1,5 @@
 import type { Log } from "@pipoca/protocol";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -545,7 +545,28 @@ export async function hostSession(
     transcript.sync();
   };
 
+  const queueFile = join(options.sessionDir, "queue.json");
+
+  const keepQueue = (): void => {
+    try {
+      saveQueue(session, queueFile);
+    } catch (error) {
+      log("queued messages not saved", { error: String(error) });
+    }
+  };
+
   const unsubscribe = session.subscribe((event) => {
+    // Pi announces a queued message before its agent has it, and one it reads
+    // before the transcript does, so the file never holds one it has read.
+    if (event.type === "queue_update") {
+      queueMicrotask(keepQueue);
+    } else if (
+      event.type === "message_start" &&
+      event.message.role === "user"
+    ) {
+      keepQueue();
+    }
+
     // Before the idle status, which ends a turn for its watchers.
     if (event.type === "agent_settled" || event.type === "compaction_end") {
       pushContext();
@@ -687,6 +708,16 @@ export async function hostSession(
         },
       );
   };
+
+  // As after Stop, they wait for the person to send them or for the next turn.
+  try {
+    const { steer, followUp } = await savedQueue(queueFile);
+
+    await requeue(session, "steer", steer);
+    await requeue(session, "followUp", followUp);
+  } catch (error) {
+    log("queued messages not restored", { error: String(error) });
+  }
 
   pi.take = take;
 
@@ -940,11 +971,33 @@ type Delivery = Unqueue["delivery"];
 
 type AgentMessage = AgentSession["messages"][number];
 
+type Queue = Record<Delivery, AgentMessage[]>;
+
+// Written at once, since a runner that goes down gives a Session no time.
+function saveQueue(session: AgentSession, file: string): void {
+  const { steer, followUp } = queuedMessages(session.agent);
+
+  const queue: Queue = {
+    steer: steer.filter(({ role }) => role === "user"),
+    followUp: followUp.filter(({ role }) => role === "user"),
+  };
+
+  if (queue.steer.length + queue.followUp.length === 0) {
+    rmSync(file, { force: true });
+  } else {
+    writeFileSync(file, JSON.stringify(queue), { mode: 0o600 });
+  }
+}
+
+async function savedQueue(file: string): Promise<Queue> {
+  return existsSync(file)
+    ? (JSON.parse(await readFile(file, "utf8")) as Queue)
+    : { steer: [], followUp: [] };
+}
+
 // Pi's agent shows its queues only through peekQueuedMessages, which returns
 // the steering queue, or the follow-up queue when no steering is queued.
-function queuedMessages(
-  agent: AgentSession["agent"],
-): Record<Delivery, AgentMessage[]> {
+function queuedMessages(agent: AgentSession["agent"]): Queue {
   const { steeringMode, followUpMode } = agent;
   agent.steeringMode = "all";
   agent.followUpMode = "all";

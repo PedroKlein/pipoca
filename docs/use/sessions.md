@@ -26,7 +26,7 @@ A runner only works in the folders it shares, and in folders inside them ([Envir
 
 ## Talk to Pi while it works
 
-- **Enter** queues a message for when Pi finishes its turn. **Ctrl+Enter** (⌘Enter on a Mac) sends it now, so Pi reads it after its current step. A queued message can be taken back or sent now.
+- **Enter** queues a message for when Pi finishes its turn. **Ctrl+Enter** (⌘Enter on a Mac) sends it now, so Pi reads it after its current step. A queued message can be taken back or sent now. When Pi's turn is cut short, by Stop or a restart, it stays queued until you send it or Pi's next turn.
 - On a phone, Enter starts a new line and the send button sends.
 - Add files in the composer: Pi gets them in its `uploads/` folder, and Send waits until they're uploaded. See [Artifacts and files](artifacts-and-files.md).
 - Pi's steps fold into one **Worked for** line that you can open.

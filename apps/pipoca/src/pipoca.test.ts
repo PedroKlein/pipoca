@@ -4294,7 +4294,7 @@ test("runs each session in its own process and reloads it when the process dies"
   }
 }, 30_000);
 
-test("records a tool cut off by its host going down as interrupted, not by its exit code", async () => {
+test("records a tool cut off by its host going down as interrupted, not by its exit code, and keeps what was queued", async () => {
   const pidFile = join(root, "tool.pid");
   const model = fakeModelServer("done", `echo $$ > ${pidFile}; exec sleep 30`);
   const stopAgent = await startProcessAgent(model);
@@ -4328,6 +4328,20 @@ test("records a tool cut off by its host going down as interrupted, not by its e
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
 
+    const queued = (events: readonly SessionEvent[]) =>
+      events.some(
+        (e) =>
+          e.type === "live" &&
+          e.event.type === "queue" &&
+          e.event.followUp.includes("then this"),
+      );
+
+    await server.api(`/api/sessions/${session.id}/commands`, {
+      body: { type: "message", text: "then this", delivery: "followUp" },
+    });
+
+    await follow(session.id, queued);
+
     // systemd's KillMode=mixed and a pod's stop send SIGTERM only to the
     // main process, which stops its agent.
     const [sessionPid] = sessionPids(session.id);
@@ -4338,8 +4352,13 @@ test("records a tool cut off by its host going down as interrupted, not by its e
 
     await startProcessAgent(model);
 
-    const events = await follow(session.id, (seen) =>
-      seen.some((e) => e.type === "entry" && e.entry.includes('"toolResult"')),
+    const events = await follow(
+      session.id,
+      (seen) =>
+        queued(seen) &&
+        seen.some(
+          (e) => e.type === "entry" && e.entry.includes('"toolResult"'),
+        ),
     );
 
     const results = events.filter(

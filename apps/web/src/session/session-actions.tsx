@@ -94,7 +94,7 @@ export function SessionActions({
                     void ask({
                       title: "Restart this Session?",
                       description:
-                        "Pi stops the turn it's on and starts again with the same chat.",
+                        "Pi stops the turn it's on and starts again with the same chat. Queued messages stay queued until you send them or Pi's next turn.",
                       confirm: "Restart",
                     }).then((yes) => {
                       if (yes) {
