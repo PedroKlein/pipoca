@@ -608,6 +608,33 @@ test("a watch fetches no private address and says so, and waits at least 5 minut
   );
 });
 
+test("a watch fetches no address set aside for a network's own use, and still fetches a public one written as IPv6", async () => {
+  await using t = await started();
+
+  const hosts = [
+    "192.0.0.192",
+    "240.0.0.1",
+    "[2002:7f00:1::]",
+    "[64:ff9b::a9fe:a9fe]",
+    "[64:ff9b:1::1]",
+    "[64:ff9b::5db8:d822]",
+  ];
+
+  for (const [at, host] of hosts.entries()) {
+    await save(t, `watch-${String(at)}`, {
+      title: host,
+      when: [{ kind: "watch", url: `https://${host}/`, every: "5m" }],
+      do: work,
+    });
+  }
+
+  await t.clock.advance("1s");
+
+  expect(fetched.map((url) => new URL(url).hostname)).toEqual([
+    "[64:ff9b::5db8:d822]",
+  ]);
+});
+
 test("a watch of a private host goes through the owner's Environments, and team routines need an admin's leave", async () => {
   await using t = await testPlugin(server, {
     people,
