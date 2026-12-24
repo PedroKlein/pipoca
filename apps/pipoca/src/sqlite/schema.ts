@@ -295,6 +295,16 @@ create unique index users_username on users (username) where username is not nul
   "alter table environments add column sleep_minutes integer not null default 30 check (sleep_minutes >= 0);",
   // When an admin turned a person's access off, null while they have it.
   "alter table users add column access_ended_at integer;",
+  // When a Session's last turn started or ended, which its list goes by. For
+  // the ones there already, when its transcript last grew.
+  `alter table sessions add column last_used_at integer not null default 0;
+update sessions set last_used_at = coalesce(
+  (select cast(unixepoch(json_extract(entry, '$.timestamp'), 'subsec') * 1000 as integer)
+   from transcript_lines where session_id = sessions.id order by line desc limit 1),
+  created_at
+);
+drop index sessions_listing;
+create index sessions_listing on sessions (archived_at, last_used_at);`,
 ];
 
 export const kernelSchema: Schema = { owner: "kernel", sql, migrations };

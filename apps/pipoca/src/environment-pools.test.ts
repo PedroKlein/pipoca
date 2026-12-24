@@ -286,6 +286,34 @@ test("puts the Session idle longest to sleep when one waits for a place, and nev
   expect(ids(freed.start)).toEqual([waiting]);
 });
 
+test("lists the Session used last first, by when its turns start and end", async () => {
+  const listed = async (): Promise<readonly string[]> =>
+    ((await (await server.api("/api/sessions")).json()) as Session[]).map(
+      ({ id }) => id,
+    );
+
+  await claimed("mac-1", { capacity: 2 });
+  await startSession("/srv/a");
+  await server.clock.advance(1000);
+  await startSession("/srv/b");
+  const [first, second] = await claimed("mac-1", { capacity: 2 });
+
+  if (first === undefined || second === undefined) {
+    throw new Error("the Sessions weren't assigned");
+  }
+
+  expect(await listed()).toEqual([second.sessionId, first.sessionId]);
+
+  await server.clock.advance(1000);
+  await report(first, "running");
+  expect(await listed()).toEqual([first.sessionId, second.sessionId]);
+
+  await report(second, "running");
+  await server.clock.advance(1000);
+  await report(second, "idle");
+  expect(await listed()).toEqual([second.sessionId, first.sessionId]);
+});
+
 test("leaves idle Sessions be where a plugin starts another runner for one that waits", async () => {
   startsRunners = true;
   await claimed("mac-1", { capacity: 1 });

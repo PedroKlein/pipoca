@@ -590,6 +590,7 @@ export class Sessions {
     }
 
     const id = Bun.randomUUIDv7();
+    const now = new Date(this.#clock.now()).toISOString();
 
     const session: StoredSession = {
       id,
@@ -610,7 +611,8 @@ export class Sessions {
       title: request.title ?? null,
       status: "queued",
       generation: 0,
-      createdAt: new Date(this.#clock.now()).toISOString(),
+      createdAt: now,
+      lastUsedAt: now,
       interruptedAt: null,
       error: null,
       archivedAt: null,
@@ -1500,7 +1502,14 @@ export class Sessions {
         const turnEnded =
           session.status === "running" && event.status === "idle";
 
-        session = { ...session, status: event.status };
+        session = {
+          ...session,
+          status: event.status,
+          ...((turnStarted || turnEnded) && {
+            lastUsedAt: new Date(this.#clock.now()).toISOString(),
+          }),
+        };
+
         this.#update(session);
 
         if (event.status === "idle") {

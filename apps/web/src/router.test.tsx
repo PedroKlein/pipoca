@@ -48,6 +48,11 @@ test("an address opens its page with the parts it names", () => {
     params: { section: "plugin", rest: "logins/credentials" },
   });
 
+  expect(parse("team/setup/server/integrations/slack")).toEqual({
+    name: "settings",
+    params: { page: "integrations", rest: "slack" },
+  });
+
   expect(parse("plugin/projects")).toEqual({
     name: "plugin",
     params: { name: "projects", path: "" },

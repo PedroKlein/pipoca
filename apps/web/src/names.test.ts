@@ -18,6 +18,7 @@ const session = (change: Partial<Session>): Session => ({
   status: "idle",
   generation: 1,
   createdAt: "2026-10-21T00:00:00Z",
+  lastUsedAt: "2026-01-01T00:00:00.000Z",
   interruptedAt: null,
   error: null,
   archivedAt: null,
