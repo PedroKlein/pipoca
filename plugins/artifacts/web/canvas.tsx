@@ -43,7 +43,7 @@ import { useSize } from "./size";
 
 export type BoardMode = "board" | "play";
 
-export interface Camera {
+interface Camera {
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -89,7 +89,7 @@ const colorNames: Readonly<Record<StickyColor, string>> = {
 
 const clamp = (z: number): number => Math.min(maxZoom, Math.max(minZoom, z));
 
-export function boardSrc(
+function boardSrc(
   artifact: ArtifactView,
   version: number,
   file: string,
@@ -150,13 +150,11 @@ function zoomed(
   };
 }
 
-export function boardsOn(canvas: Canvas, page: string): readonly CanvasBoard[] {
+function boardsOn(canvas: Canvas, page: string): readonly CanvasBoard[] {
   return canvas.boards.filter((each) => each.page === page);
 }
 
-export function boardCounts(
-  threads: readonly Thread[],
-): ReadonlyMap<string, number> {
+function boardCounts(threads: readonly Thread[]): ReadonlyMap<string, number> {
   const counts = new Map<string, number>();
 
   for (const { top } of threads) {

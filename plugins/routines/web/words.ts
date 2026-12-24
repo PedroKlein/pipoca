@@ -35,7 +35,7 @@ function placeOf(timeZone: string | undefined): string {
   return (timeZone?.split("/").at(-1) ?? "").replaceAll("_", " ");
 }
 
-export function scheduleWords(cron: string, timeZone?: string): string {
+function scheduleWords(cron: string, timeZone?: string): string {
   const [minute = "", hour = "", day, month, weekday = ""] = cron
     .trim()
     .split(/\s+/);
@@ -83,7 +83,7 @@ function listed(values: readonly Scalar[]): string {
   return values.map((value) => String(value)).join(" or ");
 }
 
-export function conditionWords(each: Condition): string {
+function conditionWords(each: Condition): string {
   if ("is" in each) {
     return `${each.field} is ${String(each.is)}`;
   }

@@ -18,7 +18,7 @@ export const runEnded = "routines.run_ended";
 // The parts of a routine a chip in its sentence changes.
 export type Part = "trigger" | "conditions" | "agent" | "workspace";
 
-export type Phrase = string | { readonly part: Part; readonly label: string };
+type Phrase = string | { readonly part: Part; readonly label: string };
 
 export const operators = [
   "is",
@@ -41,7 +41,7 @@ export const operatorLabels: Readonly<Record<Operator, string>> = {
 };
 
 // What a sentence names besides the routine: its group's title.
-export interface Known {
+interface Known {
   readonly events: readonly DeclaredEvent[] | undefined;
   readonly group?: string | undefined;
 }
@@ -94,7 +94,7 @@ function whenOf(trigger: Json, known: Known): readonly Phrase[] {
 
 // What an event trigger listens for: which event, what happened to it,
 // where, and any other condition.
-export function eventPhrases(trigger: Json, known: Known): readonly Phrase[] {
+function eventPhrases(trigger: Json, known: Known): readonly Phrase[] {
   const event = known.events?.find(({ type }) => type === trigger["event"]);
   const sorted = sortedOf(trigger, event, known.group);
 
@@ -195,7 +195,7 @@ export function sortedOf(
   };
 }
 
-export function whereText(where: readonly Json[]): string {
+function whereText(where: readonly Json[]): string {
   return where
     .map((each) => {
       const operator = operators.find((name) => name in each) ?? "is";

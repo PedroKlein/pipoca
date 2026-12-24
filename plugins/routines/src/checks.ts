@@ -18,7 +18,7 @@ export interface Checked {
 
 // What a trigger's check runs: its own script, or a plugin's with the
 // settings the trigger gives it.
-export interface CheckScript {
+interface CheckScript {
   readonly script: string;
   readonly settings: Readonly<Record<string, unknown>>;
 }

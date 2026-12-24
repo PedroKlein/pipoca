@@ -71,7 +71,7 @@ export function useEvents(): readonly DeclaredEvent[] | undefined {
 
 // An event's fields by name and type, with the output fields the routine
 // a routines.run_ended trigger follows declares (ADR 0075).
-export function useFields(
+function useFields(
   prefix: string,
   trigger: Json,
   event: DeclaredEvent | undefined,
@@ -145,7 +145,7 @@ function pluginOf(type: string): string {
 // Picking an event trigger in full (ADR 0075): the plugin it comes from,
 // its event, conditions on its declared fields, who may fire it, and the
 // recent events it would have fired on, one of which saving can test on.
-export function EventTrigger({
+function EventTrigger({
   prefix,
   trigger,
   group,
@@ -405,7 +405,7 @@ export function EventTriggerDialog({
 }
 
 // One row for each condition: a declared field, a test and a value.
-export function ConditionRows({
+function ConditionRows({
   where,
   fields,
   onChange,

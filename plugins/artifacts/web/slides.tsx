@@ -105,7 +105,7 @@ export function within(slides: readonly Slide[], at: At): At {
 
 // A talk's length as a deck gives it: 15m, 1h 30m, 900s, 15:00 or 15, in
 // seconds.
-export function lengthOf(duration: string): number | undefined {
+function lengthOf(duration: string): number | undefined {
   const text = duration.trim().toLowerCase();
   const clocked = /^(\d+):([0-5]\d)$/.exec(text);
 

@@ -83,7 +83,7 @@ type Context = Pick<
 
 // Why the value can't be saved as the owner's routine, or undefined when
 // it can, as saving checks it.
-export function problemOf(
+function problemOf(
   value: unknown,
   owner: Owner,
   declared: {
