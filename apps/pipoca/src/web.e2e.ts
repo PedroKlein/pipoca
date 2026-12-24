@@ -29,7 +29,7 @@ import {
   type Page,
   type Route,
 } from "playwright-core";
-import { definePlugin } from "@pipoca/plugins";
+import { definePlugin, defineServer } from "@pipoca/plugins";
 import type {
   Environment,
   PluginInfo,
@@ -40,6 +40,7 @@ import { until } from "@pipoca/testing/until";
 import { protocolVersion, versionHeader } from "@pipoca/protocol";
 import { installedPlugins } from "./installed";
 import { serve } from "./serve";
+import { type GitHost, gitHost } from "./testdata/git-host";
 import { setupTokenOf } from "./testdata/sign-in";
 
 let root: string;
@@ -66,6 +67,18 @@ afterEach(async () => {
     .evaluate("localStorage.removeItem('pipoca.session-panel')")
     .catch(() => undefined);
 });
+
+let setupHost: GitHost;
+
+// The server clones from a private address only with a login for it.
+const sharedLogin = defineServer(
+  definePlugin({ id: "shared-login", title: "Shared login", description: "" }),
+  ({ provide }) => {
+    provide.gitCredentials(() => [
+      { host: `localhost:${String(setupHost.port)}`, token: "t" },
+    ]);
+  },
+);
 
 beforeAll(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), "pipoca-e2e-")));
@@ -231,6 +244,8 @@ export const web = defineWeb(vault, {
   // Nothing listens there, so saving a package doesn't ask npm's registry.
   process.env["npm_config_registry"] = "http://localhost:9";
 
+  setupHost = await gitHost(() => join(root, "shared"));
+
   server = serve({
     port: 0,
     database: ":memory:",
@@ -243,6 +258,7 @@ export const web = defineWeb(vault, {
       folders: [root],
       models: { runtime, model: faux.getModel() },
     },
+    servers: [sharedLogin],
     definitions: [
       definePlugin({ id: "anchor", title: "Anchor", description: "" }),
       definePlugin({
@@ -669,6 +685,7 @@ async function trustRepository(): Promise<void> {
 afterAll(async () => {
   await browser.close();
   await server.stop();
+  await setupHost.stop();
   await rm(root, { recursive: true, force: true });
 });
 
@@ -4049,6 +4066,93 @@ test("an admin installs a plugin a setup uses, and others get a note to send", a
   } finally {
     await page.unroute("**/api/auth");
   }
+}, 30_000);
+
+test("offers what is newer in a repository people imported from", async () => {
+  const folder = join(root, "shared", "mara", "setup");
+  const url = `https://localhost:${String(setupHost.port)}/mara/setup`;
+
+  const commit = async (
+    files: Readonly<Record<string, string>>,
+  ): Promise<string> => {
+    for (const [path, text] of Object.entries(files)) {
+      await Bun.write(join(folder, path), text);
+    }
+
+    await $`git -C ${folder} add -A`.quiet();
+
+    await $`git -C ${folder} -c user.name=T -c user.email=t@t -c commit.gpgsign=false commit -qm change`.quiet();
+
+    return (await $`git -C ${folder} rev-parse HEAD`.text()).trim();
+  };
+
+  await $`git init -q ${folder}`.quiet();
+
+  const first = await commit({
+    "pipoca.json": JSON.stringify({
+      profiles: [
+        { name: "Proofreader", path: "proofreader" },
+        { name: "Archivist", path: "archivist" },
+      ],
+    }),
+    "proofreader/AGENTS.md": "Read the diff first.\n",
+    "archivist/AGENTS.md": "Keep everything.\n",
+  });
+
+  await page.goto(server.url.href);
+
+  const made = (await posted("/api/setups", {
+    url,
+    commit: first,
+    profiles: ["proofreader", "archivist"],
+  })) as readonly {
+    readonly path: string;
+    readonly profile: { readonly id: string };
+  }[];
+
+  const edited = made.find(({ path }) => path === "archivist");
+
+  await posted(`/api/profiles/${edited?.profile.id ?? ""}/files`, {
+    files: { "AGENTS.md": btoa("Keep what I say.\n") },
+  });
+
+  await commit({
+    "proofreader/AGENTS.md": "Read the issue first.\n",
+    "archivist/AGENTS.md": "Keep the last year.\n",
+  });
+
+  await openSettings("Import and export");
+
+  const from = page.getByRole("region", {
+    name: "From mara/setup",
+  });
+
+  await from.getByText("until you take it").waitFor();
+
+  const untouched = from.getByRole("list", {
+    name: "Newer version of Proofreader",
+  });
+
+  await untouched.getByText("Read the issue first.").waitFor();
+
+  await untouched.getByRole("button", { name: "Take the new version" }).click();
+
+  await untouched.waitFor({ state: "detached" });
+
+  const mine = from.getByRole("list", { name: "Newer version of Archivist" });
+
+  await mine.getByText("Pick one").waitFor();
+  expect(await mine.getByText("Keep the last year.").count()).toBe(0);
+  await mine.getByRole("button", { name: "Compare" }).click();
+  await mine.getByText("Keep the last year.").waitFor();
+  await mine.getByRole("button", { name: "Replace mine" }).click();
+
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Replace mine" })
+    .click();
+
+  await from.getByText("This is the newest version.").waitFor();
 }, 30_000);
 
 test("shows what a plugin's update changes before taking it", async () => {

@@ -39,6 +39,7 @@ import { Files } from "./files";
 import { SetupItems } from "./items";
 import { repositoryName, SetupPlugins } from "./plugins";
 import { summariesOf } from "./summaries";
+import { Updates } from "./updates";
 import { NothingListed } from "../profiles/nothing-listed";
 import { nameOf } from "../profiles/packages";
 
@@ -168,6 +169,7 @@ export function ImportSetup({
         </span>
         <ErrorText size="caption">{look.error}</ErrorText>
       </form>
+      {withItems && !looked && !look.pending && <Updates team={team} />}
       {looked && (
         <Review
           key={`${looked.url} ${looked.setup.commit}`}
