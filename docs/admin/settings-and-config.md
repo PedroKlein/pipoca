@@ -13,7 +13,7 @@ Settings, in the account menu, is grouped by who it is for ([ADR 0063](../adr/00
 - **Workspace**: Environments, Profiles and plugin pages such as Models.
 - **Server, for admins**: People, Plugins, Configuration and plugin pages such as Git hosts, Sign-in, Kubernetes and Integrations.
 
-Each page has its own address, `#settings/<page>`, such as `#settings/environments`. A plugin's page is named by its id, such as `#settings/git-hosts` or `#settings/oidc`, and goes away while the plugin is off. On a team server, Team setup at `#team/setup` shows the team's Environments and Profiles and the same server pages.
+Each page has its own address, `#settings/<page>`, such as `#settings/environments`. A plugin's page is named by its id, such as `#settings/git-hosts` or `#settings/oidc`, and goes away while the plugin is off. On a team server, Team setup at `#team/setup` shows the team's Environments and Profiles, and links to the server's pages in Settings.
 
 ## The config file
 
