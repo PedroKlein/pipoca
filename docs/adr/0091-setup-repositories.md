@@ -1,6 +1,6 @@
 # 0091: Setups shared as git repositories
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-24
 - Amends: [ADR 0063](0063-settings-and-first-run-setup.md#repositories-carry-a-manifest)
 
