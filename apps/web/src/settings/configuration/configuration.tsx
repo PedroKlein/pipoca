@@ -206,7 +206,7 @@ export function ConfigurationPage(): ReactElement {
           <textarea
             aria-label={`${chosen} contents`}
             value={draft}
-            readOnly={file?.locked === true}
+            readOnly={file?.name !== chosen || file.locked}
             spellCheck={false}
             onChange={(event) => {
               setDraft(event.target.value);

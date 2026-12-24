@@ -2105,6 +2105,33 @@ test("edits pipoca.json on the Configuration page, and Settings follows it", asy
   await file.getByText("Edited").waitFor({ state: "detached" });
 });
 
+test("a config file takes no typing until it has loaded", async () => {
+  await page.goto(server.url.href);
+
+  const held = Promise.withResolvers<undefined>();
+
+  await page.route(
+    "**/api/settings/config/files/pipoca.json",
+    async (route) => {
+      await held.promise;
+      await route.continue();
+    },
+  );
+
+  await openSettings("Configuration");
+
+  const contents = page.getByLabel("pipoca.json contents");
+  await contents.waitFor();
+
+  expect(await contents.isEditable()).toBe(false);
+
+  held.resolve(undefined);
+  await contents.fill("{ nope");
+  await page.getByText("Not valid JSON").waitFor();
+
+  await page.unroute("**/api/settings/config/files/pipoca.json");
+});
+
 test("opens a shared Profile's file from the Configuration tree and saves it", async () => {
   const folder = join(root, "config", "profiles", "tree");
   await mkdir(folder, { recursive: true });
