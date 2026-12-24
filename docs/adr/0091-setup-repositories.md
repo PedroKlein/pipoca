@@ -25,11 +25,11 @@ The risk is real. A [study of 3,984 published agent skills](https://snyk.io/blog
 
 ## Decision
 
-**A repository can hold Profiles, routines and Pipoca plugins. People import them as copies, after seeing what is in them.** There are two actions, import and export.
+**A repository can hold Profiles, Pipoca plugins, and what people make in plugins, such as routines. People import copies, after seeing what is in them.** There are two actions, import and export.
 
 ### What a repository holds
 
-`pipoca.json` gains two keys, `routines` and `plugins`, and a Profile can name the one it builds on:
+`pipoca.json` gains two keys, `plugins` and `items`, and a Profile can name the one it builds on:
 
 ```json
 {
@@ -41,32 +41,50 @@ The risk is real. A [study of 3,984 published agent skills](https://snyk.io/blog
       "buildsOn": "profiles/house-rules"
     }
   ],
-  "routines": [
-    { "name": "Nightly check", "path": "routines/nightly-check.json" }
-  ],
   "plugins": [
     { "path": "plugins/review-board" },
     { "url": "https://github.com/acme/slack-digest.git#v1.2.0" }
+  ],
+  "items": [
+    {
+      "plugin": "routines",
+      "name": "Nightly check",
+      "path": "routines/nightly-check"
+    }
   ]
 }
 ```
 
 - **A Profile** holds most of how someone uses Pipoca: instructions, skills, prompts, Pi packages, extensions and MCP servers. My defaults and the Server base are laid out the same way, so they are shared as Profiles.
-- **A routine** is its JSON file, or a group's folder. It names its Profile by the path in the repository.
 - **A plugin** has a folder in the repository or a repository of its own.
+- **An item** is a folder that belongs to the plugin it names. Pipoca doesn't know what is in it.
 - Environment templates stay as they are today, for admins. The `README.md` says the rest in words.
-- Server settings, keys, logins, people, machines, Sessions and files are never shared.
-- Profiles and routines don't refer to other repositories. Code that several setups reuse belongs in a Pi package, which has versions.
+- Keys, logins, people, machines, Sessions and the server's own settings are never shared.
+- Profiles and items don't refer to other repositories. Code that several setups reuse belongs in a Pi package, which has versions.
+
+### What plugins share
+
+The kernel knows no plugin by name ([ADR 0069](0069-plugin-sdk-v2.md)), so it knows nothing about routines either. A plugin that has something to share says so in its server part, with `provide.sharing`:
+
+- **List** what a person, or the team, can export.
+- **Export** one as files, without what fits only this server, such as its people and machines.
+- **Read** those files back without saving anything, and return what the review page shows: a summary, what runs code, and what is left to fill in.
+
+Its web part adds the form that **Set up** opens. The kernel does the rest for every plugin: the repository, the review page, the check for keys, and swapping a Profile's id for its path in the repository, and back.
+
+A plugin decides what makes sense elsewhere. That can include its own settings, but a value declared as `Secret` never goes out, and settings of the whole server can be shared and set up only by admins. A plugin that declares nothing shares nothing. An installed plugin can use this as a built-in one does.
+
+`routines` is the first to use it, for routines and groups. It replaces the group archive that plugin has today, so there is one way to move a group. An item whose plugin is missing or off is listed with the plugin it needs, and can't be set up.
 
 ### Import
 
-The person pastes a URL. The server reads the repository, with their git login on a host they connected, and runs nothing. One page then shows every file, and marks what runs code: packages with their exact versions, extensions, scripts, the commands of MCP servers and values that run a command (`!command`).
+The person pastes a URL, or chooses an export someone downloaded. The server reads it, with their git login on a host they connected, and runs nothing. One page then shows every file, and marks what runs code: packages with their exact versions, extensions, scripts, the commands of MCP servers and values that run a command (`!command`).
 
 - **Profiles** are picked from a list and become the person's own, to edit. Picking one brings the Profile it builds on. Nothing they have is replaced: a name they already use gets a second Profile.
-- **Routines** each have a **Set up** button, which opens the usual form filled in. The repository, Environment, git user and people are left empty for them to choose, and the routine exists once they save it.
+- **Items** each have a **Set up** button, which opens the plugin's usual form filled in. An item exists once the person saves it. For a routine, the repository, Environment, git user and people are left empty for them to choose, and so is its Profile if they didn't import it.
 - **Plugins** each have an **Install** button, for admins only.
 
-**Where you import decides who gets it.** In Settings it is for the person alone. In Team setup, which only admins open, Profiles and routines become the team's. An import does nothing the person couldn't do by hand there.
+**Where you import decides who gets it.** In Settings it is for the person alone. In Team setup, which only admins open, Profiles and items become the team's. An import does nothing the person couldn't do by hand there.
 
 ### Plugins
 
@@ -76,7 +94,7 @@ The new part is installing from a folder of a repository. Today a plugin's `pack
 
 ### Export
 
-The person picks Profiles and routines, and an admin plugins too. They see every file that would be written, then send them to a git repository they already have, or download them. This is how to share a setup, and also how to keep one's own in git, in a private repository. Exporting there again shows what changed and adds a commit.
+The person picks Profiles and items, and an admin plugins too. The page offers the Profile an item uses. They see every file that would be written, then send them to a git repository they already have, or download them. This is how to share a setup, and also how to keep one's own in git, in a private repository. Exporting there again shows what changed and adds a commit.
 
 - A token in `mcp.json` is replaced by a name such as `${LINEAR_TOKEN}`, which Pi reads from the Environment's variables. Keys in `models.json` are handled already ([ADR 0090](0090-a-profiles-models-json.md)). For other text that looks like a key, the person removes it or says it isn't one.
 - The page says so when anyone can read the repository.
@@ -96,11 +114,23 @@ The person picks Profiles and routines, and an admin plugins too. They see every
 | Pi                  | Whoever upgrades the server                              | With a Pipoca release that bundles it |
 
 - **An imported Profile** keeps its repository, path, commit and a hash of the files it came with. The page compares the person's files with the newest ones. If theirs are as they came, they can take the new version. If they edited them, they replace theirs or add a second Profile. Pipoca doesn't merge.
-- **A routine** has no updates. It is set up again from the repository.
+- **An item** has no updates. It is set up again from the repository.
 - **A plugin's** Update button swaps the files at once today. It shows the changes first.
 - **Pi** is a library in Pipoca's binary, at an exact version ([ADR 0010](0010-session-host-on-bun.md)). Nobody picks another version for one server or Profile.
 
 This replaces following a repository. A Profile or template that follows one today stays at the commit it has, becomes editable and gets the same update button. `server.repositorySyncMinutes` goes away.
+
+### The assistant
+
+The assistant helps with all of this and confirms none of it. Its tools can:
+
+- read a repository and say what is in it, what runs code and how it differs from what the person has
+- say what has an update, and what changes
+- open the import, export or update page with things already picked
+
+**The person presses the button on that page.** The assistant has no tool that imports, exports, updates, installs a plugin or allows an install script. A permission card ([ADR 0050](0050-assistant-permission-prompts.md)) can't show every file, and can be allowed for the rest of a Session. An MCP client gets a link to the page.
+
+The assistant can still build a Profile or plugin in its workspace and ask to install it, as today.
 
 ### Packages, in every Profile
 
@@ -112,8 +142,9 @@ These hold for every Profile, imported or not:
 ### Order
 
 1. Packages at exact versions, install scripts off, and no updates that arrive by themselves.
-2. Import, with plugins from a folder.
-3. Export.
+2. Import, with plugins from a folder, `provide.sharing` and routines.
+3. Export. The group archive goes away.
+4. The assistant's tools.
 
 ## Left out
 
@@ -128,6 +159,8 @@ These hold for every Profile, imported or not:
 - The design is a review page, a copy and an export. Nothing resolves versions or merges.
 - Copies go stale. A fix in someone's setup reaches others only when they check, and a team that kept its Profiles in a repository now takes changes by hand.
 - A review shows what would run, and doesn't make it safe. Few people read every file, and instructions in a skill can do harm without any code. It matters most for a plugin, since nothing sandboxes it.
+- The assistant reads text a stranger wrote, which can try to steer what it says. The page is what counts.
+- `provide.sharing` is one more thing in the plugin SDK, with one plugin using it at first.
 - Editing a copy makes later updates harder to take. Building a Profile on top of an untouched copy avoids that.
 - Some packages stop working until their install script is allowed.
 - A setup can name a model the person has no login for. They pick another in the Profile.
