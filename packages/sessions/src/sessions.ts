@@ -382,11 +382,13 @@ export class Sessions {
     this.#names = options.names ?? (() => undefined);
     this.#hasAccess = options.hasAccess ?? (() => true);
 
+    const log = options.log ?? (() => undefined);
+
     this.#outbox = new Outbox(
       store.outbox,
       (message) => this.#deliver(message),
       this.#clock,
-      options.log ?? (() => undefined),
+      log,
     );
 
     const { timer } = options;
@@ -394,7 +396,12 @@ export class Sessions {
     if (timer !== undefined) {
       const check = (): void => {
         this.#stopSleeping = timer.after(sleepCheckMs, async () => {
-          this.#sleepIdle();
+          try {
+            this.#sleepIdle();
+          } catch (error) {
+            log("idle Sessions not checked", { error: String(error) });
+          }
+
           check();
 
           return Promise.resolve();
