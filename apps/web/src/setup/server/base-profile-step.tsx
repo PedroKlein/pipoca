@@ -32,10 +32,13 @@ export function BaseProfileStep({ solo }: SetupStepProps): ReactElement {
   const base = useQuery("settings.baseProfile").data;
 
   const save = useAction(async (change: Partial<ProfileContent>) => {
-    seed(
-      "settings.baseProfile",
-      await request("settings.baseProfile.update", { body: change }),
-    );
+    const saved = await request("settings.baseProfile.update", {
+      body: change,
+    });
+
+    seed("settings.baseProfile", saved);
+
+    return saved;
   });
 
   if (base === undefined) {
@@ -87,8 +90,10 @@ function AddPackage({
     event.preventDefault();
 
     if (source.trim() !== "") {
-      void onAdd(source.trim()).then(() => {
-        setSource("");
+      void onAdd(source.trim()).then((saved) => {
+        if (saved !== undefined) {
+          setSource("");
+        }
       });
     }
   };
@@ -166,8 +171,10 @@ function Instructions({
             onSubmit={(event) => {
               event.preventDefault();
 
-              void onSave(draft).then(() => {
-                setDraft(undefined);
+              void onSave(draft).then((saved) => {
+                if (saved !== undefined) {
+                  setDraft(undefined);
+                }
               });
             }}
           >
