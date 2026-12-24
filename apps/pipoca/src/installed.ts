@@ -14,7 +14,7 @@ import {
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { PluginDefinition } from "@pipoca/plugins";
 import type { ServerPart } from "@pipoca/plugins/host";
-import type { Log, PluginManifest } from "@pipoca/protocol";
+import type { Log, PluginContents, PluginManifest } from "@pipoca/protocol";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import { bundlePlugin, importedDefinition, type PluginParts } from "./bundle";
@@ -30,7 +30,9 @@ import {
   InvalidRepository,
   refuseLinks,
   repositoryFolder,
+  readable,
   shownText,
+  withClone,
 } from "@pipoca/repositories";
 
 // A plugin installed into the plugins folder, one folder each, named by its
@@ -274,17 +276,17 @@ async function fetched(
     return { url, pinned };
   }
 
-  const whole = `${staging}-whole`;
+  const pinned = await withClone(
+    url,
+    async ({ dir, commit }) => {
+      await copied({ folder: repositoryFolder(dir, path) }, staging);
 
-  try {
-    const pinned = await fetchSnapshot(url, whole, options);
-    await rename(repositoryFolder(whole, path), staging);
-    await withoutReserved(staging);
+      return commit;
+    },
+    { local: true, ...options },
+  );
 
-    return { url, path, pinned };
-  } finally {
-    await rm(whole, { recursive: true, force: true });
-  }
+  return { url, path, pinned };
 }
 
 async function copied(
@@ -316,6 +318,8 @@ async function withoutReserved(folder: string): Promise<void> {
 export async function pluginIn(
   folder: string,
 ): Promise<Pick<PluginManifest, "id" | "description" | "parts">> {
+  await refuseLinks(folder);
+
   return stagedManifest(folder).catch((error: unknown) => {
     throw new InvalidRepository(messageOf(error));
   });
@@ -326,7 +330,7 @@ const maxPluginBytes = 20 * 1024 * 1024;
 // Every file an install would bring from the folder, to look at first.
 export async function pluginTexts(
   folder: string,
-): Promise<{ readonly path: string; readonly text: string }[]> {
+): Promise<Pick<PluginContents, "files" | "unseen">> {
   await refuseLinks(folder);
 
   const paths = await filesIn(folder);
@@ -339,12 +343,21 @@ export async function pluginTexts(
     throw new InvalidRepository("The plugin is over 20 MB.");
   }
 
-  return Promise.all(
-    paths.map(async (path) => ({
-      path,
-      text: shownText(await readFile(join(folder, path))),
-    })),
+  const contents = await Promise.all(
+    paths.map(
+      async (path) => [path, await readFile(join(folder, path))] as const,
+    ),
   );
+
+  return {
+    files: contents.map(([path, content]) => ({
+      path,
+      text: shownText(content),
+    })),
+    unseen: contents.flatMap(([path, content]) =>
+      readable(content) === undefined ? [path] : [],
+    ),
+  };
 }
 
 // Every file but what the server keeps.
@@ -380,11 +393,18 @@ const identified = Type.Object({
 });
 
 async function stagedManifest(folder: string): Promise<PluginManifest> {
-  const packageJson: unknown = JSON.parse(
-    await readFile(join(folder, "package.json"), "utf8").catch(() => {
+  const text = await readFile(join(folder, "package.json"), "utf8").catch(
+    () => {
       throw new Error("it has no package.json at its top");
-    }),
+    },
   );
+
+  let packageJson: unknown;
+  try {
+    packageJson = JSON.parse(text);
+  } catch {
+    throw new Error("its package.json is not JSON");
+  }
 
   if (!Value.Check(identified, packageJson)) {
     throw new Error("its package.json has no pipoca.id");

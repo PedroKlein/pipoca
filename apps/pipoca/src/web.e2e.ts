@@ -3903,6 +3903,7 @@ test("an admin installs a plugin a setup uses, and others get a note to send", a
   await dialog.getByText("export const plugin = 1;").waitFor();
   await dialog.getByRole("button", { name: "Close" }).click();
   await row.getByRole("button", { name: "Install review-board" }).click();
+  await dialog.getByRole("button", { name: "Install" }).click();
   await row.getByText("Installed", { exact: true }).waitFor();
 
   await page.route("**/api/auth", async (route) => {

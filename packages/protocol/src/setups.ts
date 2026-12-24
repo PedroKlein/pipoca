@@ -61,8 +61,12 @@ export const pluginContents = Type.Object({
   description: Type.String(),
   parts: Type.Array(pluginPart),
   files: Type.Array(setupFile),
+  // The files too long to show, or not text.
+  unseen: Type.Array(Type.String()),
   commit: Type.String(),
 });
+
+export type PluginContents = Wire<typeof pluginContents>;
 
 // The plugin in a folder of a repository, or at its top without a path, at
 // the commit the person looked at.

@@ -64,19 +64,31 @@ export type ListedPlugin =
   | { readonly path: null; readonly url: string };
 
 export function pluginsIn(dir: string): readonly ListedPlugin[] {
-  return entriesIn(dir, "plugins").map(({ path, url }) => {
-    if (typeof path === "string" && url === undefined) {
-      return { path: insidePath(path), url: null };
-    }
+  const listed = entriesIn(dir, "plugins").map(
+    ({ path, url }): ListedPlugin => {
+      if (typeof path === "string" && url === undefined) {
+        return { path: insidePath(path), url: null };
+      }
 
-    if (typeof url === "string" && path === undefined) {
-      return { path: null, url: url.trim() };
-    }
+      if (typeof url === "string" && path === undefined) {
+        return { path: null, url: url.trim() };
+      }
 
+      throw new InvalidRepository(
+        `each entry of plugins in ${manifestFile} needs a path or a url`,
+      );
+    },
+  );
+
+  if (
+    new Set(listed.map(({ path, url }) => path ?? url)).size < listed.length
+  ) {
     throw new InvalidRepository(
-      `each entry of plugins in ${manifestFile} needs a path or a url`,
+      `plugins in ${manifestFile} lists the same one twice`,
     );
-  });
+  }
+
+  return listed;
 }
 
 function entriesIn(

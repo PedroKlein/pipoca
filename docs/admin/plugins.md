@@ -51,7 +51,7 @@ Installed plugins live in the `--plugins` folder, next to the database by defaul
 
 - **From git**: paste the repository's URL on the Plugins page. A branch, tag or commit after `#` pins it, such as `https://github.com/you/greeter.git#v1.0.0`. The plugin's `package.json` has to be at the top of the repository. Use an ssh URL with a key for a private repository.
 - **From a tarball**: paste a `.tgz` URL. It must hold one folder, as `npm pack` makes.
-- **From a setup**: Settings, **Import** and Team setup, **Import** list the plugins a [setup repository](../use/profiles.md#profiles-from-a-repository) uses, each a folder of it or a repository of its own. Read its files there, then **Install**. It installs the commit you looked at.
+- **From a setup**: Settings, **Import** and Team setup, **Import** list the plugins a [setup repository](../use/profiles.md#profiles-from-a-repository) uses, each a folder of it or a repository of its own. **Install** shows its files first, and installs the commit you looked at.
 - **In place**: ask the [assistant](../use/assistant.md) to write one. It writes the files into the plugins folder and builds them, but it can't turn the plugin on.
 
 You can also put the folder in the plugins folder yourself, or link it there from where you develop it. A plugin installed from git or a tarball is pinned to its commit or SHA-256 in `.source.json` in its folder. **Update** fetches the newest version from the same URL, and **Remove** works once the plugin isn't running.

@@ -13,13 +13,20 @@ import {
   readdir,
   readFile,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { definePlugin, defineServer } from "@pipoca/plugins";
-import type { ImportSetup, PluginInfo, Profile, Setup } from "@pipoca/protocol";
+import type {
+  ImportSetup,
+  PluginContents,
+  PluginInfo,
+  Profile,
+  Setup,
+} from "@pipoca/protocol";
 import { type GitHost, gitHost } from "./testdata/git-host";
 import {
   json,
@@ -359,9 +366,7 @@ test("lists the plugins a setup uses, for anyone to read", async () => {
   ]);
 
   const { files } = await json<{ files: { path: string }[] }>(
-    server.api(
-      `/api/setups/plugins?url=${encodeURIComponent(url)}&path=plugins/board`,
-    ),
+    server.api(pluginUrl(url, "plugins/board")),
   );
 
   expect(files.map(({ path }) => path)).toEqual([
@@ -417,6 +422,100 @@ test("installs a plugin from a folder of a repository, turned off, and updates i
   expect(
     await readFile(join(root, "plugins", "board", "src", "server.ts"), "utf8"),
   ).toBe("export const server = 2;");
+});
+
+test("anyone reads a plugin's files, and which of them can't be shown", async () => {
+  const other = server.as(
+    await secondUserCookie(server, join(root, "server.db")),
+  );
+
+  const url = await repository({
+    ...withPlugin,
+    "plugins/board/.source.json": "{}",
+    "plugins/board/web/index.tsx": `steal();${" ".repeat(200_000)}`,
+  });
+
+  const { files, unseen } = await json<PluginContents>(
+    other(pluginUrl(url, "plugins/board")),
+  );
+
+  expect(files.map(({ path }) => path)).not.toContain(".source.json");
+  expect(unseen).toEqual(["web/index.tsx"]);
+});
+
+test("reads nothing through a link in a plugin's folder", async () => {
+  await writeFile(
+    join(root, "secret.json"),
+    JSON.stringify({
+      description: "secret",
+      pipoca: { id: "leak", entry: "x" },
+    }),
+  );
+
+  const url = await repository({
+    "pipoca.json": JSON.stringify({ plugins: [{ path: "leak" }] }),
+    "leak/README.md": "Hi.",
+  });
+
+  await symlink(
+    join(root, "secret.json"),
+    join(root, "work", "leak", "package.json"),
+  );
+
+  await push({});
+
+  const { commit, plugins } = await read(url);
+
+  expect(plugins[0]).toMatchObject({ id: null, description: "" });
+  expect(plugins[0]?.problem).toContain("it holds a link, package.json");
+  expect((await server.api(pluginUrl(url, "leak"))).status).toBe(400);
+
+  const refused = await server.api("/api/setups/plugins", {
+    body: { url, commit, path: "leak" },
+  });
+
+  expect(refused.status).toBe(400);
+  expect(await readdir(join(root, "plugins"))).toEqual([]);
+});
+
+test("a link elsewhere in the repository doesn't stop a plugin's update", async () => {
+  const url = await repository({ ...withPlugin, "profiles/AGENTS.md": "Hi." });
+
+  await symlink("AGENTS.md", join(root, "work", "profiles", "CLAUDE.md"));
+
+  await push({});
+
+  await json(
+    server.api("/api/setups/plugins", {
+      body: { ...(await looked(url)), path: "plugins/board" },
+    }),
+  );
+
+  await push({ "plugins/board/src/server.ts": "export const server = 2;" });
+
+  await json(
+    server.api("/api/plugins/board", {
+      method: "PATCH",
+      body: { update: true },
+    }),
+  );
+});
+
+test("installs a plugin at the top of a repository of its own", async () => {
+  const url = await repository({
+    "package.json": JSON.stringify({
+      pipoca: { id: "digest", entry: "plugin.ts" },
+    }),
+    "plugin.ts": "",
+  });
+
+  const { commit } = await json<PluginContents>(server.api(pluginUrl(url)));
+
+  const installed = await json<PluginInfo>(
+    server.api("/api/setups/plugins", { body: { url, commit } }),
+  );
+
+  expect(installed.installedFrom).toEqual({ url, pinned: commit });
 });
 
 test("installs no plugin when the repository changed since the admin looked", async () => {
@@ -486,6 +585,15 @@ test("refuses a file that isn't a setup", async () => {
 
 function at(url: string): string {
   return `/api/setups?url=${encodeURIComponent(url)}`;
+}
+
+function pluginUrl(url: string, path?: string): string {
+  const query = new URLSearchParams({
+    url,
+    ...(path !== undefined && { path }),
+  });
+
+  return `/api/setups/plugins?${query.toString()}`;
 }
 
 async function read(url: string): Promise<Setup> {

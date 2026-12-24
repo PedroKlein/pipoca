@@ -87,7 +87,7 @@ export function setupRoutes({
             id,
             description,
             parts,
-            files: await pluginTexts(folder),
+            ...(await pluginTexts(folder)),
             commit: clone.commit,
           };
         },
