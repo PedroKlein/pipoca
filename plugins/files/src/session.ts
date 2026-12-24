@@ -4,11 +4,15 @@ import { dirname, join, relative, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebStream } from "node:stream/web";
-import { defineSession, type SessionContext, Type } from "@pipoca/plugins";
+import {
+  fileSize,
+  defineSession,
+  type SessionContext,
+  Type,
+} from "@pipoca/plugins";
 import { noticeType } from "@pipoca/protocol";
 import { files } from "../plugin";
 import {
-  bytes,
   type FilesState,
   type SavedNoticeData,
   savedNotice,
@@ -62,7 +66,7 @@ export const session = defineSession(files, (s) => {
 
       const lines = answer.files.map(
         ({ place, path, size }) =>
-          `${join(s.folder, place, ...path.split("/"))} (${bytes(size)})`,
+          `${join(s.folder, place, ...path.split("/"))} (${fileSize(size)})`,
       );
 
       return answer.more > 0
@@ -80,7 +84,7 @@ export const session = defineSession(files, (s) => {
       pi.sendMessage(
         {
           customType: noticeType,
-          content: `Saved for the person after your turn: ${saved.map(({ path, size }) => `outputs/${path} (${bytes(size)})`).join(", ")}.`,
+          content: `Saved for the person after your turn: ${saved.map(({ path, size }) => `outputs/${path} (${fileSize(size)})`).join(", ")}.`,
           display: true,
           details: { plugin: files.id, kind: savedNotice, data },
         },

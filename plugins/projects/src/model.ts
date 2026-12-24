@@ -168,22 +168,6 @@ function validName(name: string): boolean {
   );
 }
 
-export function bytes(size: number): string {
-  if (size < 1024) {
-    return `${String(size)} B`;
-  }
-
-  if (size < 1024 * 1024) {
-    return `${String(Math.round(size / 1024))} KB`;
-  }
-
-  if (size < 1024 ** 3) {
-    return `${(size / 1024 / 1024).toFixed(1)} MB`;
-  }
-
-  return `${(size / 1024 ** 3).toFixed(1)} GB`;
-}
-
 // What a Session part learns of the Session it runs in.
 export interface Membership {
   readonly projectId: string;

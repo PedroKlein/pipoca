@@ -1,3 +1,4 @@
+import { fileSize } from "@pipoca/plugins";
 import { errorText } from "@pipoca/protocol";
 import {
   ago,
@@ -26,7 +27,7 @@ import {
 import { folderAttachment, publishable } from "./files";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { projects } from "../plugin";
-import { bytes, type FolderFile, type FolderWrite } from "../src/model";
+import type { FolderFile, FolderWrite } from "../src/model";
 
 type Named<T> = T & { readonly by: string };
 
@@ -303,7 +304,7 @@ export function Folder({
                     {ago(new Date(file.updatedAt).toISOString(), time)}
                   </span>
                 </Cell>
-                <Cell className="whitespace-nowrap">{bytes(file.size)}</Cell>
+                <Cell className="whitespace-nowrap">{fileSize(file.size)}</Cell>
                 <Cell className="text-right whitespace-nowrap">
                   {conflicts.has(file.path) && (
                     <Button
@@ -398,8 +399,8 @@ export function Folder({
           }
         >
           {total > limit
-            ? `The folder holds ${bytes(total)}, more than the ${bytes(limit)} this server suggests for a Project. Nothing is deleted or refused.`
-            : `${plural(files.length, "file")} · ${bytes(total)} of ${bytes(limit)} used`}
+            ? `The folder holds ${fileSize(total)}, more than the ${fileSize(limit)} this server suggests for a Project. Nothing is deleted or refused.`
+            : `${plural(files.length, "file")} · ${fileSize(total)} of ${fileSize(limit)} used`}
         </p>
         <ErrorText size="caption" className="whitespace-pre-line">
           {error}
@@ -447,7 +448,7 @@ export function Folder({
                       {write.path}
                     </a>
                   )}
-                  {write.hash !== null && ` (${bytes(write.size)})`}
+                  {write.hash !== null && ` (${fileSize(write.size)})`}
                   {write.conflict && ", saved as a conflict copy"}
                 </span>
                 <span

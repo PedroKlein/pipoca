@@ -53,22 +53,6 @@ export function cleanPath(path: string): string | undefined {
     : undefined;
 }
 
-export function bytes(size: number): string {
-  if (size < 1024) {
-    return `${String(size)} B`;
-  }
-
-  if (size < 1024 * 1024) {
-    return `${String(Math.round(size / 1024))} KB`;
-  }
-
-  if (size < 1024 ** 3) {
-    return `${(size / 1024 / 1024).toFixed(1)} MB`;
-  }
-
-  return `${(size / 1024 ** 3).toFixed(1)} GB`;
-}
-
 // A file a snapshot changed against its checkout's HEAD.
 export interface SnapshotChange {
   readonly path: string;

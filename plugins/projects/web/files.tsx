@@ -22,16 +22,11 @@ import {
   useFilled,
   type Attachment,
 } from "@pipoca/plugins/web";
-import { isHttpError, previewKind } from "@pipoca/plugins";
+import { fileSize, isHttpError, previewKind } from "@pipoca/plugins";
 import { Dialog, plural } from "@pipoca/ui";
 import { type ReactElement, useId, useState } from "react";
 import { projects } from "../plugin";
-import {
-  bytes,
-  type FolderFile,
-  type FolderSavedData,
-  type ProjectView,
-} from "../src/model";
+import type { FolderFile, FolderSavedData, ProjectView } from "../src/model";
 import { projectLink } from "./links";
 
 type Named = FolderFile & { readonly by: string };
@@ -74,7 +69,7 @@ export function FolderSavedCards({ data }: NoticeProps): ReactElement {
         <li key={file.path} className="min-w-0">
           <FileCard
             title={file.path}
-            detail={`project folder · ${bytes(file.size)}`}
+            detail={`project folder · ${fileSize(file.size)}`}
             onOpen={() => {
               if (projectId !== undefined) {
                 open({ project: projectId, path: file.path });
@@ -241,7 +236,7 @@ function ProjectFileViewer({
     <FileViewer
       key={path}
       name={shown.path}
-      line={`project/ · ${bytes(shown.size)} · ${shown.by} changed it ${ago(new Date(shown.updatedAt).toISOString(), now)}`}
+      line={`project/ · ${fileSize(shown.size)} · ${shown.by} changed it ${ago(new Date(shown.updatedAt).toISOString(), now)}`}
       size={shown.size}
       view={`/api/ext/projects/${base}/file/view${query}`}
       download={`/api/ext/projects/${base}/file${query}`}
@@ -320,7 +315,7 @@ export function AttachFolderFile({
         items={value?.map((each) => ({
           key: each.path,
           title: each.path,
-          detail: bytes(each.size),
+          detail: fileSize(each.size),
         }))}
         empty="The folder has no files yet."
         onPick={(path) => {

@@ -1,5 +1,6 @@
 import { extname } from "node:path";
 import {
+  fileSize,
   BadRequest,
   defineServer,
   HttpError,
@@ -12,7 +13,6 @@ import {
 import { blobHash } from "@pipoca/protocol";
 import { files } from "../plugin";
 import {
-  bytes,
   cleanPath,
   type Place,
   type SessionFile,
@@ -303,7 +303,7 @@ export const server = defineServer(
         if (size > maxFileBytes()) {
           throw new HttpError(
             413,
-            `${body.name} is larger than ${bytes(maxFileBytes())}, the largest file this server keeps`,
+            `${body.name} is larger than ${fileSize(maxFileBytes())}, the largest file this server keeps`,
             "too_large",
           );
         }
@@ -328,7 +328,7 @@ export const server = defineServer(
         const data: UploadNoticeData = { path, size };
 
         sessions.send(params.id, {
-          text: `${caller.person.name} uploaded ${path} (${bytes(size)}) to this Session.`,
+          text: `${caller.person.name} uploaded ${path} (${fileSize(size)}) to this Session.`,
           turn: false,
           as: `user:${caller.person.id}`,
           notice: { kind: uploadNotice, data },
@@ -389,7 +389,7 @@ export const server = defineServer(
           if (file.size > limit) {
             throw new HttpError(
               413,
-              `${file.path} is larger than ${bytes(limit)}, the largest file this server keeps`,
+              `${file.path} is larger than ${fileSize(limit)}, the largest file this server keeps`,
               "too_large",
             );
           }
@@ -522,7 +522,7 @@ export const server = defineServer(
           if (size > limit) {
             throw new HttpError(
               413,
-              `the snapshot of ${checkout} is larger than ${bytes(limit)}`,
+              `the snapshot of ${checkout} is larger than ${fileSize(limit)}`,
               "too_large",
             );
           }
@@ -571,7 +571,7 @@ export const server = defineServer(
 
         for (const { checkout, size } of body.skipped) {
           sessions.send(sessionId, {
-            text: `${placeName(checkout)} has ${bytes(size)} of unfinished work, more than the ${bytes(limit)} kept when a pod exits. ${checkout === looseFiles ? "Save what matters in outputs/ so it isn't lost." : "Commit and push it so the next pod has it."}`,
+            text: `${placeName(checkout)} has ${fileSize(size)} of unfinished work, more than the ${fileSize(limit)} kept when a pod exits. ${checkout === looseFiles ? "Save what matters in outputs/ so it isn't lost." : "Commit and push it so the next pod has it."}`,
             turn: false,
             dedupe: `snapshot:${checkout}`,
           });

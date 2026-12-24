@@ -1,5 +1,6 @@
 import { extname } from "node:path";
 import {
+  fileSize,
   BadRequest,
   filePreview,
   HttpError,
@@ -12,13 +13,7 @@ import {
 } from "@pipoca/plugins";
 import { type Actor, blobHash } from "@pipoca/protocol";
 import type { projects } from "../plugin";
-import {
-  bytes,
-  type FolderFile,
-  type FolderSync,
-  pathRule,
-  validPath,
-} from "./model";
+import { type FolderFile, type FolderSync, pathRule, validPath } from "./model";
 import type { Member, Project, projectStore } from "./store";
 
 type Context = ServerContext<typeof projects>;
@@ -90,7 +85,7 @@ export function folderRoutes(
     if (size > maxFileBytes()) {
       throw new HttpError(
         413,
-        `${path} is larger than ${bytes(maxFileBytes())}, the largest file this server keeps`,
+        `${path} is larger than ${fileSize(maxFileBytes())}, the largest file this server keeps`,
         "too_large",
       );
     }

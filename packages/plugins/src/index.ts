@@ -22,6 +22,7 @@ export {
   Secret,
 } from "./definition";
 export type { KernelEvent } from "./events";
+export { fileSize } from "./file-size";
 export {
   BadRequest,
   Forbidden,

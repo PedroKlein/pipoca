@@ -1,3 +1,4 @@
+import { fileSize } from "@pipoca/plugins";
 import { type Environment, hostPortText, type Relayed } from "@pipoca/protocol";
 import {
   Badge,
@@ -128,23 +129,13 @@ function RelayRow({ relayed }: { readonly relayed: Relayed }): ReactElement {
       }
     >
       <span className="w-16 text-right text-label text-fg-dim">
-        {sizeOf(relayed.bytes)}
+        {fileSize(relayed.bytes)}
       </span>
       <span className="w-14 text-right text-label text-fg-dim">
         {`${(relayed.ms / 1000).toFixed(1)} s`}
       </span>
     </Row>
   );
-}
-
-function sizeOf(bytes: number): string {
-  if (bytes < 1024) {
-    return `${String(bytes)} B`;
-  }
-
-  return bytes < 1024 * 1024
-    ? `${String(Math.round(bytes / 1024))} KB`
-    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
 // Which listed private hosts a machine about to join relays to, as the
