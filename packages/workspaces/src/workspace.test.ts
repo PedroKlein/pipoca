@@ -1385,7 +1385,7 @@ test("keeps commits that only two worktrees removed at once have", async () => {
 
   for (const kind of ["worktree", "repositories"] as const) {
     const source = await removable(`${kind}-source`, "worktree");
-    await commit(source.cwd, "work.txt");
+    await commit(source.cwd, `${kind}.txt`);
     const tip = await git(source.cwd, "rev-parse", "HEAD");
     const fork = await removable(`${kind}-fork`, kind, tip);
 
