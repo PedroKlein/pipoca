@@ -118,7 +118,7 @@ const trackerServer = defineServer(tracker, (context) => {
         url: "https://example.com/o/r/pull/12",
       });
     },
-    closeIssue: ({ number }) =>
+    closeIssue: async ({ number }) =>
       Promise.resolve({
         text: `Closed #${String(number)}`,
         url: `https://example.com/o/r/issues/${String(number)}`,
