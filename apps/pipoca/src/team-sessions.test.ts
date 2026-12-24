@@ -346,6 +346,8 @@ async function playHost(
   return gone;
 }
 
+const stillHere = "still here?";
+
 interface Opened {
   // Whether it still answers, once it has either answered or closed.
   readonly answers: () => Promise<boolean>;
@@ -373,15 +375,18 @@ async function openSocket(
           return;
         }
 
-        socket.onmessage = () => {
-          resolve(true);
+        // The Session host's stand-in also echoes the request's empty body.
+        socket.onmessage = ({ data }) => {
+          if (Buffer.from(data as ArrayBuffer).toString() === stillHere) {
+            resolve(true);
+          }
         };
 
         socket.onclose = () => {
           resolve(false);
         };
 
-        socket.send(encoder.encode("still here?"));
+        socket.send(encoder.encode(stillHere));
       }),
   };
 }
