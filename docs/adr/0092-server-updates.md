@@ -1,6 +1,6 @@
 # 0092: Updating a server from Pipoca
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-24
 
 ## Context

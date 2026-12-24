@@ -69,7 +69,7 @@
 - Resolved: the agent long-polls for work and each Session streams on its own over HTTPS and SSE, as Claude Code does; the provider's JSONL stays authoritative and every new entry is copied to the server, which serves browser replay ([ADR 0006](adr/0006-provider-protocol.md)).
 - Resolved: the agent hosts its Sessions in its own process, and the server uses `Bun.serve` and `node:sqlite` ([ADR 0011](adr/0011-server-and-agent-processes.md)).
 - Which operations are synchronous commands versus desired state reconciled asynchronously?
-- How does an admin learn of a new release and install it? Proposed: every server says there is one, and a server that owns its binary has an Update button for signed releases ([ADR 0092](adr/0092-server-updates.md)).
+- Resolved: every server says there is one, and a server that owns its binary has an Update button for signed releases ([ADR 0092](adr/0092-server-updates.md)).
 
 ### Projects and shared state
 
