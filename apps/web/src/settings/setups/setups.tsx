@@ -1,3 +1,4 @@
+import { setupPicksOf } from "@pipoca/protocol";
 import { Page, Tabs } from "@pipoca/ui";
 import type { ReactElement } from "react";
 import { navigate, scopedHref } from "../../router";
@@ -12,7 +13,9 @@ export function SetupsPage({
   readonly tab: string;
   readonly team?: boolean;
 }): ReactElement {
-  const exporting = tab === "export";
+  const [part, code = ""] = tab.split("/");
+  const exporting = part === "export";
+  const asked = setupPicksOf(code);
 
   const content = (
     <>
@@ -33,7 +36,7 @@ export function SetupsPage({
         ]}
       />
       {exporting ? (
-        <ExportSetup team={team} />
+        <ExportSetup key={code} team={team} asked={asked} />
       ) : (
         <div className="mt-9">
           {team && (
@@ -43,8 +46,10 @@ export function SetupsPage({
             </p>
           )}
           <ImportSetup
+            key={code}
             team={team}
             withItems
+            asked={asked}
             onImported={([first]) => {
               navigate(scopedHref(team, "profiles", first?.id));
             }}

@@ -16,8 +16,9 @@ export function serverRoutes({
   checkStore,
   restart,
   log,
+  url,
 }: ApiDeps): Handlers<"health" | "mcp" | "changes" | Group<"server">> {
-  const mcp = mcpHandler(people, plugins, serverVersion, log);
+  const mcp = mcpHandler(people, plugins, serverVersion, log, url);
 
   return {
     health: () => {

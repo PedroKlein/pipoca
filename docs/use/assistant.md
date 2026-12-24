@@ -14,6 +14,7 @@ Each person has one assistant: a [Project](projects.md) of their own with no rep
 - Its coordinator runs on the plugin's own Profile, with Pi's `read`, `grep`, `find` and `ls` but no shell or file writes, and does one-shot actions itself.
 - Its tools manage Sessions, Environments, Profiles and Projects through the same routes as the web UI.
 - For work you'll iterate on, such as building a Profile or a plugin, it starts a thread with all of Pi's tools in an empty workspace of its own. The thread builds the Profile or plugin as a folder in its workspace, then installs it with `install_profile` or `install_plugin`.
+- It reads a [setup](profiles.md#profiles-from-a-repository) someone shares as a repository and says what is in it and what runs code, what is newer in one you imported, and what a plugin's update changes. Then it opens the import or export page with things picked. You press the button: it has no tool that imports, exports or updates them ([ADR 0091](../adr/0091-setup-repositories.md)).
 - It never sees secret values, runner keys or what a Profile's MCP servers hold.
 
 When it starts or opens something, a wide screen goes there, a phone shows a notice with an **Open** button, and the chat keeps a card for it. When the assistant starts fresh, its earlier conversations stay listed behind **Earlier conversations** on the home screen and under the Assistant entry. **Start a Session in a folder instead** switches the home screen back to starting Sessions, and your browser remembers which you used last.
@@ -34,4 +35,4 @@ The same tools are served over MCP at `/api/mcp`, so Pi or another MCP client on
 claude mcp add --transport http pipoca https://pipoca.example/api/mcp --header "Authorization: Bearer pcm_..."
 ```
 
-A client acts as the user who made its token, and asking before risky tools is up to the client. Revoking the token cuts it off at once. The endpoint answers each request with one JSON reply and opens no event stream.
+A tool that opens a page gives the client a link to it. A client acts as the user who made its token, and asking before risky tools is up to the client. Revoking the token cuts it off at once. The endpoint answers each request with one JSON reply and opens no event stream.

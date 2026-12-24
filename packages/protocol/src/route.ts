@@ -62,10 +62,11 @@ export interface RouteToolSpec {
     readonly text: (input: Input, found: unknown) => string;
   };
   // What the model sees of a successful reply's body.
-  readonly result?: (body: unknown) => unknown;
+  readonly result?: (body: unknown, input: Input) => unknown;
   // What to open for the person after a successful call.
   readonly opens?: (
     body: unknown,
+    input: Input,
   ) => { readonly route: string; readonly label: string } | undefined;
   // Only plugins call it, never the model or an MCP client.
   readonly internal?: boolean;

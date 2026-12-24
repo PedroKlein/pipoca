@@ -8,6 +8,7 @@ import {
   type Setup,
   type SetupFile,
   type SetupItem,
+  type SetupPicks,
   type SetupProfile,
 } from "@pipoca/protocol";
 import {
@@ -30,7 +31,7 @@ import {
   Section,
   TextInput,
 } from "@pipoca/ui";
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useEffect, useState } from "react";
 import { request } from "../../data/client";
 import { useAction } from "../../data/hooks";
 import { href, scopedHref } from "../../router";
@@ -76,11 +77,14 @@ interface Reading {
 export function ImportSetup({
   team = false,
   withItems = false,
+  asked,
   onImported,
 }: {
   readonly team?: boolean;
   // Whether the page also sets up what plugins keep, such as routines.
   readonly withItems?: boolean;
+  // The repository a link opens the page on, and the Profiles to have picked.
+  readonly asked?: SetupPicks | undefined;
   // The Profiles made, with the picked ones first.
   readonly onImported: (made: readonly Profile[]) => void;
 }): ReactElement {
@@ -114,6 +118,15 @@ export function ImportSetup({
     });
   });
 
+  const [askedFor] = useState(looked === undefined ? asked?.url : undefined);
+  const { run } = look;
+
+  useEffect(() => {
+    if (askedFor !== undefined) {
+      void run(askedFor);
+    }
+  }, [askedFor, run]);
+
   return (
     <>
       <form
@@ -137,6 +150,7 @@ export function ImportSetup({
             id="setup-repository"
             name="url"
             required
+            defaultValue={asked?.url}
             placeholder="https://github.com/me/pipoca-setup"
             aria-describedby="setup-repository-hint"
             className="min-w-60 flex-1"
@@ -169,13 +183,16 @@ export function ImportSetup({
         </span>
         <ErrorText size="caption">{look.error}</ErrorText>
       </form>
-      {withItems && !looked && !look.pending && <Updates team={team} />}
+      {withItems && !asked && !looked && !look.pending && (
+        <Updates team={team} />
+      )}
       {looked && (
         <Review
           key={`${looked.url} ${looked.setup.commit}`}
           looked={looked}
           team={team}
           items={withItems ? looked.setup.items : []}
+          asked={looked.url === asked?.url ? asked.picks : []}
           onImported={(made) => {
             if (withItems && looked.setup.items.length > 0) {
               setLooked({
@@ -203,16 +220,26 @@ function Review({
   looked,
   team,
   items,
+  asked,
   onImported,
   onCancel,
 }: {
   readonly looked: Looked;
   readonly team: boolean;
   readonly items: readonly SetupItem[];
+  // The paths of the Profiles to start with picked.
+  readonly asked: readonly string[];
   readonly onImported: (made: ApiReply<"setups.import">) => void;
   readonly onCancel: () => void;
 }): ReactElement {
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [picked, setPicked] = useState<ReadonlySet<string>>(
+    () =>
+      new Set(
+        looked.setup.profiles.flatMap(({ path, problem }) =>
+          problem === null && asked.includes(path) ? [path] : [],
+        ),
+      ),
+  );
 
   const [versions, setVersions] = useState<Readonly<Record<string, string>>>(
     {},

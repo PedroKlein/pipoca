@@ -87,6 +87,7 @@ export function profileSummary(profile: Profile): Record<string, unknown> {
     name: profile.name,
     description: profile.description,
     isDefault: profile.isDefault,
+    ...(profile.source !== null && { importedFrom: profile.source.url }),
     shared: profile.ownerId === null,
     buildsOn: profile.buildsOn,
   };
@@ -105,6 +106,7 @@ export function pluginSummary(plugin: PluginInfo): Record<string, unknown> {
     source: plugin.source,
     state: plugin.state,
     turnedOn: plugin.turnedOn,
+    ...(plugin.updateAvailable === true && { updateAvailable: true }),
     ...(plugin.error !== undefined && { error: plugin.error }),
     ...(plugin.installedFrom !== undefined && {
       installedFrom: plugin.installedFrom.url,

@@ -2,6 +2,7 @@ import type { PluginHost } from "@pipoca/pluginhost";
 import { fieldsOf } from "@pipoca/plugins/host";
 import type { Log } from "@pipoca/protocol";
 import type { People } from "@pipoca/people";
+import { originOf } from "./server/http/origin";
 import { errorReply } from "./server/http/replies";
 
 // Pipoca's route tools over MCP's streamable HTTP transport (ADR 0035):
@@ -23,10 +24,12 @@ export function mcpHandler(
   plugins: PluginHost,
   serverVersion: string,
   log: Log,
+  address?: URL,
 ): (request: Request) => Promise<Response> {
   const answer = async (
     { method, params }: Message,
     userId: string,
+    origin: string,
   ): Promise<unknown> => {
     switch (method) {
       case "initialize": {
@@ -72,7 +75,17 @@ export function mcpHandler(
         log("mcp tool called", { tool: name, isError: result.isError });
 
         return {
-          content: [{ type: "text", text: result.text }],
+          content: [
+            { type: "text", text: result.text },
+            ...(result.opened
+              ? [
+                  {
+                    type: "text",
+                    text: `A link for the user, to ${result.opened.label}: ${origin}/#${result.opened.route}`,
+                  },
+                ]
+              : []),
+          ],
           isError: result.isError,
         };
       }
@@ -137,7 +150,7 @@ export function mcpHandler(
       return Response.json({
         jsonrpc: "2.0",
         id: message.id,
-        result: await answer(message, user.id),
+        result: await answer(message, user.id, originOf(request, address)),
       });
     } catch (error) {
       if (error instanceof RpcError) {

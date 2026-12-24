@@ -782,7 +782,7 @@ test("installs a folder as a new Profile once asked, leaving out what isn't the 
   expect(profile).toBeDefined();
 
   expect(transcriptOf(events)).toContain(
-    `"opened":{"kind":"open","route":"profiles/${profile?.id ?? ""}","label":"dotfiles"}`,
+    `"opened":{"kind":"open","route":"settings/profiles/${profile?.id ?? ""}","label":"dotfiles"}`,
   );
 
   const files = JSON.stringify(

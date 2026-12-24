@@ -279,7 +279,8 @@ export async function runRouteTool(
   api: Api,
   open: (action: UiAction) => void,
 ): Promise<ToolResult> {
-  const { method, path, body } = found.request(fieldsOf(input));
+  const fields = fieldsOf(input);
+  const { method, path, body } = found.request(fields);
   const base = baseOf(found);
 
   const url = routeUrl(found.plugin === undefined ? path : base + path, base);
@@ -325,7 +326,7 @@ export async function runRouteTool(
   }
 
   try {
-    const opens = found.opens?.(parsed);
+    const opens = found.opens?.(parsed, fields);
 
     const opened: UiAction | undefined =
       opens !== undefined && appRoute.test(opens.route)
@@ -344,7 +345,9 @@ export async function runRouteTool(
     }
 
     return {
-      text: JSON.stringify(found.result ? found.result(parsed) : parsed),
+      text: JSON.stringify(
+        found.result ? found.result(parsed, fields) : parsed,
+      ),
       isError: false,
       ...(opened && { opened }),
     };

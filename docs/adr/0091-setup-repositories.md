@@ -126,7 +126,7 @@ The assistant helps with all of this and confirms none of it. Its tools can:
 
 - read a repository and say what is in it, what runs code and how it differs from what the person has
 - say what has an update, and what changes
-- open the import, export or update page with things already picked
+- open the import, export or update page with things already picked. The import page then looks inside the repository, which runs nothing
 
 **The person presses the button on that page.** The assistant has no tool that imports, exports, updates, installs a plugin or allows an install script. A permission card ([ADR 0050](0050-assistant-permission-prompts.md)) can't show every file, and can be allowed for the rest of a Session. An MCP client gets a link to the page.
 

@@ -37,7 +37,11 @@ import type {
   Session,
 } from "@pipoca/protocol";
 import { until } from "@pipoca/testing/until";
-import { protocolVersion, versionHeader } from "@pipoca/protocol";
+import {
+  protocolVersion,
+  setupPicksCode,
+  versionHeader,
+} from "@pipoca/protocol";
 import { installedPlugins } from "./installed";
 import { serve } from "./serve";
 import { type GitHost, gitHost } from "./testdata/git-host";
@@ -4124,7 +4128,7 @@ test("offers what is newer in a repository people imported from", async () => {
   await openSettings("Import and export");
 
   const from = page.getByRole("region", {
-    name: "From mara/setup",
+    name: `From ${url}`,
   });
 
   await from.getByText("until you take it").waitFor();
@@ -4153,6 +4157,89 @@ test("offers what is newer in a repository people imported from", async () => {
     .click();
 
   await from.getByText("This is the newest version.").waitFor();
+}, 30_000);
+
+test("a link opens the import and export pages with things picked, and does no more", async () => {
+  const folder = join(root, "shared", "mara", "linked");
+  const url = `https://localhost:${String(setupHost.port)}/mara/linked`;
+
+  await Bun.write(
+    join(folder, "pipoca.json"),
+    JSON.stringify({
+      profiles: [
+        { name: "Linked one", path: "one" },
+        { name: "Linked two", path: "two" },
+      ],
+    }),
+  );
+
+  await Bun.write(join(folder, "one/AGENTS.md"), "One.");
+  await Bun.write(join(folder, "two/AGENTS.md"), "Two.");
+  await $`git init -q ${folder}`.quiet();
+  await $`git -C ${folder} add -A`.quiet();
+
+  await $`git -C ${folder} -c user.name=T -c user.email=t@t -c commit.gpgsign=false commit -qm setup`.quiet();
+
+  await page.goto(server.url.href);
+
+  await page.goto(
+    new URL(
+      `/#settings/import/look/${setupPicksCode({ url, picks: ["two", "gone"] })}`,
+      server.url,
+    ).href,
+  );
+
+  const listed = page.getByRole("list", { name: "Profiles in the setup" });
+
+  await listed.waitFor();
+
+  expect(
+    await listed.getByRole("checkbox", { name: "Linked two" }).isChecked(),
+  ).toBe(true);
+
+  expect(
+    await listed.getByRole("checkbox", { name: "Linked one" }).isChecked(),
+  ).toBe(false);
+
+  await page.getByText("1 picked").waitFor();
+
+  const profiles = await page.request.get(
+    new URL("/api/profiles", server.url).href,
+  );
+
+  expect(await profiles.text()).not.toContain("Linked two");
+
+  const { id } = (await posted("/api/profiles", { name: "Handed over" })) as {
+    readonly id: string;
+  };
+
+  await posted(`/api/profiles/${id}/files`, {
+    files: { "AGENTS.md": btoa("Hand it over.") },
+  });
+
+  await page.goto(
+    new URL(
+      `/#settings/import/export/${setupPicksCode({ url, picks: [`profiles/${id}`] })}`,
+      server.url,
+    ).href,
+  );
+
+  const handed = page.getByRole("checkbox", { name: "Handed over" });
+
+  await handed.waitFor();
+  expect(await handed.isChecked()).toBe(true);
+  expect(await page.getByLabel("Repository").inputValue()).toBe(url);
+  await page.getByText("A link picked these").waitFor();
+  await page.getByRole("checkbox", { name: "Greeter" }).check();
+  await page.getByRole("link", { name: "Import", exact: true }).click();
+  await page.getByRole("link", { name: "Export", exact: true }).click();
+  await handed.waitFor();
+  expect(await handed.isChecked()).toBe(false);
+  expect(await page.getByLabel("Repository").inputValue()).toBe("");
+
+  expect((await $`git -C ${folder} rev-list --count HEAD`.text()).trim()).toBe(
+    "1",
+  );
 }, 30_000);
 
 test("shows what a plugin's update changes before taking it", async () => {
