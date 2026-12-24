@@ -1686,8 +1686,9 @@ test.each([
 
     await fake.waitFor(
       () =>
-        fake.events.at(-1)?.type === "status" &&
-        roles(fake.lines).at(-1) === "assistant",
+        fake.events.findLast(
+          ({ type }) => type === "queue" || type === "status",
+        )?.type === "status" && roles(fake.lines).at(-1) === "assistant",
     );
 
     await hosted.stop();
