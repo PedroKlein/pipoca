@@ -5786,7 +5786,10 @@ test("opens team Projects in the team's area, wherever the link came from", asyn
   await page
     .getByRole("navigation", { name: "Team" })
     .getByRole("link", { name: /^Projects\s*1$/ })
-    .waitFor();
+    .click();
+
+  await page.waitForURL("**/#team/plugin/projects/projects");
+  await page.getByRole("heading", { name: "Team Projects" }).waitFor();
 
   await page.getByRole("button", { name: /^Concur Infra Automation/ }).click();
 
