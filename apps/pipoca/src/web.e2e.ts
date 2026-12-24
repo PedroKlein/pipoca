@@ -215,6 +215,15 @@ export const web = defineWeb(vault, {
 `,
   );
 
+  await mkdir(join(root, "config"));
+
+  await writeFile(
+    join(root, "config", "pipoca.json"),
+    JSON.stringify({
+      plugins: { slack: { personal: true }, email: { personal: true } },
+    }),
+  );
+
   const logs: string[] = [];
 
   server = serve({

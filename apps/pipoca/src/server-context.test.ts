@@ -416,3 +416,40 @@ test("turns a plugin on by default on a team server as its definition says", asy
     { id: "by-never", state: "off" },
   ]);
 });
+
+test("a plugin that is off by default is on where it has settings, unless turned off", async () => {
+  const state = async (
+    config: Readonly<Record<string, unknown>>,
+  ): Promise<string | undefined> => {
+    const configDir = await mkdtemp(join(tmpdir(), "pipoca-config-"));
+    await writeFile(join(configDir, "pipoca.json"), JSON.stringify(config));
+
+    const started = testServer({
+      configDir,
+      builtIns: false,
+      definitions: [
+        definePlugin({
+          id: "chat",
+          title: "Chat",
+          description: "",
+          defaultOn: "never",
+        }),
+      ],
+    });
+
+    const [chat] = await json<PluginInfo[]>(started.api("/api/plugins"));
+    await started.close();
+    await rm(configDir, { recursive: true });
+
+    return chat?.state;
+  };
+
+  const used = { chat: { bots: [{ name: "team" }] } };
+
+  expect(await state({})).toBe("off");
+  expect(await state(used)).toBe("on");
+
+  expect(await state({ ...used, plugins: { chat: { personal: false } } })).toBe(
+    "off",
+  );
+});

@@ -62,7 +62,7 @@ export const greeter = definePlugin({
 - `checks` declares checks a routine's trigger can use by name, each a `title`, a `script` that returns true or false and optional TypeBox `settings`, made with `check()`. The script sees `event`, `earlier` and `settings`, and runs in the routines plugin's sandbox.
 - `requires` lists the plugins it can't run without. They start first, and it fails while one is off. Turning one of them off turns this plugin off too, after a confirm. List only plugins most of it breaks without: one it merely listens to or acts through shows as "works with" by itself ([ADR 0077](../adr/0077-plugin-dependencies.md)).
 - `modelCredentials: true` says its Session part keeps the Session's model and MCP logins with `provide.modelCredentials`. Only one plugin on a server may say so: another that does fails at start, and a Session part that keeps them without it fails.
-- `defaultOn` says whether a built-in plugin starts on: `always`, `solo`, `team` or `never`.
+- `defaultOn` says whether a built-in plugin starts on: `always`, `solo`, `team` or `never`. One that is `never` on still starts when its key in `pipoca.json` has settings.
 
 ## Rules every plugin follows
 

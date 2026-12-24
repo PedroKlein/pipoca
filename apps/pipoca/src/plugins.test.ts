@@ -999,7 +999,7 @@ test("shows the plugins one works with, from the events it listens to", async ()
   });
 
   expect(await (await server.api("/api/plugins")).json()).toMatchObject([
-    { id: "sender" },
+    { id: "sender", events: ["Sent"] },
     { id: "hearer", worksWith: [{ plugin: "sender", through: ["events"] }] },
     { id: "quiet" },
   ]);

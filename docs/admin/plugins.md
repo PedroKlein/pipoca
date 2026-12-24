@@ -20,8 +20,8 @@ Everything past Pipoca's small kernel is a plugin, the built-in ones included ([
 | `routines`   | Routines on a schedule, an event or a webhook, and wake-ups. Requires `subagents`.          | Yes                    |
 | `artifacts`  | Pages, documents and pictures Pi publishes, with versions and comments, shown in a sandbox. | Yes                    |
 | `files`      | What Pi makes in `outputs/` and the files people give a Session, kept on the server.        | Yes                    |
-| `slack`      | Slack messages as routine triggers, and posts and thread replies from Sessions.             | Yes                    |
-| `email`      | Mail as routine triggers, and mail from Sessions.                                           | Yes                    |
+| `slack`      | Slack messages as routine triggers, and posts and thread replies from Sessions.             | Once it has a bot      |
+| `email`      | Mail as routine triggers, and mail from Sessions.                                           | Once it has a mailbox  |
 | `models`     | Model aliases per Environment, with fallbacks when a model fails.                           | Yes                    |
 | `logins`     | Model and MCP logins kept on the server, and the proxy for the team's keys.                 | Yes                    |
 | `usage`      | Token use and cost in each Session's header, and team spend, budgets and the audit log.     | Yes                    |
@@ -38,10 +38,10 @@ Each plugin's card on the Plugins page shows what it needs, what needs it and th
 The switches on the Plugins page and in server setup's Plugins step write `plugins` in `pipoca.json`, and take effect when the server next starts:
 
 ```json
-{ "plugins": { "slack": { "personal": false }, "routines": { "team": true } } }
+{ "plugins": { "slack": { "personal": true }, "routines": { "team": true } } }
 ```
 
-`personal` turns a plugin on or off, and `team` turns it on or off in team work. A plugin left out keeps its default: built-in plugins on, installed ones off, `local` only on a solo install and `oidc` only on a team server. In team work, built-in plugins start on and installed ones off; admins change that in Team setup's **Plugins in team work**. When the locked config file sets `plugins`, no switch changes from the page.
+`personal` turns a plugin on or off, and `team` turns it on or off in team work. A plugin left out keeps its default: built-in plugins on, installed ones off, `local` only on a solo install, `oidc` only on a team server, and `slack` and `email` only when `pipoca.json` or the locked config file has settings for them. In team work, built-in plugins start on and installed ones off; admins change that in Team setup's **Plugins in team work**. When the locked config file sets `plugins`, no switch changes from the page.
 
 A plugin whose tables another version of it made fails to start and keeps its data. **Reset data**, next to the reason on the Plugins page, drops its tables, makes them again empty and starts it.
 

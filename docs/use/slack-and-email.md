@@ -5,7 +5,7 @@ sidebar:
   order: 10
 ---
 
-The `slack` and `email` plugins turn messages into [routine](routines.md) triggers, and let Sessions write back ([ADR 0062](../adr/0062-slack-and-email.md)). Admins add bots and mailboxes in Settings > Integrations.
+The `slack` and `email` plugins turn messages into [routine](routines.md) triggers, and let Sessions write back ([ADR 0062](../adr/0062-slack-and-email.md)). Both are off until an admin turns them on in Settings > Plugins, or in the Plugins step of server setup, and restarts the server. Admins then add bots and mailboxes in Settings > Integrations.
 
 ## Slack
 

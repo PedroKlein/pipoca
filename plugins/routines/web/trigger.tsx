@@ -173,6 +173,11 @@ export function EventTrigger({
     }).value ?? [];
 
   const sources = sourcesOf(events, plugins);
+
+  const off = plugins.filter(
+    ({ state, events: sent }) => state === "off" && sent !== undefined,
+  );
+
   const type = stringOf(made["event"]);
   const source = sources.find(({ plugin }) => plugin === pluginOf(type));
   const event = events.find((each) => each.type === type);
@@ -230,6 +235,13 @@ export function EventTrigger({
             <p className="text-label text-fg-dim">
               Each comes from a plugin that declared its events and their
               fields.
+              {off.length > 0 &&
+                ` Turned off on this server: ${off
+                  .map(
+                    ({ title, events: sent = [] }) =>
+                      `${title} (${sent.join(", ")})`,
+                  )
+                  .join(", ")}. An admin turns plugins on in Settings.`}
             </p>
           </div>
           {source !== undefined && (

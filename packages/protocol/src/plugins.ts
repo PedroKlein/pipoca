@@ -91,6 +91,8 @@ export const pluginInfo = Type.Object({
       }),
     ),
   ),
+  // The titles of the events it sends, on or off.
+  events: Type.Optional(strings),
   error: Type.Optional(Type.String()),
   // It failed because its tables can't be used, which resetting its data
   // fixes (ADR 0068).
