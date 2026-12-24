@@ -1,11 +1,24 @@
-import { Forbidden } from "@pipoca/plugins";
-import type { ImportSetup, Owner, SetupPlugin } from "@pipoca/protocol";
+import { readdir } from "node:fs/promises";
+import { join, relative } from "node:path";
+import { Forbidden, isHttpError, type Sharing } from "@pipoca/plugins";
+import {
+  errorText,
+  type ImportSetup,
+  type Log,
+  type Owner,
+  type SetupFile,
+  type SetupItem,
+  type SetupPlugin,
+} from "@pipoca/protocol";
 import {
   type Clone,
   InvalidRepository,
+  itemsIn,
   type ListedPlugin,
   manifestFound,
   pluginsIn,
+  readable,
+  refuseLinks,
   repositoryFile,
   repositoryFolder,
 } from "@pipoca/repositories";
@@ -74,6 +87,7 @@ export function setupRoutes({
         plugins: await Promise.all(
           pluginsIn(dir).map(async (each) => pluginListed(dir, each)),
         ),
+        items: await itemsListed(dir, plugins.sharing, log),
       })),
     "setups.plugin": async ({ query: { url, path, commit }, caller }) =>
       open(
@@ -128,7 +142,7 @@ export function setupRoutes({
       log("setup imported", {
         commit,
         team,
-        profiles: made.map(({ id }) => id),
+        profiles: made.map(({ profile }) => profile.id),
       });
 
       return [...made];
@@ -170,6 +184,132 @@ async function pluginListed(
 
     throw error;
   }
+}
+
+// Items are small, and the page gets all their text at once.
+const maxItemFiles = 100;
+const maxItemsBytes = 5 * 1024 * 1024;
+
+async function itemsListed(
+  dir: string,
+  sharingOf: (plugin: string) => Sharing | undefined,
+  log: Log,
+): Promise<SetupItem[]> {
+  const items: SetupItem[] = [];
+  let bytes = 0;
+
+  for (const listed of itemsIn(dir)) {
+    const item = { ...listed, files: [], found: null, problem: null };
+
+    try {
+      const files = await itemFiles(dir, listed.path);
+
+      bytes += files.reduce((sum, { text }) => sum + text.length, 0);
+
+      if (bytes > maxItemsBytes) {
+        throw new InvalidRepository("the setup's items hold too much to show");
+      }
+
+      items.push({
+        ...item,
+        files,
+        ...itemRead(sharingOf(listed.plugin), files, (error) => {
+          log("setup item not read", {
+            plugin: listed.plugin,
+            error: errorText(error),
+          });
+        }),
+      });
+    } catch (error) {
+      if (!(error instanceof InvalidRepository)) {
+        throw error;
+      }
+
+      items.push({ ...item, problem: error.message });
+    }
+  }
+
+  return items;
+}
+
+// What the item's plugin says of it, which nothing but a refusal of its own
+// may explain, since other errors describe this server.
+function itemRead(
+  sharing: Sharing | undefined,
+  files: readonly SetupFile[],
+  failed: (error: unknown) => void,
+): Partial<Pick<SetupItem, "found" | "problem">> {
+  if (sharing === undefined) {
+    return {};
+  }
+
+  try {
+    const {
+      summary,
+      also = [],
+      runsCode = false,
+      missing = [],
+      profiles = [],
+      value,
+    } = sharing.read(
+      Object.fromEntries(files.map(({ path, text }) => [path, text])),
+    );
+
+    return {
+      found: {
+        summary,
+        also: [...also],
+        runsCode,
+        missing: [...missing],
+        profiles: [...profiles],
+        value: JSON.parse(JSON.stringify(value)) as unknown,
+      },
+    };
+  } catch (error) {
+    if (isHttpError(error)) {
+      return { problem: error.message };
+    }
+
+    failed(error);
+
+    return { problem: "its plugin couldn’t read it" };
+  }
+}
+
+// Every file of the item's folder. What the page would show another way than
+// the plugin reads it is refused.
+async function itemFiles(dir: string, path: string): Promise<SetupFile[]> {
+  const folder = repositoryFolder(dir, path);
+
+  await refuseLinks(folder);
+
+  const entries = await readdir(folder, {
+    recursive: true,
+    withFileTypes: true,
+  });
+
+  const paths = entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(folder, join(entry.parentPath, entry.name)))
+    .sort();
+
+  if (paths.length > maxItemFiles) {
+    throw new InvalidRepository(
+      `it has more than ${String(maxItemFiles)} files`,
+    );
+  }
+
+  return paths.map((file) => {
+    const text = repositoryFile(folder, file);
+
+    if (readable(Buffer.from(text)) !== text) {
+      throw new InvalidRepository(
+        `${file} is too long to show, or holds text no page can show`,
+      );
+    }
+
+    return { path: file, text };
+  });
 }
 
 function readmeIn(dir: string): string | null {

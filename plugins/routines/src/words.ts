@@ -1,10 +1,14 @@
 import type { DeclaredEvent } from "@pipoca/protocol";
-import type { Run } from "../src/model";
-import type { Condition, Routine, Trigger } from "../src/routine";
+import type { Run } from "./model";
+import type { Condition, Routine, Trigger } from "./routine";
 
 // The event a run that ends publishes, and how deep a chain goes (ADR 0075).
 export const runEnded = "routines.run_ended";
 export const maxDepth = 5;
+
+// What a shared routine or a starter has in place of a person's own
+// repository. The form asks to replace it before it saves.
+export const anyRepository = "owner/name";
 
 const endedOutcomes: readonly string[] = [
   "ok",
@@ -228,6 +232,81 @@ export function whenWords(
     .join(", or ");
 }
 
+// What a routine does that its sentence leaves out, for someone about to save
+// one they didn't write.
+export function alsoWords(
+  { when = [], do: work, limits = {}, ...routine }: Partial<Routine>,
+  titleOf: (name: string) => string,
+  events: readonly DeclaredEvent[],
+): readonly string[] {
+  const { maxRunning, timeLimit, retries, stopAfter } = limits;
+
+  return [
+    ...when.slice(1).map((each) => {
+      const words = triggerWords(each, titleOf, events);
+
+      return `starts ${words.slice(0, 1).toLowerCase()}${words.slice(1)}`;
+    }),
+    ...when.flatMap(triggerExtras),
+    ...(work?.kind === "session" ? startWords(work) : []),
+    ...(work?.kind === "session" && work.model !== undefined
+      ? [`uses the model ${work.model}`]
+      : []),
+    ...Object.entries(routine.actions ?? {}).map(([name, limit]) =>
+      typeof limit === "object" && limit.approve === true
+        ? `may ask you to approve up to ${String(limit.max)} ${name} a run`
+        : `may do up to ${String(typeof limit === "object" ? limit.max : limit)} ${name} a run without asking`,
+    ),
+    ...(routine.proposes === "never" ? ["its runs write directly"] : []),
+    ...(routine.coordinator === true
+      ? ["coordinates its group and starts the group's runs"]
+      : []),
+    ...(maxRunning === undefined
+      ? []
+      : [`runs up to ${String(maxRunning)} at once`]),
+    ...(timeLimit === undefined ? [] : [`lets a run take ${timeLimit}`]),
+    ...(retries === undefined
+      ? []
+      : [`tries a failed run ${String(retries)} more times`]),
+    ...(stopAfter === undefined ? [] : [`stops after ${stopAfter}`]),
+  ];
+}
+
+function triggerExtras(each: Trigger): readonly string[] {
+  const check = "check" in each ? each.check : undefined;
+
+  return [
+    ...(each.kind === "watch"
+      ? [`fetches ${each.url} every ${each.every}`]
+      : []),
+    ...(check === undefined
+      ? []
+      : [
+          typeof check === "string"
+            ? "runs a script on each event before it starts"
+            : `checks each event with ${check.use}`,
+        ]),
+    ...("collect" in each
+      ? ["gathers events and starts once for all of them"]
+      : []),
+    ...(each.windows === undefined ? [] : ["starts only at set times"]),
+    ...startWords(each),
+  ];
+}
+
+function startWords({
+  agent,
+  workflow,
+}: {
+  readonly agent?: string;
+  readonly workflow?: string;
+}): readonly string[] {
+  return [
+    ...(agent === undefined ? [] : [`starts the agent ${agent}`]),
+    ...(workflow === undefined ? [] : [`starts the workflow ${workflow}`]),
+  ];
+}
+
 function repositoryName(repository: string): string {
   return repository.replace(/^https?:\/\/[^/]+\//, "").replace(/\.git$/, "");
 }
@@ -264,19 +343,6 @@ export function placeWords(routine: Routine): string {
         : "the event's repository";
     }
   }
-}
-
-// A time near now as its weekday and time, others with their date.
-export function shortTime(iso: string): string {
-  const at = new Date(iso);
-  const near = Math.abs(at.getTime() - Date.now()) < 6 * 24 * 3600 * 1000;
-
-  return at.toLocaleString(
-    undefined,
-    near
-      ? { weekday: "short", hour: "2-digit", minute: "2-digit" }
-      : { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" },
-  );
 }
 
 export function outputTypeWords(

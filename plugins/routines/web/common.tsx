@@ -81,3 +81,16 @@ export function useEnvironments(
     { topics: ["environments"] },
   ).value;
 }
+
+// A time near now as its weekday and time, others with their date.
+export function shortTime(iso: string): string {
+  const at = new Date(iso);
+  const near = Math.abs(at.getTime() - Date.now()) < 6 * 24 * 3600 * 1000;
+
+  return at.toLocaleString(
+    undefined,
+    near
+      ? { weekday: "short", hour: "2-digit", minute: "2-digit" }
+      : { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" },
+  );
+}

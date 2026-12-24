@@ -7,6 +7,7 @@ import {
   type RunsCode,
   type Setup,
   type SetupFile,
+  type SetupItem,
   type SetupProfile,
 } from "@pipoca/protocol";
 import {
@@ -38,6 +39,7 @@ import { renderMarkdown } from "../../session/chat/render-markdown";
 import { holds } from "../../setup/pi-setup";
 import { pickedOf } from "../../setup/profile-import";
 import { Files } from "./files";
+import { SetupItems } from "./items";
 import { repositoryName, SetupPlugins } from "./plugins";
 import { NothingListed } from "../profiles/nothing-listed";
 import { nameOf } from "../profiles/packages";
@@ -49,6 +51,19 @@ interface Looked {
   readonly setup: Setup;
   // What each Profile holds in a few words, by its path.
   readonly summaries: ReadonlyMap<string, string>;
+  // The Profiles brought from it so far, by their paths there.
+  readonly brought: ReadonlyMap<string, Profile>;
+}
+
+// The setup someone left to fill in a plugin's form, for when they come back.
+let left: (Looked & { readonly team: boolean }) | undefined;
+
+function takeLeft(team: boolean): Looked | undefined {
+  const taken = left?.team === team ? left : undefined;
+
+  left = undefined;
+
+  return taken;
 }
 
 interface Reading {
@@ -65,6 +80,7 @@ export function ImportPage({
   const review = (
     <ImportSetup
       team={team}
+      withItems
       onImported={([first]) => {
         navigate(scopedHref(team, "profiles", first?.id));
       }}
@@ -93,13 +109,18 @@ export function ImportPage({
 // every file and all the code in it (ADR 0091).
 export function ImportSetup({
   team = false,
+  withItems = false,
   onImported,
 }: {
   readonly team?: boolean;
+  // Whether the page also sets up what plugins keep, such as routines.
+  readonly withItems?: boolean;
   // The Profiles made, with the picked ones first.
   readonly onImported: (made: readonly Profile[]) => void;
 }): ReactElement {
-  const [looked, setLooked] = useState<Looked>();
+  const [looked, setLooked] = useState(() =>
+    withItems ? takeLeft(team) : undefined,
+  );
 
   const look = useAction(async (from: string | File) => {
     setLooked(undefined);
@@ -121,6 +142,7 @@ export function ImportSetup({
       name: typeof from === "string" ? repositoryName(url) : from.name,
       setup,
       summaries: await summariesOf(setup),
+      brought: new Map(),
     });
   });
 
@@ -184,9 +206,20 @@ export function ImportSetup({
           key={`${looked.url} ${looked.setup.commit}`}
           looked={looked}
           team={team}
+          items={withItems ? looked.setup.items : []}
           onImported={(made) => {
-            setLooked(undefined);
-            onImported(made);
+            if (withItems && looked.setup.items.length > 0) {
+              setLooked({
+                ...looked,
+                brought: new Map([
+                  ...looked.brought,
+                  ...made.map(({ path, profile }) => [path, profile] as const),
+                ]),
+              });
+            } else {
+              setLooked(undefined);
+              onImported(made.map(({ profile }) => profile));
+            }
           }}
           onCancel={() => {
             setLooked(undefined);
@@ -198,14 +231,16 @@ export function ImportSetup({
 }
 
 function Review({
-  looked: { url, name, setup, summaries },
+  looked,
   team,
+  items,
   onImported,
   onCancel,
 }: {
   readonly looked: Looked;
   readonly team: boolean;
-  readonly onImported: (made: readonly Profile[]) => void;
+  readonly items: readonly SetupItem[];
+  readonly onImported: (made: ApiReply<"setups.import">) => void;
   readonly onCancel: () => void;
 }): ReactElement {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -216,6 +251,7 @@ function Review({
 
   const [reading, setReading] = useState<Reading>();
 
+  const { url, name, setup, summaries, brought } = looked;
   const { profiles, plugins, commit, readme } = setup;
   const coming = withThoseUnder(profiles, picked);
   const intro = introOf(readme ?? "");
@@ -226,6 +262,8 @@ function Review({
         body: { url, commit, profiles: [...picked], team, versions },
       }),
     );
+
+    setPicked(new Set());
   });
 
   const toggle = (path: string): void => {
@@ -268,10 +306,16 @@ function Review({
           </Button>
         )}
       </Card>
-      {profiles.length + plugins.length === 0 && (
+      {profiles.length + plugins.length + setup.items.length === 0 && (
         <div className="mt-6">
           <NothingListed found={setup.found} />
         </div>
+      )}
+      {setup.items.length > items.length && (
+        <p className="mt-6 text-label text-fg-dim">
+          It also has {setup.items.map((item) => item.name).join(", ")}, which
+          you set up later in Settings, Import.
+        </p>
       )}
       {profiles.length > 0 && (
         <Section
@@ -289,6 +333,8 @@ function Review({
                 profile={profile}
                 summary={summaries.get(profile.path) ?? ""}
                 under={profiles.find(({ path }) => path === profile.buildsOn)}
+                brought={brought.get(profile.path)}
+                team={team}
                 picked={picked.has(profile.path)}
                 onPick={() => {
                   toggle(profile.path);
@@ -350,6 +396,21 @@ function Review({
           </div>
         </>
       )}
+      {items.length > 0 && (
+        <SetupItems
+          items={items}
+          profiles={profiles}
+          brought={brought}
+          url={url}
+          team={team}
+          onLeave={() => {
+            left = { ...looked, team };
+          }}
+          onRead={(title, files) => {
+            setReading({ title, files });
+          }}
+        />
+      )}
       {plugins.length > 0 && (
         <SetupPlugins plugins={plugins} url={url} commit={commit} />
       )}
@@ -382,6 +443,8 @@ function ProfileRow({
   profile: { name, runs, problem },
   summary,
   under,
+  brought,
+  team,
   picked,
   onPick,
   onRead,
@@ -389,6 +452,9 @@ function ProfileRow({
   readonly profile: SetupProfile;
   readonly summary: string;
   readonly under: SetupProfile | undefined;
+  // What it became, once imported.
+  readonly brought: Profile | undefined;
+  readonly team: boolean;
   readonly picked: boolean;
   readonly onPick: () => void;
   readonly onRead: () => void;
@@ -403,6 +469,7 @@ function ProfileRow({
           label={
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
               {name}
+              {brought !== undefined && <Badge state="done">Imported</Badge>}
               {runs.some(({ kind }) => kind !== "unseen") && (
                 <Badge state="waiting">Runs code in Sessions</Badge>
               )}
@@ -424,6 +491,15 @@ function ProfileRow({
       >
         See files
       </Button>
+      {brought !== undefined && (
+        <a
+          href={scopedHref(team, "profiles", brought.id)}
+          aria-label={`Open ${brought.name}`}
+          className={buttonClass({})}
+        >
+          Open
+        </a>
+      )}
     </Row>
   );
 }

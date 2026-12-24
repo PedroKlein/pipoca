@@ -91,6 +91,37 @@ export function pluginsIn(dir: string): readonly ListedPlugin[] {
   return listed;
 }
 
+// Something of a plugin's that pipoca.json lists, which only that plugin can
+// read (ADR 0091).
+export interface ListedItem extends ManifestEntry {
+  readonly plugin: string;
+}
+
+export function itemsIn(dir: string): readonly ListedItem[] {
+  const listed = entriesIn(dir, "items").map(({ plugin, name, path }) => {
+    if (
+      typeof plugin !== "string" ||
+      typeof name !== "string" ||
+      name.trim() === "" ||
+      typeof path !== "string"
+    ) {
+      throw new InvalidRepository(
+        `each entry of items in ${manifestFile} needs a plugin, a name and a path`,
+      );
+    }
+
+    return { plugin, name: name.trim(), path: insidePath(path) };
+  });
+
+  if (new Set(listed.map(({ path }) => path)).size < listed.length) {
+    throw new InvalidRepository(
+      `items in ${manifestFile} lists the same path twice`,
+    );
+  }
+
+  return listed;
+}
+
 function entriesIn(
   dir: string,
   kind: string,

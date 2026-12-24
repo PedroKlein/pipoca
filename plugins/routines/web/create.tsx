@@ -45,6 +45,7 @@ import type {
   WouldFire,
 } from "../src/model";
 import { changes, type Scope, useEnvironments } from "./common";
+import { AlsoLine } from "./also";
 import { GroupPicker } from "./groups";
 import {
   chipClass,
@@ -1176,6 +1177,13 @@ function DraftCard({
               chip={chip}
             />
           </p>
+          {editing === undefined && (
+            <AlsoLine
+              routine={value}
+              titleOf={(other) => other}
+              events={events ?? []}
+            />
+          )}
           {open !== undefined && !picking && (
             <div className="flex flex-col gap-3 rounded-lg border border-line bg-panel p-4">
               <PartFields

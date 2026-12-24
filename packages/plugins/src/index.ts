@@ -113,6 +113,7 @@ export type {
   Waiting,
 } from "./questions";
 export type { Schedule, Scheduled } from "./schedule";
+export type { SharedItem, Sharing } from "./sharing";
 export {
   type AgentOptions,
   type AskQuestions,

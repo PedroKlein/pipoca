@@ -33,6 +33,7 @@ import type {
   Questions,
   ReplyPlace,
 } from "./questions";
+import type { Sharing } from "./sharing";
 import type { Schedule } from "./schedule";
 import type { Transcript } from "./transcript";
 
@@ -763,6 +764,8 @@ export interface Providers<P extends PluginDefinition = PluginDefinition> {
   // How a plugin that publishes events posts a question back where one of
   // them came from, and so hears its answer there.
   readonly replies: (place: ReplyPlace) => void;
+  // How what people make in the plugin is shared in setup repositories.
+  readonly sharing: (sharing: Sharing) => void;
   // How the plugin applies each action its definition declares.
   // A method, so a plugin's own handlers fit where any plugin's are taken.
   actions(handlers: ActionHandlers<P>): void;

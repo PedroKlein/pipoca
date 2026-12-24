@@ -117,6 +117,16 @@ export interface WebPart<P extends PluginDefinition = PluginDefinition> {
   >;
   readonly slots?: { readonly [K in keyof Slots]?: ComponentType<Slots[K]> };
   readonly sessionPath?: (session: Session) => string;
+  // Opens the plugin's own form to set up something from a setup repository,
+  // filled in with the value its server part read (ADR 0091). Profile gives
+  // the id of the Profile at a path of the repository, once the person has it.
+  readonly setUp?: (
+    value: unknown,
+    o: {
+      readonly team: boolean;
+      readonly profile: (path: string) => string | undefined;
+    },
+  ) => void;
   // Repositories New Session offers for what the person typed, such as the
   // ones on the git hosts they connected (ADR 0043), or for team work the
   // ones the team's bots reach.

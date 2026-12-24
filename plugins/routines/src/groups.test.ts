@@ -661,3 +661,99 @@ test("a group exports as one archive with its routines and the agents and workfl
 
   expect(again.status).toBe(400);
 });
+
+test("makes a group with all its routines, or none of it", async () => {
+  const t = await started();
+
+  const routine = {
+    title: "Nightly",
+    when: [{ kind: "schedule", cron: "0 2 * * *", timeZone: "UTC" }],
+    do: { ...work, workspace: { kind: "group" } },
+  };
+
+  const make = async (group: object, routines: object): Promise<Response> =>
+    t.as("ana").raw("groups", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "shop", group, routines }),
+    });
+
+  const refused = await make(
+    { title: "Shop", repositories: [] },
+    { nightly: routine },
+  );
+
+  expect(refused.status).toBe(400);
+  expect(await refused.text()).toContain("nightly: ");
+  expect(await t.as("ana").get<GroupView[]>("groups")).toEqual([]);
+
+  expect((await make(shop, { nightly: routine })).status).toBe(201);
+
+  expect((await board(t, "shop")).routines).toMatchObject([
+    { name: "nightly", group: "shop" },
+  ]);
+
+  expect((await make(shop, {})).status).toBe(400);
+});
+
+test("a new group's routines get free names, and still follow each other", async () => {
+  const t = await started();
+  const ana = t.as("ana");
+
+  const nightly = {
+    title: "Nightly",
+    when: [{ kind: "schedule", cron: "0 2 * * *", timeZone: "UTC" }],
+    do: work,
+  };
+
+  await ana.put("routines/nightly", nightly);
+
+  await ana.post("groups", {
+    name: "shop",
+    group: shop,
+    routines: {
+      nightly,
+      report: {
+        ...nightly,
+        when: [
+          {
+            kind: "event",
+            event: "routines.run_ended",
+            where: [{ field: "routine", is: "nightly" }],
+          },
+        ],
+      },
+    },
+  });
+
+  expect((await detail(t, "report")).routine?.when).toMatchObject([
+    { where: [{ field: "routine", is: "nightly-2" }] },
+  ]);
+
+  expect((await detail(t, "nightly-2")).group).toBe("shop");
+  expect((await detail(t, "nightly")).group).toBeUndefined();
+});
+
+test("a new group has one coordinator", async () => {
+  const t = await started();
+
+  const lead = {
+    title: "Lead",
+    coordinator: true,
+    when: [{ kind: "schedule", cron: "0 2 * * *", timeZone: "UTC" }],
+    do: work,
+  };
+
+  const refused = await t.as("ana").raw("groups", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      name: "shop",
+      group: shop,
+      routines: { one: lead, two: lead },
+    }),
+  });
+
+  expect(refused.status).toBe(400);
+  expect(await refused.text()).toContain("one coordinator");
+});

@@ -1,3 +1,5 @@
+import { anyRepository } from "../src/words";
+
 // Routines to copy and fill in (ADR 0061). The repository, its owner/name
 // and the technical user are placeholders the person replaces. A routine an
 // event starts works in the event's repository.
@@ -8,7 +10,7 @@ const eventRepository = { kind: "event-repository" };
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 const placeholders = [
-  "owner/name",
+  anyRepository,
   "your-github-app",
   "the-routine-it-follows",
 ] as const;

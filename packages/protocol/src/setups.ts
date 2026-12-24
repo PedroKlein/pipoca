@@ -55,6 +55,33 @@ const setupPlugin = Type.Object({
 
 export type SetupPlugin = Wire<typeof setupPlugin>;
 
+// Something people make in a plugin, such as a routine. Only that plugin
+// can tell what is in it (ADR 0091).
+const setupItem = Type.Object({
+  plugin: Type.String(),
+  name: Type.String(),
+  path: Type.String(),
+  files: Type.Array(setupFile),
+  // What its plugin says of it, or null when that plugin isn't on here.
+  found: Type.Union([
+    Type.Object({
+      summary: Type.String(),
+      also: Type.Array(Type.String()),
+      runsCode: Type.Boolean(),
+      missing: Type.Array(Type.String()),
+      // The paths of the Profiles it names.
+      profiles: Type.Array(Type.String()),
+      // What the plugin's form opens with.
+      value: Type.Unknown(),
+    }),
+    Type.Null(),
+  ]),
+  // Why it can't be set up, if it can't.
+  problem: Type.Union([Type.String(), Type.Null()]),
+});
+
+export type SetupItem = Wire<typeof setupItem>;
+
 // A plugin with every file of it, read without running any.
 export const pluginContents = Type.Object({
   id: Type.String(),
@@ -83,6 +110,7 @@ export const setup = Type.Object({
   readme: Type.Union([Type.String(), Type.Null()]),
   profiles: Type.Array(setupProfile),
   plugins: Type.Array(setupPlugin),
+  items: Type.Array(setupItem),
 });
 
 export type Setup = Wire<typeof setup>;

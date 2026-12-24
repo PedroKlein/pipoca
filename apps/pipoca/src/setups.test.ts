@@ -19,7 +19,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { definePlugin, defineServer } from "@pipoca/plugins";
+import { BadRequest, definePlugin, defineServer } from "@pipoca/plugins";
 import type {
   ImportSetup,
   PluginContents,
@@ -78,6 +78,30 @@ const hostLogins = defineServer(
   },
 );
 
+// Shares notes, each a note.txt whose first line is its title.
+const notes = defineServer(
+  definePlugin({ id: "notes", title: "Notes", description: "" }),
+  ({ provide }) => {
+    provide.sharing({
+      read: ({ "note.txt": text }) => {
+        if (text === undefined) {
+          throw new BadRequest("it has no note.txt");
+        }
+
+        if (text === "boom") {
+          throw new Error("/srv/secret isn't there");
+        }
+
+        return {
+          summary: text.split("\n")[0] ?? "",
+          profiles: ["profiles/reviewer"],
+          value: { text },
+        };
+      },
+    });
+  },
+);
+
 beforeAll(async () => {
   git = await gitHost(() => join(root, "served"));
 });
@@ -93,7 +117,7 @@ beforeEach(async () => {
     database: join(root, "server.db"),
     configDir: join(root, "config"),
     installed: { root: join(root, "plugins"), plugins: [] },
-    servers: [hostLogins],
+    servers: [hostLogins, notes],
     clock,
   });
 });
@@ -315,6 +339,110 @@ test("takes nothing when one of the picked Profiles fails", async () => {
 
   expect(refused.status).toBe(400);
   expect(await profileNames()).toEqual(["Default"]);
+});
+
+test("says what a plugin reads in its items, and which plugin the others need", async () => {
+  const setup = await read(
+    await uploaded({
+      "pipoca.json": JSON.stringify({
+        items: [
+          { plugin: "notes", name: "Plan", path: "notes/plan" },
+          { plugin: "notes", name: "Empty", path: "notes/empty" },
+          { plugin: "notes", name: "Gone", path: "notes/gone" },
+          { plugin: "boards", name: "Work", path: "boards/work" },
+        ],
+      }),
+      "notes/plan/note.txt": "Ship it\nSoon.",
+      "notes/empty/README.md": "Nothing.",
+      "boards/work/board.json": "{}",
+    }),
+  );
+
+  expect(setup.items).toEqual([
+    {
+      plugin: "notes",
+      name: "Plan",
+      path: "notes/plan",
+      files: [{ path: "note.txt", text: "Ship it\nSoon." }],
+      found: {
+        summary: "Ship it",
+        also: [],
+        runsCode: false,
+        missing: [],
+        profiles: ["profiles/reviewer"],
+        value: { text: "Ship it\nSoon." },
+      },
+      problem: null,
+    },
+    {
+      plugin: "notes",
+      name: "Empty",
+      path: "notes/empty",
+      files: [{ path: "README.md", text: "Nothing." }],
+      found: null,
+      problem: "it has no note.txt",
+    },
+    {
+      plugin: "notes",
+      name: "Gone",
+      path: "notes/gone",
+      files: [],
+      found: null,
+      problem: "notes/gone is not a folder in the repository",
+    },
+    {
+      plugin: "boards",
+      name: "Work",
+      path: "boards/work",
+      files: [{ path: "board.json", text: "{}" }],
+      found: null,
+      problem: null,
+    },
+  ]);
+});
+
+test.each([
+  ["Ship\u202e it", "note.txt is too long to show"],
+  ["long ".repeat(45_000), "note.txt is too long to show"],
+  ["boom", "its plugin couldn’t read it"],
+])("an item that can't be read says why", async (text, problem) => {
+  const setup = await read(
+    await uploaded({
+      "pipoca.json": JSON.stringify({
+        items: [{ plugin: "notes", name: "Plan", path: "plan" }],
+      }),
+      "plan/note.txt": text,
+    }),
+  );
+
+  expect(setup.items[0]?.found).toBeNull();
+  expect(setup.items[0]?.problem).toStartWith(problem);
+});
+
+test("shows only so much of a setup's items", async () => {
+  const files = Object.fromEntries(
+    Array.from({ length: 30 }, (_, index) => [
+      `all/${String(index)}/note.txt`,
+      "x".repeat(190_000),
+    ]),
+  );
+
+  const items = Array.from({ length: 30 }, (_, index) => ({
+    plugin: "notes",
+    name: String(index),
+    path: `all/${String(index)}`,
+  }));
+
+  const setup = await read(
+    await uploaded({ "pipoca.json": JSON.stringify({ items }), ...files }),
+  );
+
+  expect(setup.items[0]?.problem).toBeNull();
+
+  expect(setup.items.at(-1)).toMatchObject({
+    files: [],
+    problem: "the setup's items hold too much to show",
+  });
 });
 
 const withPlugin: Files = {
@@ -644,7 +772,11 @@ async function looked(
 }
 
 async function take(body: ImportSetup): Promise<readonly Profile[]> {
-  return json<readonly Profile[]>(server.api("/api/setups", { body }));
+  const made = await json<readonly { readonly profile: Profile }[]>(
+    server.api("/api/setups", { body }),
+  );
+
+  return made.map(({ profile }) => profile);
 }
 
 async function profileNames(): Promise<readonly string[]> {

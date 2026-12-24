@@ -858,7 +858,8 @@ export const routes = {
     path: "/api/setups",
     auth: "person",
     body: importSetup,
-    response: Type.Array(profile),
+    // The Profiles made and where each was, the picked ones first.
+    response: Type.Array(Type.Object({ path: Type.String(), profile })),
     status: 201,
     changes: ["profiles"],
     long: true,

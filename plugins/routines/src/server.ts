@@ -15,6 +15,7 @@ import { makingRoutines } from "./making";
 import { groupSchema } from "./group";
 import { defaultMemoryFile } from "./memory";
 import { routineSchema, triggerSchema, workspaceSchema } from "./routine";
+import { routineSharing } from "./sharing";
 import { wakeUps } from "./wakeups";
 
 const wakeUpsQuery = Type.Object({ session: Type.String() });
@@ -66,6 +67,15 @@ const heardFor = Type.Object(
   {
     trigger: triggerSchema,
     group: Type.Optional(Type.String({ minLength: 1 })),
+  },
+  { additionalProperties: false },
+);
+
+const newGroup = Type.Object(
+  {
+    name: Type.String(),
+    group: groupSchema,
+    routines: Type.Record(Type.String(), routineSchema),
   },
   { additionalProperties: false },
 );
@@ -231,6 +241,8 @@ export const server = defineServer(routines, (context) => {
   const { routes, tools, sessions } = context;
   const wakeups = wakeUps(context);
   const engine = routinesEngine(context);
+
+  context.provide.sharing(routineSharing(() => context.events.declared()));
 
   tools.define({
     name: "end_run",
@@ -546,6 +558,23 @@ export const server = defineServer(routines, (context) => {
       engine.saveGroup(caller.owner, params.name, body, caller.person.id);
 
       return engine.group(caller.owner, params.name);
+    },
+  );
+
+  // A new group with all its routines, or nothing when one doesn't fit.
+  routes.post(
+    "groups",
+    {
+      auth: "person",
+      team: true,
+      body: newGroup,
+      status: 201,
+      changes: ["routines"],
+    },
+    ({ caller, body: { name, group, routines: members } }) => {
+      engine.createGroup(caller.owner, name, group, members, caller.person.id);
+
+      return engine.group(caller.owner, name);
     },
   );
 

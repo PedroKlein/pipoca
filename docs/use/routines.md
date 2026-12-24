@@ -147,6 +147,8 @@ In a group, a condition `{ "field": "repository", "inGroup": true }` holds for t
 
 The group's page is its board: its routines, what waits on someone, its runs by piece of work, what each routine spent today and how often its runs succeeded. **Export** gives the group as one `.tar.gz` with its files and the agent and workflow files its routines start from their Profile, never a secret. **Import** on another server asks which Profile receives them and keeps the agents that Profile has already.
 
+A [setup repository](profiles.md#profiles-from-a-repository) can share a routine or a group too. A routine's folder holds its file, such as `nightly-check.json`. A group's holds its `group.json` and its routines' files, which then work in the repositories you pick for the group.
+
 ## Chains and coordinators
 
 Each run that ends publishes `routines.run_ended`, with the routine, its group, the outcome, the summary, the output, the key and the Session. Another routine of the same owner can trigger on it, with a condition `{ "field": "routine", "is": "<name>" }`, so one routine follows another. `end_run` takes an optional `output`, a small JSON object, whose fields a routine may declare in `output`, such as `{ "area": "string", "ready": "boolean" }`; then `end_run` refuses output that doesn't fit. A run at the end of a chain 5 deep still runs, and one that would be 6 deep is skipped, with one notice to its owner, so A to B to A can't loop forever.
