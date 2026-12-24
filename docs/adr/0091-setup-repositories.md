@@ -96,7 +96,7 @@ The kernel handles Profiles, My defaults, templates and the plugin list. A plugi
 ### Following
 
 - Imported Profiles and templates follow their repository, as today. Everything else is copied once and belongs to the person.
-- **New commits are shown before they are taken.** The page lists what changed, and Sessions keep the version the person took. This changes ADR 0063, where they arrive by themselves.
+- **New commits are shown before they are taken** (decided 2026-12-24). The page lists what changed, and Sessions keep the version the person took. This changes ADR 0063, where they arrive by themselves.
 - A person can switch a repository to update by itself, for one they or their team control. Anything already following when this ships keeps updating by itself.
 
 ### Sharing
