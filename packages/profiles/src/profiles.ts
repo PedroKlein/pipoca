@@ -505,6 +505,10 @@ export class Profiles {
     return this.#layer(userId, which)?.file(path);
   }
 
+  piSetup(dir: string): ProfileFiles {
+    return this.#folders.piSetup(dir);
+  }
+
   // Throws InvalidProfile for a path a Profile can't hold, and ProfileTooBig.
   writeLayerFiles(
     userId: string,

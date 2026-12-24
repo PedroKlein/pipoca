@@ -294,7 +294,8 @@ export const routes = {
     changes: ["setup"],
   },
   // The Pi agent folder on a solo install's own machine, which its person may
-  // bring into My defaults (ADR 0089). Null without one.
+  // bring into My defaults (ADR 0089). Keys in its models.json are sealed until
+  // the import brings them back (ADR 0090). Null without one.
   "me.piSetup": {
     method: "GET",
     path: "/api/me/pi-setup",

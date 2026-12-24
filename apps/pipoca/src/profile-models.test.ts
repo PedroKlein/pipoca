@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
+  mkdir,
   mkdtemp,
   readdir,
   readFile,
@@ -14,6 +15,7 @@ import {
   type Assignment,
   type Environment,
   type Profile,
+  type ProfileFiles,
   protocolVersion,
   type Session,
   versionHeader,
@@ -94,9 +96,9 @@ async function poll(): Promise<{ readonly start: readonly Assignment[] }> {
 async function started(folder: string): Promise<Assignment | undefined> {
   await poll();
 
-  const [environment] = await json<Environment[]>(
-    server.api("/api/environments"),
-  );
+  const environment = (
+    await json<Environment[]>(server.api("/api/environments"))
+  ).find(({ provider }) => provider === "vm");
 
   await json(
     server.api("/api/sessions", {
@@ -249,6 +251,74 @@ test("offers the models a models.json lists before any machine has them", async 
   );
 
   expect(environment?.models).toEqual([{ provider: "proxy", id: "small" }]);
+});
+
+test("a solo install's Pi setup shows no keys of its models.json, and importing it brings them", async () => {
+  const pi = join(root, "agent");
+  await mkdir(pi);
+  await writeFile(join(pi, "AGENTS.md"), "Be brief.");
+
+  await writeFile(
+    join(pi, "models.json"),
+    modelsJson({
+      apiKey: "sk-proxy",
+      headers: { Authorization: "Bearer team", "X-Title": "Pipoca" },
+    }),
+  );
+
+  await server.close();
+  const socket = join(root, "run", "pipoca.sock");
+
+  const solo = (cookie?: string): TestServer =>
+    testServer({
+      database: join(root, "server.db"),
+      configDir: join(root, "config"),
+      runners: { pollWaitMs: 0 },
+      builtIns: false,
+      solo: { name: "pedro", socket, piFolder: pi },
+      ...(cookie !== undefined && { cookie }),
+    });
+
+  server = solo();
+
+  const { url } = await json<{ url: string }>(
+    fetch("http://localhost/link", { method: "POST", unix: socket }),
+  );
+
+  const visit = await fetch(url, { redirect: "manual" });
+  await server.close();
+  server = solo(visit.headers.get("set-cookie")?.split(";")[0] ?? "");
+  runners = runnerCredentials(server, server.signedIn);
+
+  const found = async (): Promise<ProfileFiles["files"]> =>
+    (await json<ProfileFiles>(server.api("/api/me/pi-setup"))).files;
+
+  const files = await found();
+  const shown = atob(files["models.json"] ?? "");
+
+  expect(shown).toContain("Pipoca");
+  expect(shown).not.toMatch(/sk-proxy|Bearer team/);
+
+  const defaults = "/api/me/profile-defaults";
+
+  await server.api(`${defaults}/files`, { body: { files } });
+
+  expect((await saved(defaults)).providers["proxy"]).toMatchObject({
+    apiKey: "$MODEL_KEY_PROXY",
+    headers: {
+      Authorization: "$MODEL_KEY_PROXY_AUTHORIZATION",
+      "X-Title": "Pipoca",
+    },
+  });
+
+  expect((await started(await profile("Work")))?.modelKeys).toEqual({
+    MODEL_KEY_PROXY: "sk-proxy",
+    MODEL_KEY_PROXY_AUTHORIZATION: "Bearer team",
+  });
+
+  await writeFile(join(pi, "models.json"), "{ sk-broken");
+
+  expect(Object.keys(await found())).toEqual(["AGENTS.md"]);
 });
 
 test("a copy of a Profile keeps its keys", async () => {
