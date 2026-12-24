@@ -76,14 +76,14 @@ A Pipoca plugin runs with the server's own access, for everyone on it, so it kee
 
 | What                      | Who takes it                                                  | What they see first                                                         | When it applies             |
 | ------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------- | --------------------------- |
-| An imported Profile       | Its owner, or an admin for a team one                         | The files that changed since their copy's commit                            | Sessions started after      |
-| A Pi package              | Whoever can edit the Profile, My defaults or Server base      | The old and new version, the files that changed and any new install scripts | Sessions started after      |
+| An imported Profile       | Its owner, or an admin for a team one                         | The files that changed since their copy's commit                            | When a Session next starts  |
+| A Pi package              | Whoever can edit the Profile, My defaults or Server base      | The old and new version, the files that changed and any new install scripts | When a Session next starts  |
 | An installed plugin       | An admin                                                      | The files that changed, new dependencies and new parts                      | When the server restarts    |
 | Pi and the built-in parts | Whoever upgrades the server, since they come with the release | The release notes, which name the Pi version                                | When the server is upgraded |
 
 - **A Pi package** that a Profile inherits is updated where it is listed. A person who can't edit that layer can put their own version in their Profile, and the nearer one wins, as today. Going back is choosing the older version.
 - **A plugin's** Update button swaps the files at once today and leaves the plugin on. It now shows the changes first. A plugin written in place has no newer version to fetch.
-- **Pi** is a library inside Pipoca's binary, at an exact version ([ADR 0010](0010-session-host-on-bun.md)), so a server and its runners always agree on it. Nobody picks another version for one server or Profile. New Pi versions reach people through Pipoca releases, after its tests pass with them.
+- **Pi** is a library inside Pipoca's binary, at an exact version ([ADR 0010](0010-session-host-on-bun.md)). Runner pods get the server's binary, and other machines have to be upgraded too, as today. Nobody picks another version for one server or Profile. New Pi versions reach people through Pipoca releases, after its tests pass with them.
 
 An imported Profile or routine remembers its repository, path and commit. **Check for updates** compares it with the repository:
 
