@@ -461,6 +461,56 @@ test("service install runs up at login as a solo server with systemd, and uninst
   }
 });
 
+test("service install refuses an option the command doesn't have, and leaves the service there alone", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "pipoca-service-")));
+  const bin = join(root, "bin");
+  const calls = join(root, "calls");
+  await mkdir(bin);
+
+  await executable(
+    join(bin, "systemctl"),
+    `#!/bin/sh\necho "$@" >> ${calls}\n`,
+  );
+
+  try {
+    const child = spawn(
+      process.execPath,
+      [main, "service", "install", "up", "--prot", "7421"],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          HOME: root,
+          PATH: `${bin}:${process.env["PATH"] ?? ""}`,
+        },
+        stdio: ["ignore", "ignore", "pipe"],
+      },
+    );
+
+    const [errors] = await Promise.all([
+      new Response(child.stderr).text(),
+      once(child, "exit"),
+    ]);
+
+    expect({
+      code: child.exitCode,
+      errors,
+      touched: await stat(calls).then(
+        () => true,
+        () => false,
+      ),
+    }).toEqual({
+      code: 2,
+      errors: expect.stringMatching(
+        /^Unknown option '--prot'.*\nRun pipoca service --help for its options\.\n$/,
+      ) as string,
+      touched: false,
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("service install agent keeps the join key in a unit only its user reads", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "pipoca-service-")));
   const bin = join(root, "bin");

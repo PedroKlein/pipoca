@@ -3,7 +3,11 @@ import { existsSync } from "node:fs";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
-import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
+import {
+  parseArgs,
+  type ParseArgsConfig,
+  type ParseArgsOptionsConfig,
+} from "node:util";
 import { registerBunOAuthFlows } from "@earendil-works/pi-ai/bun-oauth";
 import { main as piMain } from "@earendil-works/pi-coding-agent";
 import { installPackage, listProviders } from "@pipoca/sessionhost";
@@ -33,15 +37,15 @@ import {
   olderServiceCommand,
   uninstallService,
 } from "./service";
-import { hostPortOf, type ProfileFiles } from "@pipoca/protocol";
+import { errorText, hostPortOf, type ProfileFiles } from "@pipoca/protocol";
 
 const dataRoot = dataFolder();
 
-// Pi resolves these sources itself and reads any other one as a local path.
 // What gitCredentials sets for git to sign in to each host.
 const gitLoginVariable =
   /^(?:PIPOCA_GIT_TOKEN_\d+|GH_TOKEN|GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+))$/;
 
+// Pi resolves these sources itself and reads any other one as a local path.
 const extensionSourcePrefixes = [
   "npm:",
   "git:",
@@ -56,6 +60,25 @@ const extensionSourcePrefixes = [
 // Pi imports its OAuth flows through a path a bundler can't follow, so a
 // compiled binary would find none of them.
 registerBunOAuthFlows();
+
+const serverOptions = {
+  supervise: { type: "boolean", default: false },
+  host: { type: "string", default: "127.0.0.1" },
+  url: { type: "string" },
+  port: { type: "string", default: "7420" },
+  database: { type: "string", default: join(dataRoot, "server.db") },
+  "sso-only": { type: "boolean", default: false },
+  "trust-proxy": { type: "boolean", default: false },
+  solo: { type: "boolean", default: false },
+  "config-dir": { type: "string" },
+  "locked-config": { type: "string" },
+  plugins: { type: "string" },
+  provider: { type: "string" },
+  "data-dir": { type: "string", default: join(dataRoot, "server") },
+  folder: { type: "string", multiple: true, default: [] },
+  extension: { type: "string", multiple: true, default: [] },
+  "print-link": { type: "boolean", default: false },
+} as const satisfies ParseArgsOptionsConfig;
 
 const agentOptions = {
   name: { type: "string" },
@@ -139,26 +162,9 @@ switch (command) {
   case "server": {
     const up = command === "up";
 
-    const { values } = parseArgs({
+    const { values } = parsed({
       args: rest,
-      options: {
-        supervise: { type: "boolean", default: false },
-        host: { type: "string", default: "127.0.0.1" },
-        url: { type: "string" },
-        port: { type: "string", default: "7420" },
-        database: { type: "string", default: join(dataRoot, "server.db") },
-        "sso-only": { type: "boolean", default: false },
-        "trust-proxy": { type: "boolean", default: false },
-        solo: { type: "boolean", default: false },
-        "config-dir": { type: "string" },
-        "locked-config": { type: "string" },
-        plugins: { type: "string" },
-        provider: { type: "string" },
-        "data-dir": { type: "string", default: join(dataRoot, "server") },
-        folder: { type: "string", multiple: true, default: [] },
-        extension: { type: "string", multiple: true, default: [] },
-        "print-link": { type: "boolean", default: false },
-      },
+      options: serverOptions,
     });
 
     // A container has nothing that starts the server again in place, and
@@ -278,7 +284,7 @@ switch (command) {
   }
 
   case "agent": {
-    const { values } = parseArgs({
+    const { values } = parsed({
       args: rest,
       options: agentOptions,
     });
@@ -366,7 +372,7 @@ switch (command) {
   }
 
   case "connect": {
-    const { values, positionals } = parseArgs({
+    const { values, positionals } = parsed({
       args: rest,
       allowPositionals: true,
       options: connectOptions,
@@ -470,6 +476,16 @@ switch (command) {
       process.exit(2);
     }
 
+    parsed({
+      args: options,
+      allowPositionals: what === "connect",
+      options: {
+        up: serverOptions,
+        connect: connectOptions,
+        agent: agentOptions,
+      }[what],
+    });
+
     const folders = options.includes("--folder")
       ? []
       : ["--folder", process.cwd()];
@@ -520,7 +536,7 @@ switch (command) {
   // A solo server signs its person in through a one-time link that only the
   // server's own system user can ask for (ADR 0053).
   case "link": {
-    const { values } = parseArgs({
+    const { values } = parsed({
       args: rest,
       options: {
         database: { type: "string", default: join(dataRoot, "server.db") },
@@ -705,7 +721,21 @@ async function askSocket(
   return answer.url ?? answer.token ?? "";
 }
 
-// The first label of the host name, in the letters a runner name allows.
+// What the options say, or a plain word on the one that is wrong.
+function parsed<T extends ParseArgsConfig>(
+  config: T,
+): ReturnType<typeof parseArgs<T>> {
+  try {
+    return parseArgs(config);
+  } catch (error) {
+    process.stderr.write(
+      `${errorText(error)}\nRun pipoca ${command ?? ""} --help for its options.\n`,
+    );
+
+    process.exit(2);
+  }
+}
+
 // A service is named for what it runs and for which server: up, connect-<ssh
 // host> or agent-<server host>, and another --data-dir makes another agent
 // of the same server.
@@ -771,6 +801,7 @@ function commandServiceName(unit: readonly string[]): string | undefined {
   return serviceName([what, ...options]);
 }
 
+// The first label of the host name, in the letters a runner name allows.
 function hostName(): string {
   const [label = ""] = hostname().split(".");
 
@@ -788,7 +819,6 @@ function credentialOf(
   return token === undefined ? undefined : { token };
 }
 
-// A typo in --folder would otherwise only show up as a failed session.
 function listen(options: ServeOptions): ReturnType<typeof serve> {
   try {
     return serve(options);
@@ -805,6 +835,7 @@ function listen(options: ServeOptions): ReturnType<typeof serve> {
   }
 }
 
+// A typo in --folder would otherwise only show up as a failed session.
 async function checkFolders(folders: readonly string[]): Promise<void> {
   for (const folder of folders) {
     const path = folder.startsWith("~/")
