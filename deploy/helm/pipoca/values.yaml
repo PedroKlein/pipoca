@@ -7,6 +7,10 @@ image:
   # cached, so IfNotPresent saves little, and suits only a pinned tag.
   pullPolicy: Always
 
+# Such as [{ name: registry }], for a private registry. Runner pods take theirs
+# from the pod patch of their Environment.
+imagePullSecrets: []
+
 # Where people open the server, such as https://pi.example.com. The setup link
 # in the log points here.
 url: ""
@@ -55,7 +59,15 @@ persistence:
 service:
   port: 7420
 
-resources: {}
+# A busy node evicts pods that ask for nothing first, and the server is the one
+# pod that must stay.
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+
+nodeSelector: {}
+tolerations: []
 
 # Lets the kubernetes plugin start runner pods in this namespace, with a
 # service account allowed to manage pods, Secrets and claims here (ADR 0032).
