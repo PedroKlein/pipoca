@@ -9899,6 +9899,43 @@ test("team work starts before the team has a Profile, and says when it has no pl
   await page.unroute("**/api/profiles?scope=team");
 }, 30_000);
 
+test("team work says when the team has no model, and leads an admin to the shared keys", async () => {
+  const [environment] = (await (
+    await page.request.get(new URL("/api/environments", server.url).href)
+  ).json()) as Environment[];
+
+  let models: Environment["models"] = [];
+
+  await page.route("**/api/environments?scope=team", async (route) =>
+    route.fulfill({ json: [{ ...environment, models }] }),
+  );
+
+  const startTeamWork = async (): Promise<Locator> => {
+    await page.goto(new URL("/#team", server.url).href);
+    await page.reload();
+    await page.getByRole("button", { name: "Start team work" }).click();
+
+    return page.getByRole("dialog", { name: "Start team work" });
+  };
+
+  const form = await startTeamWork();
+  const start = form.getByRole("button", { name: "Start", exact: true });
+  await form.getByText("The team has no model yet.").waitFor();
+  expect(await start.isDisabled()).toBe(true);
+
+  await form.getByRole("link", { name: "Add a shared key" }).click();
+  await page.getByRole("button", { name: "Add a shared key" }).waitFor();
+
+  models = environment?.models ?? [];
+  await startTeamWork();
+  await start.waitFor();
+  expect(await form.getByText("The team has no model yet.").count()).toBe(0);
+  expect(await start.isEnabled()).toBe(true);
+
+  await page.unroute("**/api/environments?scope=team");
+  await page.goto(server.url.href);
+});
+
 test("opens the team hub from the sidebar and lists team work anyone can pick up", async () => {
   await page.goto(server.url.href);
 
