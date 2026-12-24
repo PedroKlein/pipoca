@@ -20,6 +20,8 @@ interface Pair {
   host?: Socket;
   readonly pending: (string | Buffer)[];
   readonly timeout: ReturnType<typeof setTimeout>;
+  // Stops following whether the person may still steer the Session.
+  readonly left: () => void;
 }
 
 const hostTimeoutMs = 10_000;
@@ -54,6 +56,7 @@ export function terminalBroker(
 
     pairs.delete(key);
     clearTimeout(pair.timeout);
+    pair.left();
     pair.browser?.close(1000, reason);
     pair.host?.close(1000, reason);
     log("terminal closed", { terminal: key, reason });
@@ -69,7 +72,10 @@ export function terminalBroker(
       return errorReply(401, "signed_out", "Sign in again.");
     }
 
-    if (!canSteer({ id: user.id, admin: false }, sessions.owned(sessionId))) {
+    const steers = (): boolean =>
+      canSteer({ id: user.id, admin: false }, sessions.owned(sessionId));
+
+    if (!steers()) {
       return notFound();
     }
 
@@ -109,6 +115,13 @@ export function terminalBroker(
           end(key, "session host did not open the terminal");
         },
         loaded ? hostTimeoutMs : startTimeoutMs,
+      ),
+      left: auth.people.connected(
+        user.id,
+        () => {
+          end(key, "access ended");
+        },
+        steers,
       ),
     });
 

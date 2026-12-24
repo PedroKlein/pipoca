@@ -10,11 +10,15 @@ import type {
   Environment,
   Joined,
   PluginInfo,
+  PreviewRequest,
+  PreviewResponse,
   Profile,
   ProfileFiles,
   Presence,
   Session,
+  SessionAccess,
   SessionEvent,
+  SessionStart,
   Voice,
 } from "@pipoca/protocol";
 import { protocolVersion, versionHeader } from "@pipoca/protocol";
@@ -270,6 +274,167 @@ async function poll(token: string): Promise<readonly Assignment[]> {
 
   return start;
 }
+
+// Plays the Session's host: its terminals and previewed app send back what
+// they are sent, and the app's pages never finish loading.
+async function playHost(
+  runner: string,
+  sessionId: string,
+): Promise<AbortController> {
+  const [start] = (await poll(runner)) as SessionStart[];
+
+  const init = {
+    headers: {
+      [versionHeader]: String(protocolVersion),
+      authorization: `Bearer ${start?.token ?? ""}`,
+    },
+  };
+
+  const at = (path: string): URL =>
+    new URL(
+      `/runner/sessions/${sessionId}/${path}?generation=${String(start?.generation)}`,
+      server.url,
+    );
+
+  const gone = new AbortController();
+
+  const commands = readSse(
+    await fetch(at("commands"), { ...init, signal: gone.signal }),
+  );
+
+  const answer = async (): Promise<void> => {
+    for await (const sent of commands) {
+      const command = sent as Command;
+
+      if (command.type === "terminal") {
+        const url = at(`terminals/${command.terminalId}`);
+        url.protocol = "ws:";
+        const socket = new WebSocket(url, init);
+
+        socket.onmessage = ({ data }) => {
+          socket.send(data as string);
+        };
+      }
+
+      if (command.type === "preview") {
+        const url = at(`previews/${command.connectionId}`);
+        url.protocol = "ws:";
+        const socket = new WebSocket(url, init);
+
+        socket.onmessage = ({ data: head }) => {
+          const { websocket } = JSON.parse(head as string) as PreviewRequest;
+
+          socket.send(
+            JSON.stringify({
+              status: 200,
+              headers: [],
+            } satisfies PreviewResponse),
+          );
+
+          socket.onmessage = ({ data }) => {
+            socket.send(
+              websocket === true ? (data as string) : encoder.encode("loading"),
+            );
+          };
+        };
+      }
+    }
+  };
+
+  void answer().catch(() => undefined);
+
+  return gone;
+}
+
+interface Opened {
+  // Whether it still answers, once it has either answered or closed.
+  readonly answers: () => Promise<boolean>;
+}
+
+async function openSocket(
+  path: string,
+  headers: Readonly<Record<string, string>>,
+): Promise<Opened> {
+  const url = new URL(path, server.url);
+  url.protocol = "ws:";
+  const socket = new WebSocket(url, { headers });
+
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve;
+    socket.onerror = reject;
+  });
+
+  return {
+    answers: async () =>
+      new Promise((resolve) => {
+        if (socket.readyState !== WebSocket.OPEN) {
+          resolve(false);
+
+          return;
+        }
+
+        socket.onmessage = () => {
+          resolve(true);
+        };
+
+        socket.onclose = () => {
+          resolve(false);
+        };
+
+        socket.send(encoder.encode("still here?"));
+      }),
+  };
+}
+
+// Everything a person can hold open in a Session.
+async function openAll(
+  cookie: string,
+  sessionId: string,
+): Promise<{
+  readonly events: Response;
+  readonly presence: Response;
+  readonly page: Response;
+  readonly terminal: Opened;
+  readonly preview: Opened;
+}> {
+  const preview = await visitPreview(cookie, sessionId);
+  const as = server.as(cookie);
+
+  return {
+    events: await as(`/api/sessions/${sessionId}/events`),
+    presence: await as(`/api/sessions/${sessionId}/presence`),
+    page: await fetch(server.url, { headers: preview }),
+    terminal: await openSocket(`/api/sessions/${sessionId}/terminal`, {
+      cookie,
+    }),
+    preview: await openSocket("/live", preview),
+  };
+}
+
+// Opens the Session's port 3000 and returns the headers that reach it.
+async function visitPreview(
+  cookie: string,
+  sessionId: string,
+): Promise<{ readonly host: string; readonly cookie: string }> {
+  const opened = await server.as(cookie)(
+    `/api/sessions/${sessionId}/previews/3000`,
+    { headers: { host: `localhost:${server.url.port}` } },
+  );
+
+  const admit = new URL(opened.headers.get("location") ?? "");
+
+  const admitted = await fetch(
+    new URL(`${admit.pathname}${admit.search}`, server.url),
+    { redirect: "manual", headers: { host: admit.host } },
+  );
+
+  return {
+    host: admit.host,
+    cookie: admitted.headers.get("set-cookie")?.split(";")[0] ?? "",
+  };
+}
+
+const encoder = new TextEncoder();
 
 const workspace = (): { kind: "folder"; path: string } => ({
   kind: "folder",
@@ -695,22 +860,10 @@ test("an open preview stops answering once its Session is limited to others", as
     }),
   );
 
-  const opened = await server.as(bos)(
-    `/api/sessions/${session.id}/previews/3000`,
-    { headers: { host: `localhost:${server.url.port}` }, redirect: "manual" },
-  );
-
-  const admit = new URL(opened.headers.get("location") ?? "");
-
-  const admitted = await fetch(
-    new URL(`${admit.pathname}${admit.search}`, server.url),
-    { redirect: "manual", headers: { host: admit.host } },
-  );
-
-  const cookie = admitted.headers.get("set-cookie")?.split(";")[0] ?? "";
+  const headers = await visitPreview(bos, session.id);
 
   const visit = async (): Promise<string> =>
-    (await fetch(server.url, { headers: { host: admit.host, cookie } })).text();
+    (await fetch(server.url, { headers })).text();
 
   // No runner has the Session, so the page itself isn't there either way.
   const before = await visit();
@@ -815,6 +968,131 @@ test("a team Session keeps who sent each message, for everyone who opens it", as
   expect(voices.map(({ kind, person, text }) => [kind, person, text])).toEqual([
     ["message", bo, "Ship it"],
   ]);
+});
+
+test("limiting team work closes what others have open in it, and leaves its starter's and the named people's", async () => {
+  const anas = await ana();
+  const bos = await member("bo");
+  const cy = randomUUID();
+  const cys = await member("cy", cy);
+  const team = await teamSetup();
+
+  const session = await json<Session>(
+    server.as(anas)("/api/sessions", {
+      body: {
+        team: true,
+        environment: team.environment,
+        profile: team.profile,
+        workspace: workspace(),
+      },
+    }),
+  );
+
+  const host = await playHost(team.runner, session.id);
+  const anaHas = await openAll(anas, session.id);
+  const boHas = await openAll(bos, session.id);
+  const cyHas = await openAll(cys, session.id);
+
+  const limit = async (access: SessionAccess): Promise<Response> =>
+    server.as(anas)(`/api/sessions/${session.id}`, {
+      method: "PATCH",
+      body: { access },
+    });
+
+  const answering = async (): Promise<readonly boolean[]> =>
+    Promise.all(
+      [anaHas, boHas, cyHas].flatMap(({ terminal, preview }) => [
+        terminal.answers(),
+        preview.answers(),
+      ]),
+    );
+
+  expect(await answering()).toEqual([true, true, true, true, true, true]);
+
+  await limit({ kind: "named", people: [cy] });
+
+  await boHas.events.text();
+  await boHas.presence.text();
+  expect(await boHas.page.text().catch(() => "cut off")).toBe("cut off");
+  expect(await answering()).toEqual([true, true, false, false, true, true]);
+
+  const seen = readSse(anaHas.presence);
+  let here: readonly Presence[] = [];
+
+  while (here.length !== 2) {
+    here = (await seen.next()).value as readonly Presence[];
+  }
+
+  await limit({ kind: "view" });
+
+  expect(await answering()).toEqual([true, true, false, false, false, false]);
+
+  const lines = readSse(cyHas.events);
+  let access: SessionAccess | undefined;
+
+  while (access?.kind !== "view") {
+    const event = (await lines.next()).value as SessionEvent;
+    access = event.type === "session" ? event.session.access : access;
+  }
+
+  await seen.return(undefined);
+  await lines.return(undefined);
+  host.abort();
+});
+
+test.each([
+  [
+    "turning a person's access off",
+    async (id: string): Promise<Response> =>
+      server.api(`/api/people/${id}`, {
+        method: "PATCH",
+        body: { access: false },
+      }),
+  ],
+  [
+    "signing out everywhere",
+    async (_id: string, cookie: string): Promise<Response> =>
+      server.as(cookie)("/api/me/sign-ins", { method: "DELETE" }),
+  ],
+])("%s closes what they have open in team work", async (_name, leave) => {
+  const anas = await ana();
+  const bo = randomUUID();
+  const bos = await member("bo", bo);
+  const team = await teamSetup();
+
+  const session = await json<Session>(
+    server.as(bos)("/api/sessions", {
+      body: {
+        team: true,
+        environment: team.environment,
+        profile: team.profile,
+        workspace: workspace(),
+      },
+    }),
+  );
+
+  const host = await playHost(team.runner, session.id);
+  const anaHas = await openAll(anas, session.id);
+  const boHas = await openAll(bos, session.id);
+  const changes = await server.as(bos)("/api/changes");
+
+  expect((await leave(bo, bos)).ok).toBe(true);
+
+  await changes.text();
+  await boHas.events.text();
+  await boHas.presence.text();
+  expect(await boHas.page.text().catch(() => "cut off")).toBe("cut off");
+
+  expect(
+    await Promise.all([
+      boHas.terminal.answers(),
+      boHas.preview.answers(),
+      anaHas.terminal.answers(),
+      anaHas.preview.answers(),
+    ]),
+  ).toEqual([false, false, true, true]);
+
+  host.abort();
 });
 
 test("everyone following team work sees who else is looking and who is typing", async () => {
