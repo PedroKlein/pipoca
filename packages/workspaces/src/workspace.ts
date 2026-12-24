@@ -401,10 +401,12 @@ export async function removeWorkspace(
   log: Log,
 ): Promise<RemovalReport> {
   if (workspace.kind !== "repositories") {
-    return removeCheckout(workspace, options, log);
+    return inRepositories([workspace], async () =>
+      removeCheckout(workspace, options, log),
+    );
   }
 
-  const { dir, force, folders = [] } = options;
+  const { dir, folders = [] } = options;
   const { branch } = workspace;
 
   await adoptClone(dir, workspace, log);
@@ -446,6 +448,22 @@ export async function removeWorkspace(
     }),
   );
 
+  return inRepositories(
+    checkouts.map(({ workspace: single }) => single),
+    async () => removeCheckouts(workspace, options, checkouts, log),
+  );
+}
+
+async function removeCheckouts(
+  workspace: Extract<Workspace, { kind: "repositories" }>,
+  { dir, force }: { readonly dir: string; readonly force: boolean },
+  checkouts: readonly {
+    readonly checkout: (typeof workspace.repositories)[number];
+    readonly path: string;
+    readonly workspace: Exclude<SingleWorkspace, { kind: "folder" }>;
+  }[],
+  log: Log,
+): Promise<RemovalReport> {
   if (!force) {
     const names = new Set(checkouts.map(({ path }) => basename(path)));
 
@@ -1032,6 +1050,36 @@ async function inTurn<T>(key: string, work: () => Promise<T>): Promise<T> {
       turns.delete(key);
     }
   }
+}
+
+// Worktrees of one repository are removed one at a time, since each may count
+// on a branch of another to keep its commits.
+async function inRepositories<T>(
+  workspaces: readonly SingleWorkspace[],
+  work: () => Promise<T>,
+): Promise<T> {
+  const repositories = await Promise.all(
+    workspaces.flatMap((workspace) =>
+      workspace.kind === "worktree" ? [commonDir(workspace.path)] : [],
+    ),
+  );
+
+  // Sorted, so two removals never wait for each other.
+  return [...new Set(repositories)]
+    .sort()
+    .reduce<() => Promise<T>>(
+      (next, repository) => async () => inTurn(repository, next),
+      work,
+    )();
+}
+
+async function commonDir(path: string): Promise<string> {
+  const folder = absolute(path);
+
+  return git(folder, "rev-parse", "--git-common-dir").then(
+    async (dir) => realpath(resolve(folder, dir)),
+    () => folder,
+  );
 }
 
 // Copies the gitignored files that .worktreeinclude names, the same file and
