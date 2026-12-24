@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join, relative, resolve } from "node:path";
 import {
+  fileSize,
   defineSession,
   HttpError,
   type SessionContext,
@@ -11,7 +12,6 @@ import { noticeType, profilePath } from "@pipoca/protocol";
 import { projects } from "../plugin";
 import { folderSync, maxFiles, type Skipped } from "./folder-sync";
 import {
-  bytes,
   type FolderFile,
   folderSaved,
   type FolderSavedData,
@@ -152,7 +152,7 @@ function folderTools(s: Context, projectId: string): void {
 
       const lines = answer.files.map(
         ({ path, size }) =>
-          `${join(sync.dir, ...path.split("/"))} (${bytes(size)})`,
+          `${join(sync.dir, ...path.split("/"))} (${fileSize(size)})`,
       );
 
       return answer.more > 0
@@ -171,7 +171,7 @@ function folderTools(s: Context, projectId: string): void {
       pi.sendMessage(
         {
           customType: noticeType,
-          content: `Saved in the Project folder: ${files.map(({ path, size }) => `project/${path} (${bytes(size)})`).join(", ")}.`,
+          content: `Saved in the Project folder: ${files.map(({ path, size }) => `project/${path} (${fileSize(size)})`).join(", ")}.`,
           display: true,
           details: { plugin: projects.id, kind: folderSaved, data },
         },
@@ -227,7 +227,7 @@ function skippedText(
   return [
     ...(tooLarge.length > 0
       ? [
-          `Not shared with the Project, since files can be up to ${bytes(maxFileBytes)}: ${named(tooLarge)}.`,
+          `Not shared with the Project, since files can be up to ${fileSize(maxFileBytes)}: ${named(tooLarge)}.`,
         ]
       : []),
     ...(tooMany.length > 0

@@ -1,4 +1,5 @@
 import {
+  fileSize,
   type ServerContext,
   BadRequest,
   Forbidden,
@@ -22,7 +23,6 @@ import {
   maxFiles,
   type DocStatus,
   type DocType,
-  bytes,
   kindOf,
   living,
   type Purpose,
@@ -309,7 +309,7 @@ export function artifactRecords({
     if (size > maxFileBytes()) {
       throw new HttpError(
         413,
-        `${files.length === 1 ? `${found.name} is` : "its files are"} ${bytes(size)}; artifacts can be up to ${bytes(maxFileBytes())} on this server`,
+        `${files.length === 1 ? `${found.name} is` : "its files are"} ${fileSize(size)}; artifacts can be up to ${fileSize(maxFileBytes())} on this server`,
         "too_large",
       );
     }
@@ -713,7 +713,7 @@ export function artifactRecords({
     if (size > maxFileBytes()) {
       throw new HttpError(
         413,
-        `${folder === undefined ? `${name} is` : `its files are`} ${bytes(size)}; artifacts can be up to ${bytes(maxFileBytes())} on this server`,
+        `${folder === undefined ? `${name} is` : `its files are`} ${fileSize(size)}; artifacts can be up to ${fileSize(maxFileBytes())} on this server`,
         "too_large",
       );
     }

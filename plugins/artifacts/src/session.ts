@@ -1,10 +1,15 @@
 import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve, sep } from "node:path";
-import { defineSession, StringEnum, ToolError, Type } from "@pipoca/plugins";
+import {
+  defineSession,
+  fileSize,
+  StringEnum,
+  ToolError,
+  Type,
+} from "@pipoca/plugins";
 import { artifacts } from "../plugin";
 import {
   type ArtifactSummary,
-  bytes,
   type Comment,
   type Decision,
   type DecisionOption,
@@ -81,7 +86,7 @@ export const session = defineSession(artifacts, (s) => {
 
     if (size > s.config.maxFileBytes) {
       throw new ToolError(
-        `${name} is ${bytes(size)}; artifacts can be up to ${bytes(s.config.maxFileBytes)}`,
+        `${name} is ${fileSize(size)}; artifacts can be up to ${fileSize(s.config.maxFileBytes)}`,
       );
     }
 
@@ -736,7 +741,7 @@ export const session = defineSession(artifacts, (s) => {
 
     if (system.size > s.config.maxFileBytes) {
       throw new ToolError(
-        `design system ${system.name} is ${bytes(system.size)}, and artifacts can be up to ${bytes(s.config.maxFileBytes)} on this server: use a smaller one or none`,
+        `design system ${system.name} is ${fileSize(system.size)}, and artifacts can be up to ${fileSize(s.config.maxFileBytes)} on this server: use a smaller one or none`,
       );
     }
 

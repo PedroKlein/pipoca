@@ -1,11 +1,10 @@
-import { mimeOf, previewKind } from "@pipoca/plugins";
+import { fileSize, mimeOf, previewKind } from "@pipoca/plugins";
 import { useApi, useLoaded } from "@pipoca/plugins/web";
 import { buttonClass, cn, ErrorText, Segmented } from "@pipoca/ui";
 import { type ReactElement, useEffect, useMemo, useState } from "react";
 import { artifacts as plugin } from "../plugin";
 import {
   type ArtifactView,
-  bytes,
   maxFiles,
   textFile,
   type VersionFile,
@@ -125,8 +124,8 @@ export function FolderFiles({
         <div className="mt-auto flex shrink-0 flex-col gap-1 rounded-[10px] border border-line p-2.5 max-sm:hidden">
           <span className="text-label font-medium text-fg-strong">Limits</span>
           <span className="text-caption text-fg-dim">
-            Up to {maxFiles} files and {bytes(listed.maxBytes)} per version. The
-            same file in two versions is stored once.
+            Up to {maxFiles} files and {fileSize(listed.maxBytes)} per version.
+            The same file in two versions is stored once.
           </span>
         </div>
       </nav>
@@ -287,7 +286,7 @@ function FileText({
         <p className="flex-1 bg-panel p-6 text-fg-dim">
           {file.change === "removed"
             ? `${file.path} was removed in this version.`
-            : `${file.path} isn't text, so it isn't shown here. It's ${bytes(file.size)}, in the .zip.`}
+            : `${file.path} isn't text, so it isn't shown here. It's ${fileSize(file.size)}, in the .zip.`}
         </p>
       )}
     </section>

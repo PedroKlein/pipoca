@@ -1,3 +1,4 @@
+import { fileSize } from "@pipoca/plugins";
 import { errorText } from "@pipoca/protocol";
 import {
   ago,
@@ -42,7 +43,6 @@ import {
 import { type ReactElement, useEffect, useId, useRef, useState } from "react";
 import { files as plugin } from "../plugin";
 import {
-  bytes as size,
   type FilesState,
   looseFiles,
   type Place,
@@ -101,7 +101,7 @@ function FilesSettings(): ReactElement {
       {usage !== undefined && (
         <Section title="Storage">
           <p>
-            {`Session files take ${size(usage.used)}, with ${size(usage.free)} free on the data volume.`}
+            {`Session files take ${fileSize(usage.used)}, with ${fileSize(usage.free)} free on the data volume.`}
           </p>
           {usage.over.length > 0 && (
             <Rows label="Over the per-person number">
@@ -109,7 +109,7 @@ function FilesSettings(): ReactElement {
                 <Row
                   key={each.name}
                   title={each.name}
-                  description={`${size(each.kept)} kept`}
+                  description={`${fileSize(each.kept)} kept`}
                 />
               ))}
             </Rows>
@@ -267,7 +267,7 @@ function SessionFiles({
                 place === "outputs" &&
                 unsaved.includes(file.path)
                   ? "not saved"
-                  : size(file.size),
+                  : fileSize(file.size),
               ].join(" · ")}
               actions={[
                 { label: "Open", icon: "file", run: show },
@@ -388,7 +388,7 @@ function SessionFiles({
                 ),
                 over && (
                   <p key="over" className="px-1 pt-2 text-caption text-waiting">
-                    {`Your Sessions keep ${size(limits.kept)} of files, more than the ${size(limits.perPersonBytes)} this server suggests for each person. Nothing is deleted or refused.`}
+                    {`Your Sessions keep ${fileSize(limits.kept)} of files, more than the ${fileSize(limits.perPersonBytes)} this server suggests for each person. Nothing is deleted or refused.`}
                   </p>
                 ),
               ]
@@ -421,7 +421,7 @@ function Unfinished({
     >
       <span className="text-label text-fg">{placeName(checkout)}</span>
       <span className="text-caption text-fg-dim">
-        {`${plural(changed, "file")} ${checkout === looseFiles ? "outside a repository" : "Pi changed but didn't push"} · ${size(kept)} · saved ${new Date(savedAt).toLocaleString()}`}
+        {`${plural(changed, "file")} ${checkout === looseFiles ? "outside a repository" : "Pi changed but didn't push"} · ${fileSize(kept)} · saved ${new Date(savedAt).toLocaleString()}`}
       </span>
       {changes.length > 0 && (
         <ul
@@ -562,7 +562,7 @@ function SessionFileViewer({
     <FileViewer
       key={file}
       name={shown.path}
-      line={`${shown.place}/ · ${size(shown.size)} · ${maker(shown, viewer.person.id)} ${ago(new Date(shown.savedAt).toISOString(), now)}`}
+      line={`${shown.place}/ · ${fileSize(shown.size)} · ${maker(shown, viewer.person.id)} ${ago(new Date(shown.savedAt).toISOString(), now)}`}
       size={shown.size}
       view={`${where}/view${query}`}
       download={`${where}${query}`}
@@ -609,7 +609,7 @@ async function sendUpload(
 
   if (file.size > maxFileBytes) {
     throw new Error(
-      `${file.name} is ${size(file.size)}. Files can be up to ${size(maxFileBytes)} on this server.`,
+      `${file.name} is ${fileSize(file.size)}. Files can be up to ${fileSize(maxFileBytes)} on this server.`,
     );
   }
 
@@ -719,7 +719,7 @@ function status(total: number, { sent, path, problem }: Progress): string {
   }
 
   if (path !== undefined) {
-    return `${size(total)} · saved`;
+    return `${fileSize(total)} · saved`;
   }
 
   return total === 0
@@ -755,7 +755,7 @@ function SavedCards({ data, session }: NoticeProps): ReactElement {
         <li key={file.path} className="min-w-0">
           <FileCard
             title={file.path}
-            detail={`outputs · ${size(file.size)}`}
+            detail={`outputs · ${fileSize(file.size)}`}
             onOpen={() => {
               open({ session: session.id, file: `outputs/${file.path}` });
             }}
