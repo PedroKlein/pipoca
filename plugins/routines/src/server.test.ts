@@ -1032,6 +1032,43 @@ async function finish(t: PluginTest, run: Run | undefined): Promise<void> {
   await t.tool("end_run", { result: "done", summary: "Done." }, { session });
 }
 
+test("events a routine leaves out show in its history, once for each reason", async () => {
+  await using t = await started();
+  await environment(t);
+
+  const { webhook } = await save(t, "hook", {
+    title: "On a hook",
+    when: [{ kind: "webhook" }],
+    do: { kind: "session", prompt: "Look.", workspace: folder() },
+  });
+
+  const path = (webhook?.path ?? "").replace("/api/ext/routines/", "");
+  const secret = webhook?.secret ?? "";
+
+  const send = async (n: number): Promise<void> => {
+    await t.public().webhook(path, JSON.stringify({ n }), secret);
+  };
+
+  const history = async () =>
+    (await runs(t, "hook")).map(({ outcome, reason }) => [outcome, reason]);
+
+  for (let n = 0; n < 22; n++) {
+    await send(n);
+  }
+
+  const over = "over 20 events came at once, and a run takes the newest";
+  expect(await history()).toEqual([["skipped", over]]);
+
+  await t.as("ana").post("routines/hook/pause");
+  await send(22);
+  await send(23);
+
+  expect(await history()).toEqual([
+    ["skipped", "the routine is paused"],
+    ["skipped", over],
+  ]);
+});
+
 test("a routine keeps its webhook while its file doesn't load", async () => {
   await using t = await started();
 

@@ -1120,6 +1120,26 @@ export function routinesEngine(context: Context): Routines {
     changed();
   };
 
+  // Says in the routine's history that it left events out, once for each
+  // reason in a row.
+  const leaveOut = (
+    { owner, name }: Loaded,
+    event: Heard,
+    reason: string,
+  ): void => {
+    const [latest] = runsOfRoutine(owner, name);
+
+    if (latest?.outcome !== "skipped" || latest.reason !== reason) {
+      record(
+        { owner, name, cause: "event", key: "", events: [event], inputs: {} },
+        "skipped",
+        reason,
+      );
+
+      changed();
+    }
+  };
+
   // Keeps the event with others of its key until the quiet window ends.
   const wait = (each: Loaded, event: Heard, trigger: number): void => {
     if (
@@ -1129,10 +1149,15 @@ export function routinesEngine(context: Context): Routines {
       guard(each);
     }
 
-    if (
-      each.routine === undefined ||
-      pausedOf(each.owner, each.name) !== null
-    ) {
+    if (each.routine === undefined) {
+      leaveOut(each, event, "the routine's file has a mistake");
+
+      return;
+    }
+
+    if (pausedOf(each.owner, each.name) !== null) {
+      leaveOut(each, event, "the routine is paused");
+
       return;
     }
 
@@ -1149,6 +1174,16 @@ export function routinesEngine(context: Context): Routines {
     const waiting = schedule
       .pending(scheduled)
       .find(({ key }) => key === scheduled)?.payload as Batch | undefined;
+
+    const [oldest] = waiting?.events ?? [];
+
+    if (oldest !== undefined && waiting?.events.length === maxBatch) {
+      leaveOut(
+        each,
+        oldest,
+        `over ${String(maxBatch)} events came at once, and a run takes the newest`,
+      );
+    }
 
     const batch: Batch = {
       ...firing,
