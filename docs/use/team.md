@@ -2,7 +2,7 @@
 title: Team work
 description: The team hub, team Sessions where people and Pi share one conversation, and moving work between you and the team.
 sidebar:
-  order: 9
+  order: 10
 ---
 
 On a [team server](../run/team.md), each person has their own work, which nobody else reads, and the team has work of its own ([ADR 0064](../adr/0064-one-team-per-server.md), [ADR 0065](../adr/0065-team-hub-and-team-conversations.md), [ADR 0067](../adr/0067-team-plugins-projects-and-assistant.md)). Team Sessions, Projects and routines belong to the team, run on the team's Profiles and Environments, and use the team's model keys.

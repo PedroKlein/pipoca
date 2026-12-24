@@ -23,7 +23,7 @@ Pipoca is a self-hosted server for [Pi](https://github.com/earendil-works/pi). Y
 
 ## Use it
 
-[Sessions](use/sessions.md), [Changes and pull requests](use/changes.md), [Projects](use/projects.md), [the assistant](use/assistant.md), [Profiles](use/profiles.md), [subagents](use/subagents.md), [routines](use/routines.md), [artifacts and files](use/artifacts-and-files.md), [team work](use/team.md) and [Slack and email](use/slack-and-email.md).
+[Sessions](use/sessions.md), [Changes and pull requests](use/changes.md), [Projects](use/projects.md), [the assistant](use/assistant.md), [Profiles](use/profiles.md), [sharing setups](use/sharing-setups.md), [subagents](use/subagents.md), [routines](use/routines.md), [artifacts and files](use/artifacts-and-files.md), [team work](use/team.md) and [Slack and email](use/slack-and-email.md).
 
 ## Look after a server
 

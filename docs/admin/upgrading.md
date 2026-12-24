@@ -45,6 +45,16 @@ It puts back the binary, the database and the config folder from before the last
 
 Installed plugins stay at the version they have, and files Sessions made stay where they are.
 
+## Coming to 0.2.0
+
+- **Install scripts of packages no longer run.** If a Session says a package's script was left out, allow that package by name on its Profile's **Overview**, under **Packages**.
+- **Nothing follows a repository any more.** A Profile or Environment template that took changes from one by itself stays as it is, and you can edit it. Its page shows what is newer, for you to take.
+- **Packages without a version show as "No version".** They install whatever is newest until you press **Set a version**. New ones get an exact version when you add them.
+- **Routine groups move in a setup.** The group archive is gone: export the group under **Import and export** instead ([Sharing setups](../use/sharing-setups.md)).
+- **The server reads GitHub's release list once a day.** Turn it off with [`checkForUpdates`](#hear-of-a-new-release).
+
+A server older than 0.2.0 has no Update button, so this one goes by hand as in [How](#how). An older `pipoca` can't open the database once 0.2.0 has: keep a backup of the database, its key and the config folder.
+
 ## Upgrading from before the rebuild
 
 The rebuild ([ADR 0068](../adr/0068-clean-rebuild.md)) changed the database, the plugin SDK and the HTTP API with no way back and no migration. A server started on a database that older code made stops with `this database was made by another Pipoca version; move it aside to start fresh`.

@@ -40,6 +40,7 @@ Pipoca keeps Pi as Pi. Sessions load real Pi packages, skills and extensions, an
 - **Built from plugins, like Pi.** Projects, the diff view, routines, Slack, single sign-on and the rest are 19 built-in plugins on the same SDK yours would use. A plugin can add server routes, pages, settings, setup steps and Pi tools.
 - **A hub for the team.** One server is one team. Team work is open to everyone on it: anyone can pick up a Session, talk to Pi, talk to each other beside it, or vote.
 - **Profiles you can see through.** A Profile is a Pi agent folder, like your `~/.pi/agent`. It sits on the admin's Server base and your own My defaults, and the editor shows everything Pi gets and where it came from.
+- **Setups you can share.** Put your Profiles, routines and plugins in a git repository, and take what others made. You see every file, and what in it runs code, before anything comes in.
 - **Runs where your code is.** On your laptop with one command, on a VM through SSH, or in Kubernetes with runner pods started on demand.
 - **Work that runs on its own.** Routines start Sessions on a schedule or on events from GitHub, Slack or email, and Projects split bigger work across threads with a coordinator.
 
