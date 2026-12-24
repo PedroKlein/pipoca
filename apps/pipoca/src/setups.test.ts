@@ -83,6 +83,8 @@ const notes = defineServer(
   definePlugin({ id: "notes", title: "Notes", description: "" }),
   ({ provide }) => {
     provide.sharing({
+      list: () => [],
+      export: () => ({}),
       read: ({ "note.txt": text }) => {
         if (text === undefined) {
           throw new BadRequest("it has no note.txt");

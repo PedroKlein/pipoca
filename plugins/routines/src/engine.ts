@@ -37,7 +37,6 @@ import type {
   Change,
   GroupDetail,
   GroupView,
-  Imported,
   Proposal,
   RoutineDetail,
   RoutineView,
@@ -110,11 +109,7 @@ import {
   workspaceOf,
 } from "./run-text";
 import { routineViews } from "./views";
-import {
-  type GroupArchives,
-  groupArchives,
-  type GroupFiles,
-} from "./group-archive";
+import { type CreateGroup, groupMaker, type GroupFiles } from "./new-group";
 
 const failuresToPause = 3;
 const microsPerUnit = 1_000_000;
@@ -321,20 +316,9 @@ export interface Routines {
     value: unknown,
     by?: string,
   ) => void;
-  readonly createGroup: GroupArchives["createGroup"];
+  readonly createGroup: CreateGroup;
   readonly removeGroup: (owner: Owner, name: string, by?: string) => void;
   readonly resumeGroup: (owner: Owner, name: string) => void;
-  readonly exportGroup: (
-    owner: Owner,
-    name: string,
-    personId: string,
-  ) => Promise<Uint8Array>;
-  readonly importGroup: (
-    owner: Owner,
-    bytes: Uint8Array,
-    profile: string,
-    personId: string,
-  ) => Promise<Imported>;
   // The memory of the group a run's Session is in, and a note added to it.
   readonly memory: (session: Session) =>
     | {
@@ -3050,10 +3034,8 @@ export function routinesEngine(context: RoutinesContext): Routines {
     }
   };
 
-  const { createGroup, exportGroup, importGroup } = groupArchives(context, {
+  const createGroup = groupMaker({
     fits,
-    ownedGroup,
-    membersOf,
     hasGroup: (owner, name) => groups.has(idOf(owner, name)),
     hasRoutine: (owner, name) => loaded.has(idOf(owner, name)),
     groupDirOf,
@@ -3360,8 +3342,6 @@ export function routinesEngine(context: RoutinesContext): Routines {
       changed();
     },
     createGroup,
-    exportGroup,
-    importGroup,
     memory: (session) => {
       const each = grouped(session);
 

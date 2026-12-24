@@ -8,7 +8,6 @@ import {
   Code,
   ErrorText,
   Field,
-  FileButton,
   linkCardClass,
   Page,
   Section,
@@ -25,7 +24,7 @@ import { useEvents } from "./trigger";
 import { slugOf } from "./sentence";
 import type { Group } from "../src/group";
 import type { Routine } from "../src/routine";
-import type { GroupDetail, GroupView, Imported } from "../src/model";
+import type { GroupDetail, GroupView } from "../src/model";
 import {
   changes,
   groupPage,
@@ -120,79 +119,6 @@ function groupSummary(group: GroupView): string {
   return `Spent today: ${group.spentToday.toFixed(2)}`;
 }
 
-// Takes a group another server exported, with its agents and workflows
-// going into the Profile picked here.
-export function ImportGroup({
-  scope,
-  title = "Import a group",
-}: {
-  readonly scope: Scope;
-  readonly title?: string;
-}): ReactElement {
-  const api = useApi(routines);
-  const [profile, setProfile] = useState("");
-  const [failure, setFailure] = useState<string>();
-  const profiles = useProfiles(api, scope);
-
-  const take = (file: File): void => {
-    setFailure(undefined);
-
-    void api
-      .raw(
-        `${scope.prefix}groups/archives?profile=${encodeURIComponent(profile)}`,
-        { method: "POST", body: file },
-      )
-      .then(async (response) => {
-        const body = (await response.json()) as Imported & {
-          readonly error?: string;
-        };
-
-        if (!response.ok) {
-          setFailure(body.error ?? response.statusText);
-
-          return;
-        }
-
-        location.hash = pageAt(`${scope.prefix}${groupPage}${body.name}`);
-      }, setFailure);
-  };
-
-  return (
-    <Section title={title}>
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          aria-label="Profile for its agents"
-          value={profile}
-          onChange={(event) => {
-            setProfile(event.target.value);
-          }}
-        >
-          <option value="">Profile for its agents and workflows</option>
-          {profiles.map(({ id, name }) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </Select>
-        <FileButton
-          accept=".tar.gz,.tgz,application/gzip"
-          disabled={profile === ""}
-          onFiles={([file]) => {
-            if (file !== undefined) {
-              take(file);
-            }
-          }}
-        >
-          Import .tar.gz
-        </FileButton>
-      </div>
-      <ErrorText size="inherit" className="text-ui">
-        {failure === undefined ? undefined : errorText(failure)}
-      </ErrorText>
-    </Section>
-  );
-}
-
 function useProfiles(api: TypedClient, scope: Scope): readonly Named[] {
   return (
     useLoaded(
@@ -276,22 +202,6 @@ export function GroupPage({
     { changes },
   );
 
-  const download = (): void => {
-    void api.raw(`${path}/archive`).then(async (response) => {
-      if (!response.ok) {
-        setFailure(response.statusText);
-
-        return;
-      }
-
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(await response.blob());
-      link.download = `${name}.tar.gz`;
-      link.click();
-      URL.revokeObjectURL(link.href);
-    });
-  };
-
   return (
     <Page
       title={
@@ -333,7 +243,12 @@ export function GroupPage({
             >
               Edit
             </Button>
-            <Button onClick={download}>Export</Button>
+            <a
+              href={`#${scope === teams ? "team/setup" : "settings"}/import/export`}
+              className={buttonClass({})}
+            >
+              Export
+            </a>
             {board.paused !== null && (
               <Button
                 onClick={() => {

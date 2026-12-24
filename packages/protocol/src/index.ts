@@ -52,6 +52,8 @@ export {
   type User,
 } from "./browser";
 export type {
+  Exportable,
+  ExportReview,
   ImportSetup,
   RunsCode,
   Setup,

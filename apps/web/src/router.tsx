@@ -150,11 +150,11 @@ export function addressHref(address: string): string {
   return routeHref(parse(address));
 }
 
-// Environments and Profiles are a person's in Settings, and the team's in
+// Environments, Profiles and setups are a person's in Settings, and the team's in
 // Team setup.
 export function scopedHref(
   team: boolean,
-  page: "environments" | "profiles",
+  page: "environments" | "import" | "profiles",
   rest = "",
 ): string {
   return team

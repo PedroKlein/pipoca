@@ -431,6 +431,34 @@ export async function pluginTexts(
   };
 }
 
+// The files someone wrote, for others to have: nothing a link leads to, and
+// nothing that was built or downloaded.
+export async function ownFiles(
+  folder: string,
+): Promise<ReadonlyMap<string, Buffer>> {
+  const found = new Map<string, Buffer>();
+
+  const add = async (under: string): Promise<void> => {
+    const entries = await readdir(join(folder, under), {
+      withFileTypes: true,
+    });
+
+    for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const path = join(under, entry.name);
+
+      if (entry.isDirectory() && !isReserved(entry.name)) {
+        await add(path);
+      } else if (entry.isFile() && !isReserved(entry.name)) {
+        found.set(path, await readFile(join(folder, path)));
+      }
+    }
+  };
+
+  await add("");
+
+  return found;
+}
+
 // Every file but what the server keeps.
 async function filesIn(folder: string): Promise<readonly string[]> {
   const entries = await readdir(folder, {

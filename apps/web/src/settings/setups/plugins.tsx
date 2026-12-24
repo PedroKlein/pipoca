@@ -42,12 +42,19 @@ export function SetupPlugins({
       <Rows label="Pipoca plugins in the setup">
         {plugins.map((plugin) => (
           <PluginRow
-            key={plugin.path ?? plugin.url}
+            key={`${plugin.url ?? ""} ${plugin.path ?? ""}`}
             plugin={plugin}
             from={
-              plugin.path === null
-                ? { url: plugin.url ?? "" }
-                : { url, commit, path: plugin.path }
+              plugin.url === null
+                ? {
+                    url,
+                    commit,
+                    ...(plugin.path !== null && { path: plugin.path }),
+                  }
+                : {
+                    url: plugin.url,
+                    ...(plugin.path !== null && { path: plugin.path }),
+                  }
             }
             admin={admin}
             isHere={(id) => here.some((each) => each.id === id)}
@@ -69,7 +76,7 @@ export function SetupPlugins({
 }
 
 function PluginRow({
-  plugin: { path, problem, ...listed },
+  plugin: { path, url, problem, ...listed },
   from,
   admin,
   isHere,
@@ -128,8 +135,10 @@ function PluginRow({
         <>
           {problem !== null && `Can’t be installed: ${problem}. `}
           {description !== "" && `${description.replace(/\.$/, "")}. `}
-          {path === null ? (
-            <span className="font-mono text-mono-sm break-all">{from.url}</span>
+          {url !== null ? (
+            <span className="font-mono text-mono-sm break-all">
+              {[url, path].filter((part) => part !== null).join(", ")}
+            </span>
           ) : (
             <>
               In this repository,{" "}
@@ -230,7 +239,7 @@ function noteFor(
     commit !== undefined && `commit ${commit.slice(0, 7)}`,
   ].filter((each) => each !== false);
 
-  return `Could you install the Pipoca plugin ${name}? It’s from ${url}${where.length > 0 ? ` (${where.join(", ")})` : ""}. Settings, Import shows its files before you install it.`;
+  return `Could you install the Pipoca plugin ${name}? It’s from ${url}${where.length > 0 ? ` (${where.join(", ")})` : ""}. Settings, Import and export shows its files before you install it.`;
 }
 
 // A repository's owner and name, from its URL.

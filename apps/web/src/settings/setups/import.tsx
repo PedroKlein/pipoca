@@ -24,7 +24,6 @@ import {
   ErrorText,
   FileButton,
   initialsOf,
-  Page,
   raisedCardClass,
   Row,
   Rows,
@@ -34,13 +33,12 @@ import {
 import { type ReactElement, useState } from "react";
 import { request } from "../../data/client";
 import { useAction } from "../../data/hooks";
-import { href, navigate, scopedHref } from "../../router";
+import { href, scopedHref } from "../../router";
 import { renderMarkdown } from "../../session/chat/render-markdown";
-import { holds } from "../../setup/pi-setup";
-import { pickedOf } from "../../setup/profile-import";
 import { Files } from "./files";
 import { SetupItems } from "./items";
 import { repositoryName, SetupPlugins } from "./plugins";
+import { summariesOf } from "./summaries";
 import { NothingListed } from "../profiles/nothing-listed";
 import { nameOf } from "../profiles/packages";
 
@@ -70,39 +68,6 @@ interface Reading {
   readonly title: string;
   readonly files?: readonly SetupFile[];
   readonly markdown?: string;
-}
-
-export function ImportPage({
-  team = false,
-}: {
-  readonly team?: boolean;
-}): ReactElement {
-  const review = (
-    <ImportSetup
-      team={team}
-      withItems
-      onImported={([first]) => {
-        navigate(scopedHref(team, "profiles", first?.id));
-      }}
-    />
-  );
-
-  return team ? (
-    <Page>
-      <p className="mb-6 max-w-145 text-ui text-fg-dim">
-        What you bring in here belongs to the team. To try a setup alone first,
-        import it in your own Settings.
-      </p>
-      {review}
-    </Page>
-  ) : (
-    <Page
-      title="Import"
-      description="Take what someone else made for Pipoca, from a repository or a file."
-    >
-      {review}
-    </Page>
-  );
 }
 
 // Looks inside a setup and brings what the person picks, after showing them
@@ -141,7 +106,9 @@ export function ImportSetup({
       url,
       name: typeof from === "string" ? repositoryName(url) : from.name,
       setup,
-      summaries: await summariesOf(setup),
+      summaries: await summariesOf(
+        setup.profiles.map(({ path, files }) => ({ key: path, files })),
+      ),
       brought: new Map(),
     });
   });
@@ -314,7 +281,7 @@ function Review({
       {setup.items.length > items.length && (
         <p className="mt-6 text-label text-fg-dim">
           It also has {setup.items.map((item) => item.name).join(", ")}, which
-          you set up later in Settings, Import.
+          you set up later in Settings, Import and export.
         </p>
       )}
       {profiles.length > 0 && (
@@ -440,7 +407,7 @@ function Review({
 }
 
 function ProfileRow({
-  profile: { name, runs, problem },
+  profile: { name, runs, from, problem },
   summary,
   under,
   brought,
@@ -481,6 +448,7 @@ function ProfileRow({
         <span className="block pl-6.5">
           {problem === null ? summary : `Can’t be imported: ${problem}`}
           {under && `. Builds on ${under.name}, which comes with it`}
+          {from !== null && `. First from ${repositoryName(from)}`}
         </span>
       }
     >
@@ -714,29 +682,6 @@ function withThoseUnder(
   }
 
   return profiles.filter(({ path }) => coming.has(path));
-}
-
-async function summariesOf({
-  profiles,
-}: Setup): Promise<ReadonlyMap<string, string>> {
-  return new Map(
-    await Promise.all(
-      profiles.map(
-        async ({ path, files }) =>
-          [
-            path,
-            holds(
-              await pickedOf(
-                files.map((file) => [
-                  file.path,
-                  new File([file.text], file.path),
-                ]),
-              ),
-            ),
-          ] as const,
-      ),
-    ),
-  );
 }
 
 function versionRead(url: string, commit: string): string {

@@ -606,7 +606,7 @@ export function serve(options: ServeOptions): {
     environments,
     profiles: userProfiles,
     plugins: pluginHost,
-    setups: setups(clock.now),
+    setups: setups(clock.now, folder?.root),
     changes,
     clock,
     checkStore: store.check,

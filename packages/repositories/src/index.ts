@@ -1,3 +1,4 @@
+export { arranged, type Shared } from "./arrange";
 export {
   type Clone,
   type CloneOptions,
@@ -6,6 +7,7 @@ export {
   latestCommit,
   withClone,
 } from "./fetch";
+export { keysIn, looksRandom } from "./keys";
 export {
   InvalidRepository,
   itemsIn,
@@ -13,6 +15,7 @@ export {
   type ListedItem,
   type ListedPlugin,
   listedIn,
+  manifestFile,
   manifestFound,
   picked,
   pluginsIn,
@@ -28,3 +31,4 @@ export {
   readable,
   shownText,
 } from "./newer";
+export { anyoneCanRead, filesUnder, type Target, withTarget } from "./send";

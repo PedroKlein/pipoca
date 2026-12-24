@@ -90,7 +90,13 @@ One plugin per server keeps the questions with `provide.questions`, which the As
 
 ## Sharing in setup repositories
 
-`provide.sharing({ read })` is how what people make in the plugin is shared in [setup repositories](../adr/0091-setup-repositories.md). `read(files)` gets the text of every file in an item's folder by path and saves nothing. It returns a one-line `summary`, what it does `also`, so nothing in it goes unseen, whether it `runsCode`, what is `missing` for the person to fill in, the paths of the `profiles` it names, and the `value` the web part's `setUp` opens the plugin's form with. A stranger may have written the files, so leave out what fits only the server it came from, such as its people and machines, and what its author trusted. Throw a `BadRequest` to say why it can't be set up.
+`provide.sharing({ list, export, read })` is how what people make in the plugin is shared in [setup repositories](../adr/0091-setup-repositories.md):
+
+- `list(owner)` gives what a person, or the team, has: each with an `id`, a `name`, what it leaves behind as a sentence in `without`, and the ids of the `profiles` it names.
+- `export(owner, id, profilePath)` gives one as the text of its files by path. Leave out what fits only this server, and anything secret. `profilePath(id)` is where a Profile goes in the setup, or undefined for one that doesn't come along.
+- `read(files)` reads those files back on another server.
+
+`read` gets the text of every file in an item's folder by path and saves nothing. It returns a one-line `summary`, what it does `also`, so nothing in it goes unseen, whether it `runsCode`, what is `missing` for the person to fill in, the paths of the `profiles` it names, and the `value` the web part's `setUp` opens the plugin's form with. A stranger may have written the files, so leave out what fits only the server it came from, such as its people and machines, and what its author trusted. Throw a `BadRequest` to say why it can't be set up.
 
 ## Everything else
 

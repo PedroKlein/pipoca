@@ -145,9 +145,9 @@ Routines that work on the same thing can share a group: a folder `routines/<owne
 
 In a group, a condition `{ "field": "repository", "inGroup": true }` holds for the group's repositories, and a workspace `{ "kind": "group" }` checks all of them out side by side. Every run in a group reads the group's memory, Markdown files the server keeps, and adds a dated note with the `memory` tool.
 
-The group's page is its board: its routines, what waits on someone, its runs by piece of work, what each routine spent today and how often its runs succeeded. **Export** gives the group as one `.tar.gz` with its files and the agent and workflow files its routines start from their Profile, never a secret. **Import** on another server asks which Profile receives them and keeps the agents that Profile has already.
+The group's page is its board: its routines, what waits on someone, its runs by piece of work, what each routine spent today and how often its runs succeeded.
 
-A [setup repository](profiles.md#profiles-from-a-repository) can share a routine or a group too. A routine's folder holds its file, such as `nightly-check.json`. A group's holds its `group.json` and its routines' files, which then work in the repositories you pick for the group.
+A [setup repository](profiles.md#profiles-from-a-repository) can share a routine or a group too. A routine's folder holds its file, such as `nightly-check.json`. A group's holds its `group.json` and its routines' files, which then work in the repositories you pick for the group. Export yours in Settings, **Import and export**, with the Profile whose agents and workflows they start.
 
 ## Chains and coordinators
 

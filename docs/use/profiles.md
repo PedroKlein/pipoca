@@ -93,7 +93,7 @@ A repository can share Profiles with a `pipoca.json` at its root that lists them
 }
 ```
 
-Open it in Settings, **Import**, by its https or ssh URL, or choose a `.tar.gz` of it that you downloaded. Looking inside runs nothing. You see the README, every file of each Profile, and what in the ones you pick would run in your Sessions: packages, extensions, scripts, MCP servers and commands. A package or MCP server without an exact version is marked, and **Set a version** shows and keeps the one that installs now. Import does the same for a package you leave without one. Files no page can show are listed too, and invisible characters are spelled out. Each Profile you import becomes one of yours to edit. Admins import for the team in Team setup, **Import**.
+Open it in Settings, **Import and export**, by its https or ssh URL, or choose a `.tar.gz` of it that you downloaded. Looking inside runs nothing. You see the README, every file of each Profile, and what in the ones you pick would run in your Sessions: packages, extensions, scripts, MCP servers and commands. A package or MCP server without an exact version is marked, and **Set a version** shows and keeps the one that installs now. Import does the same for a package you leave without one. Files no page can show are listed too, and invisible characters are spelled out. Each Profile you import becomes one of yours to edit. Admins import for the team in Team setup, **Import and export**.
 
 An entry can name the Profile it builds on by its path, such as `"buildsOn": "profiles/house-rules"`, and that one is imported with it.
 
@@ -116,5 +116,18 @@ It can also list what people made in plugins, such as routines and routine group
 The server reads the repository with your own git login on a host you connected, and reaches a private address only there.
 
 A Profile keeps where it came from. Its page looks for a newer version in that repository and shows every changed file, marking one that runs new code. **Take the new version** puts it in place of yours. If you edited yours, choose: **Replace mine** loses your edits, and **Add as a second Profile** keeps both. Pipoca doesn't merge the two, and nothing reaches your Sessions until you take it ([ADR 0091](../adr/0091-setup-repositories.md)).
+
+### Sharing your own
+
+Settings, **Import and export**, **Export** puts your Profiles, My defaults and what you made in plugins, such as routines, in a setup like this, to share it or to keep your own in git. Admins can add the server's own plugins, and export what is the team's in Team setup.
+
+Pick what goes, and Pipoca offers the Profiles it uses. A key of an MCP server or model provider is written as a name, such as `${LINEAR_TOKEN}`, which whoever imports it adds to their Environment's secrets. Other text that looks like a key stops the export until you remove it or say it isn't one. That check knows common forms of keys and can miss one, so read what goes out.
+
+Then choose where it goes, and look at every file first:
+
+- **Review and export** adds a commit to an `https://` repository you already have, which can be empty, on a git host you connected in Accounts. It shows what the commit changes, and says when anyone can read the repository. Add `#branch` to the address for another branch than the default one. Exporting again updates the folders of what you picked and leaves everything else there alone. It knows them by the `id` in `pipoca.json`, also after you rename one here. Pipoca never force-pushes.
+- **Download** gives a `.tar.gz`, which **Choose a file** under Import reads.
+
+Server settings, logins, people, machines and Sessions are never exported.
 
 This `pipoca.json` is a different file from the server's config file of the same name. It can also list [Environment templates](../admin/environments.md#templates-from-a-repository).

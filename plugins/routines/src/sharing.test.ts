@@ -1,7 +1,12 @@
 import { expect, test } from "bun:test";
+import { type Group, groupOf } from "./group";
+import { routineOf } from "./routine";
 import { routineSharing } from "./sharing";
 
-const { read } = routineSharing(() => []);
+const { read } = routineSharing(() => [], {
+  routines: () => [],
+  groups: () => [],
+});
 
 const nightly = {
   title: "Nightly check",
@@ -177,4 +182,81 @@ test("says why a folder can't be set up", () => {
   expect(() => read({ "a.json": json(messages) })).toThrow(
     "messages a Session",
   );
+});
+
+test("exports a routine and a group as what reads back the same, and names what stays", () => {
+  const member = {
+    ...labelled,
+    do: { ...labelled.do, profile: "p1" },
+  };
+
+  const messaging = {
+    title: "Remind",
+    when: nightly.when,
+    do: { kind: "message", session: "s1", prompt: "Go on." },
+  };
+
+  const shop: Group = groupOf({
+    title: "Shop",
+    repositories: ["acme/shop"],
+    defaults: { profile: "p2", environment: "env-1" },
+    onCall: { days: ["Ana"] },
+    budget: { dailySpend: 5 },
+  });
+
+  const sharing = routineSharing(() => [], {
+    routines: (_owner, group) =>
+      group === undefined
+        ? [
+            [
+              "nightly",
+              routineOf({ ...nightly, do: { ...nightly.do, profile: "p1" } }),
+            ],
+            ["remind", routineOf(messaging)],
+          ]
+        : [["fix", routineOf(member)]],
+    groups: () => [["shop", shop]],
+  });
+
+  expect(sharing.list("person:ana")).toEqual([
+    {
+      id: "groups/shop",
+      name: "Shop",
+      without:
+        "With 1 routine, and without its repositories, people and memory.",
+      profiles: ["p2", "p1"],
+    },
+    {
+      id: "nightly",
+      name: "Nightly check",
+      without:
+        "Without its repository (acme/shop), its Environment, its git user, its people, and where its results go. Whoever imports it picks their own.",
+      profiles: ["p1"],
+    },
+  ]);
+
+  const profilePath = (id: string): string | undefined =>
+    id === "p1" ? "profiles/reviewer" : undefined;
+
+  const routine = sharing.export("person:ana", "nightly", profilePath);
+
+  expect(JSON.stringify(routine)).not.toMatch(/acme|Ana|env-1|C1/);
+
+  expect(read(routine)).toMatchObject({
+    profiles: ["profiles/reviewer"],
+    value: { kind: "routine", name: "nightly" },
+  });
+
+  const group = sharing.export("person:ana", "groups/shop", profilePath);
+
+  expect(Object.keys(group)).toEqual(["group.json", "fix.json"]);
+  expect(JSON.stringify(group)).not.toMatch(/acme|Ana|env-1|p2/);
+
+  expect(read(group)).toMatchObject({
+    profiles: ["profiles/reviewer"],
+    value: {
+      kind: "group",
+      group: { title: "Shop", budget: { dailySpend: 5 } },
+    },
+  });
 });

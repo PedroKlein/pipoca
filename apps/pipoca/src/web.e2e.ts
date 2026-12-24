@@ -3800,7 +3800,7 @@ test("shows what a setup holds and what in it runs code, then brings only what i
 
   try {
     await page.goto(server.url.href);
-    await openSettings("Import");
+    await openSettings("Import and export");
     await chooseSetup(sharedSetup);
 
     const listed = page.getByRole("list", { name: "Profiles in the setup" });
@@ -3883,7 +3883,7 @@ test("sets up a routine and a group from a setup in their usual forms", async ()
   };
 
   await page.goto(server.url.href);
-  await openSettings("Import");
+  await openSettings("Import and export");
 
   await chooseSetup({
     "pipoca.json": JSON.stringify({
@@ -3934,9 +3934,57 @@ test("sets up a routine and a group from a setup in their usual forms", async ()
   await form.getByText("Run the slow tests.", { exact: true }).waitFor();
 }, 30_000);
 
+test("exports what is picked to a file, after a key in it is looked at", async () => {
+  await page.goto(server.url.href);
+
+  const { id } = (await posted("/api/profiles", { name: "Deployer" })) as {
+    readonly id: string;
+  };
+
+  await posted(`/api/profiles/${id}/files`, {
+    files: {
+      "mcp.json": btoa(
+        JSON.stringify({
+          mcpServers: {
+            linear: { headers: { Authorization: "Bearer lin-1234" } },
+          },
+        }),
+      ),
+      "skills/deploy/SKILL.md": btoa("Use TOKEN=abc123def456ghi7."),
+    },
+  });
+
+  await openSettings("Import and export");
+  await page.getByRole("link", { name: "Export", exact: true }).click();
+
+  const bar = page.getByRole("group", { name: "Export what is picked" });
+
+  await bar.getByText("Pick what to export").waitFor();
+  await page.getByRole("checkbox", { name: "Deployer" }).check();
+  await bar.getByText("1 thing to fix first").waitFor();
+  await page.getByText("It will be written as ${LINEAR_TOKEN}.").waitFor();
+
+  const download = bar.getByRole("button", { name: "Download" });
+
+  expect(await download.isDisabled()).toBe(true);
+  await page.getByRole("button", { name: "Not a key" }).click();
+  await download.click();
+
+  const dialog = page.getByRole("dialog", { name: "Download" });
+
+  await dialog.getByText("profiles/deployer/skills/deploy/SKILL.md").waitFor();
+
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    dialog.getByRole("button", { name: "Download" }).click(),
+  ]);
+
+  expect(file.suggestedFilename()).toBe("pipoca-setup.tar.gz");
+}, 30_000);
+
 test("an admin installs a plugin a setup uses, and others get a note to send", async () => {
   await page.goto(server.url.href);
-  await openSettings("Import");
+  await openSettings("Import and export");
 
   await chooseSetup({
     "pipoca.json": JSON.stringify({

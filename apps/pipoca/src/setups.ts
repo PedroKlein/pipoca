@@ -9,11 +9,12 @@ import {
   readAt,
   withClone,
 } from "@pipoca/repositories";
+import { ownFiles } from "./installed";
 
 const scheme = "upload:";
 const keptMs = 60 * 60_000;
-const maxFiles = 5_000;
-const maxUploadBytes = 20 * 1024 * 1024;
+export const maxSetupFiles = 5_000;
+export const maxSetupBytes = 20 * 1024 * 1024;
 
 export interface Setups {
   // Keeps the last export a person chose for an hour, for them alone, and
@@ -29,6 +30,8 @@ export interface Setups {
     options: () => Promise<CloneOptions>,
     work: (clone: Clone) => Promise<T> | T,
   ) => Promise<T>;
+  // An installed plugin's files, without what the server keeps there.
+  readonly pluginFiles: (id: string) => Promise<ReadonlyMap<string, Buffer>>;
 }
 
 export function isUpload(url: string): boolean {
@@ -37,7 +40,10 @@ export function isUpload(url: string): boolean {
 
 // Setups to look at and import from: git repositories, and exports someone
 // uploads (ADR 0091).
-export function setups(now: () => number): Setups {
+export function setups(
+  now: () => number,
+  pluginsFolder: string | undefined,
+): Setups {
   const kept = new Map<
     string,
     {
@@ -57,7 +63,7 @@ export function setups(now: () => number): Setups {
 
   return {
     keep: async (person, archive) => {
-      if (archive.byteLength > maxUploadBytes) {
+      if (archive.byteLength > maxSetupBytes) {
         throw new InvalidRepository("A setup can't be over 20 MB.");
       }
 
@@ -93,6 +99,10 @@ export function setups(now: () => number): Setups {
         work({ dir, commit: url.slice(scheme.length) }),
       );
     },
+    pluginFiles: async (id) =>
+      pluginsFolder === undefined
+        ? new Map()
+        : ownFiles(join(pluginsFolder, id)),
   };
 }
 
@@ -130,9 +140,9 @@ async function filesOf(
       );
     });
 
-  if (files.size > maxFiles) {
+  if (files.size > maxSetupFiles) {
     throw new InvalidRepository(
-      `That file holds more than ${String(maxFiles)} files.`,
+      `That file holds more than ${String(maxSetupFiles)} files.`,
     );
   }
 
