@@ -125,7 +125,10 @@ export function profileRoutes({
       return imported;
     }
 
-    const content = await versions.pinned(body, ownerOf(caller));
+    const content = await versions.pinned(
+      body,
+      ownerOf(caller, isObject(body) && body["team"] === true),
+    );
 
     const made = ok(
       profiles.create(
@@ -164,7 +167,10 @@ export function profileRoutes({
     "profiles.update": async ({ params: { id }, body: given, caller }) => {
       reached(id, caller);
 
-      const body = await versions.pinned(given, ownerOf(caller));
+      const body = await versions.pinned(
+        given,
+        ownerOf(caller, profiles.get(caller.id, id)?.ownerId === "team"),
+      );
 
       const { isDefault, ...content } = isObject(body)
         ? body
@@ -286,8 +292,8 @@ export function profileRoutes({
 }
 
 // Whose git logins reach a package or repository.
-function ownerOf(caller: PersonCaller): Owner {
-  return caller.team ? "team" : `person:${caller.id}`;
+function ownerOf(caller: PersonCaller, team = caller.team): Owner {
+  return team ? "team" : `person:${caller.id}`;
 }
 
 type LayerKey = "settings.baseProfile" | "me.profileDefaults";

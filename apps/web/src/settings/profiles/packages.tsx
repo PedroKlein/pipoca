@@ -266,7 +266,9 @@ function useVersions(
         async (source) =>
           [
             source,
-            await request("packages.versions", { query: { source } }),
+            await request("packages.versions", { query: { source } }).catch(
+              () => unknown,
+            ),
           ] as const,
       ),
     ),

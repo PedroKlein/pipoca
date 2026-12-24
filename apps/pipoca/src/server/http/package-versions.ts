@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import type { PluginHost } from "@pipoca/pluginhost";
 import {
@@ -13,6 +15,9 @@ import { latestCommit } from "@pipoca/repositories";
 import { checkFetchable } from "./private-address";
 
 const timeoutMs = 20_000;
+
+// Each is a process of its own, and a Profile can have dozens of packages.
+const maxAtOnce = 4;
 
 interface Found {
   // The same source at the version it installs now.
@@ -33,6 +38,8 @@ export function packageVersions(
   plugins: Pick<PluginHost, "gitLogins">,
   log: Log,
 ): PackageVersions {
+  const npmVersion = shared(askNpm);
+
   const commitOf = async (
     source: string,
     ref: string,
@@ -73,10 +80,21 @@ export function packageVersions(
     }
   };
 
-  const exact = async (source: string, owner: Owner): Promise<string | null> =>
-    hasExactVersion(source)
-      ? source
-      : at(source, packageVersion(source).version ?? "", owner);
+  // A tag can look like a short commit, such as 20240101.
+  const exact = async (
+    source: string,
+    owner: Owner,
+  ): Promise<string | null> => {
+    const { kind, version = "" } = packageVersion(source);
+
+    if (!hasExactVersion(source)) {
+      return at(source, version, owner);
+    }
+
+    return kind === "git" && version.length < 40
+      ? ((await at(source, version, owner)) ?? source)
+      : source;
+  };
 
   return {
     find: async (source, owner) => {
@@ -122,7 +140,7 @@ export function packageVersions(
 }
 
 // npm itself answers, so a private registry works as it does for installs.
-async function npmVersion(
+async function askNpm(
   name: string,
   range: string,
 ): Promise<string | undefined> {
@@ -132,6 +150,9 @@ async function npmVersion(
   ) {
     return undefined;
   }
+
+  // npm reads an .npmrc where it runs.
+  const dir = await mkdtemp(join(tmpdir(), "pipoca-npm-"));
 
   const { stdout } = await promisify(execFile)(
     "npm",
@@ -143,13 +164,54 @@ async function npmVersion(
       range === "" ? name : `${name}@${range}`,
       "version",
     ],
-    { cwd: tmpdir(), timeout: timeoutMs },
-  );
+    { cwd: dir, timeout: timeoutMs },
+  ).finally(async () => rm(dir, { recursive: true, force: true }));
 
   const found: unknown = JSON.parse(stdout);
-  const versions = [found].flat().filter((each) => typeof each === "string");
+
+  const versions = [found]
+    .flat()
+    .filter((each) => typeof each === "string")
+    .filter((version) => hasExactVersion(`npm:${name}@${version}`));
 
   return versions.sort((a, b) => Bun.semver.order(a, b)).at(-1);
+}
+
+// Asks once for the same thing at the same time, and a few at a time.
+function shared(
+  ask: typeof askNpm,
+): (name: string, range: string) => Promise<string | undefined> {
+  const asking = new Map<string, Promise<string | undefined>>();
+
+  const lanes = Array.from({ length: maxAtOnce }, async () =>
+    Promise.resolve(),
+  );
+
+  let next = 0;
+
+  return async (name, range) => {
+    const key = `${name}@${range}`;
+    const current = asking.get(key);
+
+    if (current !== undefined) {
+      return current;
+    }
+
+    const lane = next++ % maxAtOnce;
+
+    const answer = (lanes[lane] ?? Promise.resolve())
+      .then(async () => ask(name, range))
+      .finally(() => asking.delete(key));
+
+    lanes[lane] = answer.then(
+      () => undefined,
+      () => undefined,
+    );
+
+    asking.set(key, answer);
+
+    return answer;
+  };
 }
 
 function isNewer(source: string, than: string): boolean {

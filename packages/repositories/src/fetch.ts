@@ -30,6 +30,9 @@ export interface CloneOptions {
 }
 
 const timeoutMs = 2 * 60_000;
+
+// A list of refs is small, and a person waits for it as they save.
+const listingMs = 20_000;
 const maxTarballBytes = 100 * 1024 * 1024;
 const execFiled = promisify(execFile);
 
@@ -129,11 +132,12 @@ export async function latestCommit(
   const { repository, ref } = refOf(parsed);
 
   const listed = (
-    await asked(options, async (settings, env) =>
+    await asked(options, async (settings, env, dir) =>
       git(
         [...settings, "ls-remote", "--", repository, ref, `${ref}^{}`],
-        tmpdir(),
+        dir,
         env,
+        listingMs,
       ),
     )
   )
@@ -146,10 +150,17 @@ export async function latestCommit(
         : [];
     });
 
-  // An annotated tag's own line names the tag object; ^{} is its commit.
-  const peeled = listed.find(({ name }) => name.endsWith("^{}"));
-
-  return peeled?.commit ?? listed[0]?.commit;
+  // git lists every ref that ends in the name, so a branch old/main too. An
+  // annotated tag's own line names the tag object; ^{} is its commit.
+  return [
+    `refs/tags/${ref}^{}`,
+    `refs/tags/${ref}`,
+    `refs/heads/${ref}`,
+    `${ref}^{}`,
+    ref,
+  ]
+    .map((name) => listed.find((each) => each.name === name)?.commit)
+    .find((commit) => commit !== undefined);
 }
 
 function isTarball(url: URL): boolean {
@@ -192,27 +203,32 @@ async function fetchGit(
 }
 
 // Runs git the way the options ask, with the settings and environment to
-// give it. An empty helper keeps out the machine's own logins.
+// give it, and an empty folder of its own, since git reads a .git where it
+// runs. An empty helper keeps out the machine's own logins.
 async function asked<T>(
   { resolve, anonymous = false, credentials }: CloneOptions,
-  work: (settings: readonly string[], env: NodeJS.ProcessEnv) => Promise<T>,
+  work: (
+    settings: readonly string[],
+    env: NodeJS.ProcessEnv,
+    dir: string,
+  ) => Promise<T>,
 ): Promise<T> {
   const settings = [
     ...(credentials === undefined ? ["-c", "credential.helper="] : []),
     ...(resolve === undefined ? [] : ["-c", `http.curloptResolve=${resolve}`]),
   ];
 
-  const home =
-    anonymous || credentials !== undefined
-      ? await mkdtemp(join(tmpdir(), "pipoca-home-"))
-      : undefined;
+  const dir = await mkdtemp(join(tmpdir(), "pipoca-git-"));
+  const isolated = anonymous || credentials !== undefined;
 
   try {
-    return await work(settings, { ...environment(home), ...credentials });
+    return await work(
+      settings,
+      { ...environment(isolated ? dir : undefined), ...credentials },
+      dir,
+    );
   } finally {
-    if (home !== undefined) {
-      await rm(home, { recursive: true, force: true });
-    }
+    await rm(dir, { recursive: true, force: true });
   }
 }
 
@@ -320,6 +336,7 @@ async function git(
   args: readonly string[],
   cwd: string,
   env = environment(),
+  timeout = timeoutMs,
 ): Promise<string> {
   return run(
     "git",
@@ -339,6 +356,7 @@ async function git(
     cwd,
     `git ${args[0] ?? ""}`,
     env,
+    timeout,
   );
 }
 
@@ -375,22 +393,28 @@ async function run(
   cwd: string,
   label = command,
   env = environment(),
+  timeout = timeoutMs,
 ): Promise<string> {
   try {
     const { stdout } = await execFiled(command, args, {
       cwd,
-      timeout: timeoutMs,
+      timeout,
       maxBuffer: 16 * 1024 * 1024,
       env,
     });
 
     return stdout;
   } catch (error) {
-    throw new InvalidRepository(failure(command, label, error));
+    throw new InvalidRepository(failure(command, label, error, timeout));
   }
 }
 
-function failure(command: string, label: string, error: unknown): string {
+function failure(
+  command: string,
+  label: string,
+  error: unknown,
+  timeout: number,
+): string {
   const { code, killed } = error as {
     code?: unknown;
     killed?: boolean;
@@ -401,7 +425,7 @@ function failure(command: string, label: string, error: unknown): string {
   }
 
   if (killed === true) {
-    return `${label} took longer than ${String(timeoutMs / 60_000)} minutes`;
+    return `${label} took longer than ${String(timeout / 1000)} seconds`;
   }
 
   // What git said can describe hosts the person can't reach themselves.

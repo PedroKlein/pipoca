@@ -8,6 +8,7 @@ test.each([
   ["npm:@me/lint@1.2.3-beta.1", "npm:@me/lint", "1.2.3-beta.1", true],
   ["git:github.com/me/kit", "git:github.com/me/kit", undefined, false],
   ["git:github.com/me/kit@feat/x", "git:github.com/me/kit", "feat/x", false],
+  ["git:github.com/me/kit#v1", "git:github.com/me/kit", "v1", false],
   ["git:git@h.test:me/kit@v1", "git:git@h.test:me/kit", "v1", false],
   ["ssh://git@h.test/me/kit", "ssh://git@h.test/me/kit", undefined, false],
   [

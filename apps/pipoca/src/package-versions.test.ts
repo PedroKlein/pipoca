@@ -18,7 +18,10 @@ let registry: Bun.Server<undefined>;
 let server: TestServer;
 let commits: readonly [string, string];
 
-const versions = { "1.4.2": {}, "1.10.0": {}, "2.0.0": {} };
+const versions = ["1.4.2", "1.10.0", "2.0.0"];
+
+// A version no package has, for the registry to answer with.
+let strange: string | undefined;
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "package-versions-"));
@@ -30,12 +33,11 @@ beforeAll(async () => {
       new URL(url).pathname === "/pi-lint"
         ? Response.json({
             name: "pi-lint",
-            "dist-tags": { latest: "2.0.0" },
+            "dist-tags": { latest: strange ?? "2.0.0" },
             versions: Object.fromEntries(
-              Object.keys(versions).map((version) => [
-                version,
-                { name: "pi-lint", version },
-              ]),
+              [strange ?? [], ...versions]
+                .flat()
+                .map((version) => [version, { name: "pi-lint", version }]),
             ),
           })
         : Response.json({}, { status: 404 }),
@@ -66,6 +68,8 @@ beforeAll(async () => {
 
   const first = await commit("one");
   await run("git", ["tag", "v1"], { cwd: work });
+  await run("git", ["tag", "20240101"], { cwd: work });
+  await run("git", ["branch", "backup/main"], { cwd: work });
   commits = [first, await commit("two")];
   await run("git", ["clone", "-q", "--bare", work, join(root, "kit.git")]);
 
@@ -88,6 +92,7 @@ beforeAll(async () => {
 });
 
 afterEach(() => {
+  strange = undefined;
   process.env["npm_config_registry"] = registry.url.href;
 });
 
@@ -123,6 +128,9 @@ test("writes down the version of a package saved without one", async () => {
     "npm:pi-lint@1.4.2",
     kit,
     `${kit}@v1`,
+    `${kit}#v1`,
+    `${kit}@20240101`,
+    `${kit}@main`,
     "./own",
   ]);
 
@@ -132,6 +140,9 @@ test("writes down the version of a package saved without one", async () => {
     "npm:pi-lint@1.4.2",
     `${kit}@${commits[1]}`,
     `${kit}@${commits[0]}`,
+    `${kit}@${commits[0]}`,
+    `${kit}@${commits[0]}`,
+    `${kit}@${commits[1]}`,
     "./own",
   ]);
 
@@ -186,6 +197,9 @@ test("keeps a package as written when nothing answers for it, or its name isn't 
   ];
 
   expect((await created(sources)).packages).toEqual(sources);
+
+  strange = "https://example.test/x.tgz";
+  expect((await created(["npm:pi-lint"])).packages).toEqual(["npm:pi-lint"]);
 
   process.env["npm_config_registry"] = "http://localhost:9";
   expect((await created(["npm:pi-lint"])).packages).toEqual(["npm:pi-lint"]);

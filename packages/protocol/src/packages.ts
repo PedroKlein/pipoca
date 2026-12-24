@@ -8,7 +8,7 @@ export function packageVersion(source: string): {
   const npm = /^(npm:@?[^@]+)(?:@(.+))?$/.exec(trimmed);
 
   const git =
-    /^((?:git:)?(?:https?|ssh|git):\/\/(?:[^@/]+@)?[^@]+|git:(?:git@)?[^@]+)(?:@(.+))?$/i.exec(
+    /^((?:git:)?(?:https?|ssh|git):\/\/(?:[^@/]+@)?[^@#]+|git:(?:git@)?[^@#]+)(?:[@#](.+))?$/i.exec(
       trimmed,
     );
 
