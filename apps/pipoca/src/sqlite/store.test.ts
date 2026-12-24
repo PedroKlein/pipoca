@@ -65,6 +65,7 @@ test("opens its own database again", () => {
     status: "queued",
     generation: 0,
     createdAt: "2026-10-20T00:00:00.000Z",
+    lastUsedAt: "2026-10-20T00:00:00.000Z",
     interruptedAt: null,
     error: null,
     archivedAt: null,
@@ -213,6 +214,7 @@ function sessionIn(
     title: null,
     status: "stopped",
     generation: 1,
+    lastUsedAt: "2026-10-20T00:00:00.000Z",
     interruptedAt: null,
     error: null,
     archivedAt: null,
@@ -575,6 +577,48 @@ test("upgrades a database from before the server's setup, which then has it ahea
   expect(reopened.people.serverSetupFinished()).toBe(true);
 
   reopened.close();
+});
+
+test("upgrades Sessions from before their last use was kept, taking it from their transcripts", () => {
+  const path = join(root, "server.db");
+
+  const migrations = kernelSchema.migrations ?? [];
+
+  const before = migrations.findIndex((sql) =>
+    sql.includes("last_used_at integer not null default 0"),
+  );
+
+  const { db } = openDatabase(
+    path,
+    { ...kernelSchema, migrations: migrations.slice(0, before) },
+    [],
+    Date.now,
+  );
+
+  db.exec(`
+    insert into environments (id, name, slug, isolation, setup_script, created_at)
+      values ('e1', 'vm', 'vm', 'process', '', 0);
+    insert into sessions (id, environment_id, profile_id, workspace, status, generation, created_at)
+      values ('chatted', 'e1', 'p', '{"kind":"folder","path":"/a"}', 'idle', 1, 1000),
+        ('unused', 'e1', 'p', '{"kind":"folder","path":"/b"}', 'idle', 1, 2000);
+    insert into transcript_lines (session_id, line, entry)
+      values ('chatted', 0, '{"timestamp":"2026-10-20T00:00:00.000Z"}'),
+        ('chatted', 1, '{"timestamp":"2026-10-21T00:00:00.500Z"}');
+  `);
+
+  db.close();
+  const upgraded = openStore(path);
+
+  const listed = upgraded.sessions
+    .list({ includeArchived: true })
+    .map(({ id, lastUsedAt }) => [id, lastUsedAt]);
+
+  upgraded.close();
+
+  expect(listed).toEqual([
+    ["chatted", "2026-10-21T00:00:00.500Z"],
+    ["unused", "1970-01-01T00:00:02.000Z"],
+  ]);
 });
 
 test("runs every migration on a new database, and takes a comment added to its baseline", () => {
