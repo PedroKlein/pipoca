@@ -384,6 +384,7 @@ test("a person connects a provider from Settings by answering Pi's prompts", asy
   );
 
   expect(done.connection?.state).toBe("done");
+  expect(done.connection?.prompt).toBeUndefined();
   expect(done.logins).toMatchObject([{ provider: "openai", type: "api_key" }]);
 
   const ana = await t.session({ owner: person("ana") });
@@ -769,7 +770,7 @@ test("a person signs in to an MCP server of their Profiles from Settings, and th
     ({ connection }) => connection?.state !== "running",
   );
 
-  expect(done.connection).toMatchObject({ state: "done" });
+  expect(done.connection?.state).toBe("done");
   expect(done.mcp).toMatchObject([{ server: key }]);
 
   const ana = await t.session({ owner: person("ana") });
@@ -828,7 +829,7 @@ test("a client registered for a loopback address signs in with the address the p
     ({ connection }) => connection?.state !== "running",
   );
 
-  expect(done.connection).toMatchObject({ state: "done" });
+  expect(done.connection?.state).toBe("done");
   expect(done.mcp).toMatchObject([{ server: key }]);
 });
 

@@ -60,10 +60,8 @@ export function connections(
     entry.asked = asked;
     const { prompt: _, ...rest } = entry.view;
 
-    update(
-      entry,
-      asked === undefined ? rest : { ...rest, prompt: asked.prompt },
-    );
+    entry.view = rest;
+    update(entry, asked === undefined ? {} : { prompt: asked.prompt });
   };
 
   const dismiss = (userId: string): void => {
