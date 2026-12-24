@@ -25,6 +25,8 @@ export interface CloneOptions {
   // Fetches for a person use none of the server's own ssh keys, agent,
   // .netrc or git config, which may reach repositories the person can't.
   readonly anonymous?: boolean;
+  // Variables git signs in with, from the person's git logins.
+  readonly credentials?: Readonly<Record<string, string>>;
 }
 
 const timeoutMs = 2 * 60_000;
@@ -114,7 +116,10 @@ export async function fetchSnapshot(
 
 // The commit a git URL's ref points at now. Undefined for a tarball, or for
 // a ref the repository doesn't list, such as a commit.
-export async function latestCommit(url: string): Promise<string | undefined> {
+export async function latestCommit(
+  url: string,
+  options: CloneOptions = {},
+): Promise<string | undefined> {
   const parsed = trusted(url, true);
 
   if (isTarball(parsed)) {
@@ -124,7 +129,13 @@ export async function latestCommit(url: string): Promise<string | undefined> {
   const { repository, ref } = refOf(parsed);
 
   const listed = (
-    await git(["ls-remote", "--", repository, ref, `${ref}^{}`], tmpdir())
+    await asked(options, async (settings, env) =>
+      git(
+        [...settings, "ls-remote", "--", repository, ref, `${ref}^{}`],
+        tmpdir(),
+        env,
+      ),
+    )
   )
     .split("\n")
     .flatMap((line) => {
@@ -161,24 +172,15 @@ function refOf(url: URL): {
 async function fetchGit(
   url: URL,
   into: string,
-  { resolve, anonymous = false }: CloneOptions = {},
+  options: CloneOptions = {},
 ): Promise<string> {
   const { repository, ref } = refOf(url);
 
-  const pinned =
-    resolve === undefined ? [] : ["-c", `http.curloptResolve=${resolve}`];
-
-  const home = anonymous
-    ? await mkdtemp(join(tmpdir(), "pipoca-home-"))
-    : undefined;
-
-  const env = environment(home);
-
-  try {
+  return asked(options, async (settings, env) => {
     await git(["init", "-q"], into, env);
 
     await git(
-      [...pinned, "fetch", "-q", "--depth", "1", "--", repository, ref],
+      [...settings, "fetch", "-q", "--depth", "1", "--", repository, ref],
       into,
       env,
     );
@@ -186,6 +188,27 @@ async function fetchGit(
     await git(["checkout", "-q", "FETCH_HEAD"], into, env);
 
     return (await git(["rev-parse", "HEAD"], into, env)).trim();
+  });
+}
+
+// Runs git the way the options ask, with the settings and environment to
+// give it. An empty helper keeps out the machine's own logins.
+async function asked<T>(
+  { resolve, anonymous = false, credentials }: CloneOptions,
+  work: (settings: readonly string[], env: NodeJS.ProcessEnv) => Promise<T>,
+): Promise<T> {
+  const settings = [
+    ...(credentials === undefined ? ["-c", "credential.helper="] : []),
+    ...(resolve === undefined ? [] : ["-c", `http.curloptResolve=${resolve}`]),
+  ];
+
+  const home =
+    anonymous || credentials !== undefined
+      ? await mkdtemp(join(tmpdir(), "pipoca-home-"))
+      : undefined;
+
+  try {
+    return await work(settings, { ...environment(home), ...credentials });
   } finally {
     if (home !== undefined) {
       await rm(home, { recursive: true, force: true });
@@ -309,8 +332,6 @@ async function git(
       "protocol.ssh.allow=always",
       "-c",
       "protocol.file.allow=always",
-      "-c",
-      "credential.helper=",
       "-c",
       "http.followRedirects=false",
       ...args,

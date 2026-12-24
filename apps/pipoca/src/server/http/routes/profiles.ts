@@ -1,8 +1,9 @@
 import { HttpError, NotFound, Type } from "@pipoca/plugins";
 import { checkBody, isObject } from "@pipoca/plugins/host";
-import { type Profile, repositoryImport } from "@pipoca/protocol";
+import { type Owner, type Profile, repositoryImport } from "@pipoca/protocol";
 import type { Layer, Profiles } from "@pipoca/profiles";
 import type { ApiDeps, Group } from "../deps";
+import { type PackageVersions, packageVersions } from "../package-versions";
 import { checkFetchable } from "../private-address";
 import { type Handlers, type PersonCaller, restOf } from "../router";
 
@@ -52,10 +53,13 @@ export function profileRoutes({
   plugins,
   log,
 }: ApiDeps): Handlers<
+  | Group<"packages">
   | Group<"profiles">
   | Group<"me.profileDefaults">
   | Group<"settings.baseProfile">
 > {
+  const versions = packageVersions(plugins, log);
+
   // A team Session's route tool reaches only the team's Profiles
   // (ADR 0067).
   const reached = (id: string, caller: PersonCaller): string => {
@@ -93,7 +97,7 @@ export function profileRoutes({
     }
 
     if (source !== undefined) {
-      const clone = await checkFetchable(source.url, caller.id, plugins);
+      const clone = await checkFetchable(source.url, ownerOf(caller), plugins);
 
       const [imported] =
         source.path === undefined
@@ -121,10 +125,12 @@ export function profileRoutes({
       return imported;
     }
 
+    const content = await versions.pinned(body, ownerOf(caller));
+
     const made = ok(
       profiles.create(
         caller.id,
-        caller.team && isObject(body) ? { ...body, team: true } : body,
+        caller.team && isObject(content) ? { ...content, team: true } : content,
         caller.admin,
       ),
     );
@@ -135,6 +141,8 @@ export function profileRoutes({
   };
 
   return {
+    "packages.versions": async ({ query: { source }, caller }) =>
+      versions.find(source, ownerOf(caller)),
     "profiles.list": ({ query: { scope }, caller }) =>
       profiles.list(caller.id, { team: scope === "team" || caller.team }),
     "profiles.create": async ({ body, caller }) => created(body, caller),
@@ -153,8 +161,10 @@ export function profileRoutes({
     },
     "profiles.get": ({ params: { id }, caller }) =>
       found(profiles.get(caller.id, reached(id, caller))),
-    "profiles.update": ({ params: { id }, body, caller }) => {
+    "profiles.update": async ({ params: { id }, body: given, caller }) => {
       reached(id, caller);
+
+      const body = await versions.pinned(given, ownerOf(caller));
 
       const { isDefault, ...content } = isObject(body)
         ? body
@@ -258,6 +268,7 @@ export function profileRoutes({
     },
     ...layerRoutes(
       profiles,
+      versions,
       "base",
       "settings.baseProfile",
       "base profile",
@@ -265,6 +276,7 @@ export function profileRoutes({
     ),
     ...layerRoutes(
       profiles,
+      versions,
       "defaults",
       "me.profileDefaults",
       "my defaults",
@@ -273,12 +285,18 @@ export function profileRoutes({
   };
 }
 
+// Whose git logins reach a package or repository.
+function ownerOf(caller: PersonCaller): Owner {
+  return caller.team ? "team" : `person:${caller.id}`;
+}
+
 type LayerKey = "settings.baseProfile" | "me.profileDefaults";
 
 // The admin's base Profile (ADR 0044) and each person's My defaults
 // (ADR 0063), the layers under every Profile.
 function layerRoutes<const Key extends LayerKey>(
   profiles: Profiles,
+  versions: PackageVersions,
   which: Layer,
   key: Key,
   name: string,
@@ -286,9 +304,11 @@ function layerRoutes<const Key extends LayerKey>(
 ): Handlers<Group<Key>> {
   const handlers: Handlers<Group<"settings.baseProfile">> = {
     "settings.baseProfile": ({ caller }) => profiles.layer(caller.id, which),
-    "settings.baseProfile.update": ({ body, caller }) => {
+    "settings.baseProfile.update": async ({ body, caller }) => {
+      const content = await versions.pinned(body, ownerOf(caller));
+
       const updated = ok(
-        profiles.updateLayer(caller.id, which, body, caller.admin),
+        profiles.updateLayer(caller.id, which, content, caller.admin),
       );
 
       log(`${name} updated`);

@@ -51,7 +51,12 @@ export {
   templateEntry,
   type User,
 } from "./browser";
-export { packageIdentity } from "./packages";
+export {
+  hasExactVersion,
+  packageIdentity,
+  packageRepository,
+  packageVersion,
+} from "./packages";
 export {
   type EnvironmentRelays,
   type HostPort,

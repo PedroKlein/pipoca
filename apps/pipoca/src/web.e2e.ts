@@ -227,6 +227,9 @@ export const web = defineWeb(vault, {
 
   const logs: string[] = [];
 
+  // Nothing listens there, so saving a package doesn't ask npm's registry.
+  process.env["npm_config_registry"] = "http://localhost:9";
+
   server = serve({
     port: 0,
     database: ":memory:",
@@ -4348,6 +4351,49 @@ test("shows what a Profile inherits and turns a Server base skill off in it", as
     .waitFor();
 
   await rm(base, { recursive: true, force: true });
+});
+
+test("sets a version for a package without one, and updates it only when asked", async () => {
+  const folder = join(root, "config", "profiles", "versions");
+  const before = process.env["npm_config_registry"];
+  let latest = "1.4.2";
+
+  using registry = Bun.serve({
+    port: 0,
+    fetch: () =>
+      Response.json({
+        name: "pi-tidy",
+        "dist-tags": { latest },
+        versions: { [latest]: { name: "pi-tidy", version: latest } },
+      }),
+  });
+
+  process.env["npm_config_registry"] = registry.url.href;
+  await mkdir(folder, { recursive: true });
+
+  await writeFile(
+    join(folder, "settings.json"),
+    JSON.stringify({ packages: ["npm:pi-tidy"] }),
+  );
+
+  await page.goto(`${server.url.href}#settings/profiles/versions`);
+
+  const packages = page.getByRole("list", { name: "Packages", exact: true });
+
+  await packages.getByText("No version", { exact: true }).waitFor();
+  await packages.getByRole("button", { name: "Set a version" }).click();
+  await packages.getByRole("switch", { name: "npm:pi-tidy@1.4.2" }).waitFor();
+  expect(await packages.getByText("No version").count()).toBe(0);
+
+  latest = "1.5.0";
+  await page.reload();
+  await packages.getByText("1.5.0 available").waitFor();
+  await packages.getByRole("switch", { name: "npm:pi-tidy@1.4.2" }).waitFor();
+  await packages.getByRole("button", { name: "Update" }).click();
+  await packages.getByRole("switch", { name: "npm:pi-tidy@1.5.0" }).waitFor();
+
+  process.env["npm_config_registry"] = before;
+  await rm(folder, { recursive: true });
 });
 
 test("shows a Profile's own version of a package in place of the inherited one", async () => {

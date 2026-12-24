@@ -7,7 +7,7 @@ import {
   mock,
   test,
 } from "bun:test";
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import * as dns from "node:dns/promises";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,6 +20,7 @@ import type {
   RepositoryManifest,
 } from "@pipoca/protocol";
 import { definePlugin, defineServer } from "@pipoca/plugins";
+import { type GitHost, gitHost } from "./testdata/git-host";
 import { json, testServer, type TestServer } from "./testdata/harness";
 
 const run = promisify(execFile);
@@ -46,47 +47,16 @@ await mock.module("node:dns/promises", () => ({
   },
 }));
 
-let certs: string;
-let git: Bun.Server<undefined>;
+let git: GitHost;
 let root: string;
 let server: TestServer;
 
-// Clones go over https only, so a git server with a throwaway certificate
-// stands in for a git host.
 beforeAll(async () => {
-  certs = await mkdtemp(join(tmpdir(), "manifest-certs-"));
-
-  await run("openssl", [
-    "req",
-    "-x509",
-    "-newkey",
-    "rsa:2048",
-    "-nodes",
-    "-subj",
-    "/CN=localhost",
-    "-days",
-    "1",
-    "-keyout",
-    join(certs, "key.pem"),
-    "-out",
-    join(certs, "cert.pem"),
-  ]);
-
-  process.env["GIT_SSL_NO_VERIFY"] = "true";
-
-  git = Bun.serve({
-    port: 0,
-    tls: {
-      key: Bun.file(join(certs, "key.pem")),
-      cert: Bun.file(join(certs, "cert.pem")),
-    },
-    fetch: async (request) => httpBackend(request, join(root, "served")),
-  });
+  git = await gitHost(() => join(root, "served"));
 });
 
 afterAll(async () => {
-  await git.stop(true);
-  await rm(certs, { recursive: true, force: true });
+  await git.stop();
 });
 
 // The git host on this machine is one everyone has a login for, so the
@@ -592,50 +562,6 @@ async function commit(
 }
 
 // Git's own smart HTTP server, run as a CGI program for each request.
-async function httpBackend(
-  request: Request,
-  projects: string,
-): Promise<Response> {
-  const url = new URL(request.url);
-
-  const backend = spawn("git", ["http-backend"], {
-    env: {
-      ...process.env,
-      GIT_PROJECT_ROOT: projects,
-      GIT_HTTP_EXPORT_ALL: "1",
-      PATH_INFO: url.pathname,
-      QUERY_STRING: url.search.slice(1),
-      REQUEST_METHOD: request.method,
-      CONTENT_TYPE: request.headers.get("content-type") ?? "",
-    },
-  });
-
-  backend.stdin.end(Buffer.from(await request.arrayBuffer()));
-
-  const chunks: Buffer[] = [];
-  for await (const chunk of backend.stdout) {
-    chunks.push(chunk as Buffer);
-  }
-
-  const output = Buffer.concat(chunks);
-  const end = output.indexOf("\r\n\r\n");
-  const headers = new Headers();
-  let status = 200;
-
-  for (const line of output.subarray(0, end).toString().split("\r\n")) {
-    const [key = "", ...rest] = line.split(":");
-    const value = rest.join(":").trim();
-
-    if (key.toLowerCase() === "status") {
-      status = Number(value.split(" ")[0]);
-    } else {
-      headers.set(key, value);
-    }
-  }
-
-  return new Response(output.subarray(end + 4), { status, headers });
-}
-
 test("says whether a repository has a pipoca.json at all, apart from one that lists no Profiles", async () => {
   const bare = await repository({ "README.md": "dotfiles" }, "bare");
 

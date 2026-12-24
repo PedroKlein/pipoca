@@ -1,4 +1,9 @@
-import type { PiPackage } from "@pipoca/protocol";
+import {
+  hasExactVersion,
+  packageVersion,
+  type PiPackage,
+  type ApiReply,
+} from "@pipoca/protocol";
 import {
   Badge,
   Button,
@@ -10,7 +15,9 @@ import {
   Switch,
   TextInput,
 } from "@pipoca/ui";
-import { type ReactElement, type ReactNode, useEffect, useState } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
+import { request } from "../../data/client";
+import { useLoad } from "../../data/hooks";
 
 export function Packages({
   packages,
@@ -38,7 +45,7 @@ export function Packages({
   readonly children?: readonly ReactNode[];
 }): ReactElement {
   const [adding, setAdding] = useState(false);
-  const latest = useLatest(packages);
+  const versions = useVersions(packages);
 
   const replace = (index: number, pkg: PiPackage): void => {
     onSave(packages.map((each, n) => (n === index ? pkg : each)));
@@ -89,14 +96,10 @@ export function Packages({
         <Rows label="Packages">
           {children}
           {packages.map((pkg, index) => {
-            const source = typeof pkg === "string" ? pkg : pkg.source;
-            const pinned = pinnedOf(source);
-            const newer = pinned && latest.get(pinned.name);
-
-            const update =
-              newer !== undefined &&
-              pinned !== undefined &&
-              isNewer(newer, pinned.version);
+            const source = sourceOf(pkg);
+            const { exact, newer } = versions.get(source) ?? unknown;
+            const loose = !hasExactVersion(source);
+            const next = loose ? exact : newer;
 
             return (
               <Row
@@ -105,7 +108,12 @@ export function Packages({
                 title={
                   <>
                     {nameOf(source)}
-                    {update && <Badge state="working">{newer} available</Badge>}
+                    {loose && <Badge state="waiting">No version</Badge>}
+                    {!loose && typeof newer === "string" && (
+                      <Badge state="working">
+                        {versionLabel(newer)} available
+                      </Badge>
+                    )}
                   </>
                 }
                 description={
@@ -116,17 +124,14 @@ export function Packages({
                 }
               >
                 {ownTag}
-                {editable && update && (
+                {editable && typeof next === "string" && (
                   <Button
                     variant="ghost"
                     onClick={() => {
-                      replace(
-                        index,
-                        withSource(pkg, `npm:${pinned.name}@${newer}`),
-                      );
+                      replace(index, withSource(pkg, next));
                     }}
                   >
-                    Update
+                    {loose ? "Set a version" : "Update"}
                   </Button>
                 )}
                 {editable && (
@@ -241,69 +246,43 @@ function isOff(pkg: PiPackage): boolean {
   );
 }
 
-function isNewer(version: string, than: string): boolean {
-  const parts = (text: string): readonly number[] =>
-    text.split(".").map(Number);
-
-  const [a, b] = [parts(version), parts(than)];
-  const index = a.findIndex((part, n) => part !== b[n]);
-
-  return index !== -1 && (a[index] ?? 0) > (b[index] ?? 0);
-}
-
 function withSource(pkg: PiPackage, source: string): PiPackage {
   return typeof pkg === "string" ? source : { ...pkg, source };
 }
 
-function pinnedOf(
-  source: string,
-): { readonly name: string; readonly version: string } | undefined {
-  const match = /^npm:(@[^/@]+\/[^@]+|[^@]+)@(\d+\.\d+\.\d+)$/.exec(source);
+type Versions = ApiReply<"packages.versions">;
 
-  return match?.[1] === undefined || match[2] === undefined
-    ? undefined
-    : { name: match[1], version: match[2] };
+const unknown: Versions = { exact: null, newer: null };
+
+// What the server finds of each package's versions, by source.
+function useVersions(
+  packages: readonly PiPackage[],
+): ReadonlyMap<string, Versions> {
+  const sources = [...new Set(packages.map(sourceOf))];
+
+  const loaded = useLoad(`package versions ${sources.join(" ")}`, async () =>
+    Promise.all(
+      sources.map(
+        async (source) =>
+          [
+            source,
+            await request("packages.versions", { query: { source } }),
+          ] as const,
+      ),
+    ),
+  );
+
+  return new Map(loaded.data);
 }
 
-// The latest version on npm of each package pinned to one.
-function useLatest(
-  packages: readonly PiPackage[],
-): ReadonlyMap<string, string> {
-  const names = [
-    ...new Set(
-      packages.flatMap((pkg) => {
-        const pinned = pinnedOf(typeof pkg === "string" ? pkg : pkg.source);
+function sourceOf(pkg: PiPackage): string {
+  return typeof pkg === "string" ? pkg : pkg.source;
+}
 
-        return pinned ? [pinned.name] : [];
-      }),
-    ),
-  ].join(" ");
+function versionLabel(source: string): string {
+  const { kind, version = "" } = packageVersion(source);
 
-  const [latest, setLatest] = useState<ReadonlyMap<string, string>>(new Map());
-
-  useEffect(() => {
-    if (names === "") {
-      return;
-    }
-
-    void Promise.all(
-      names.split(" ").map(async (name) => {
-        const response = await fetch(
-          `https://registry.npmjs.org/${name.replace("/", "%2F")}/latest`,
-        );
-
-        const { version } = (await response.json()) as { version?: unknown };
-
-        return typeof version === "string" ? [[name, version] as const] : [];
-      }),
-    )
-      .then((found) => {
-        setLatest(new Map(found.flat()));
-      })
-      .catch(() => undefined);
-  }, [names]);
-
-  return latest;
+  return kind === "git" ? version.slice(0, 7) : version;
 }
 
 export function nameOf(source: string): string {
