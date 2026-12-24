@@ -2132,6 +2132,47 @@ test("a config file takes no typing until it has loaded", async () => {
   await page.unroute("**/api/settings/config/files/pipoca.json");
 });
 
+test("a config file that can't be read shows no other file's text, and can be tried again", async () => {
+  const folder = join(root, "config", "profiles", "notes");
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, "settings.json"), '{ "theme": "dark" }');
+
+  const failed = "**/api/settings/config/files/**";
+
+  await page.goto(server.url.href);
+  await openSettings("Configuration");
+  await page.getByText("Valid", { exact: true }).waitFor();
+
+  await page.route(failed, async (route) => {
+    await route.fulfill({
+      status: 500,
+      json: { error: "internal", message: "The disk is gone." },
+    });
+  });
+
+  const tree = page.getByRole("navigation", { name: "Config files" });
+  await tree.getByRole("button", { name: "profiles/" }).click();
+  await tree.getByRole("button", { name: "notes/" }).click();
+  await tree.getByRole("button", { name: "settings.json" }).click();
+
+  const file = page.getByRole("region", { name: "settings.json" });
+  const contents = file.getByLabel("settings.json contents");
+  await file.getByText("The disk is gone.").waitFor();
+
+  expect(await contents.inputValue()).toBe("");
+  expect(await file.getByText("Valid", { exact: true }).count()).toBe(0);
+
+  expect(
+    await page.getByRole("button", { name: "Download" }).isDisabled(),
+  ).toBe(true);
+
+  await page.unroute(failed);
+  await file.getByRole("button", { name: "Try again" }).click();
+  await file.getByText("Valid", { exact: true }).waitFor();
+  expect(await contents.inputValue()).toContain('"theme": "dark"');
+  await rm(folder, { recursive: true });
+});
+
 test("opens a shared Profile's file from the Configuration tree and saves it", async () => {
   const folder = join(root, "config", "profiles", "tree");
   await mkdir(folder, { recursive: true });

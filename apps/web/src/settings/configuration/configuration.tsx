@@ -9,12 +9,14 @@ import {
   Page,
   useConfirm,
 } from "@pipoca/ui";
-import { type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, useState } from "react";
 import { request } from "../../data/client";
-import { useAction, useQuery } from "../../data/hooks";
+import { seed, useAction, useQuery } from "../../data/hooks";
 import { treeOf, shownOf, toggled, jsonError, pretty } from "./tree";
 
-type ConfigText = ConfigFile;
+function textOf({ name, text }: ConfigFile): string {
+  return name.endsWith(".json") ? pretty(text) : text;
+}
 
 // The config files every Settings page reads and writes, for admins who'd
 // rather edit them whole (ADR 0039, ADR 0063).
@@ -22,42 +24,40 @@ export function ConfigurationPage(): ReactElement {
   const list = useQuery("settings.config").data;
   const [chosen, setChosen] = useState("pipoca.json");
   const [folders, setFolders] = useState<ReadonlySet<string>>(new Set());
-  const [file, setFile] = useState<ConfigText>();
-  const [draft, setDraft] = useState("");
+  const [edit, setEdit] = useState<ConfigFile>();
   const [ask, asking] = useConfirm();
 
-  const opened = (view: ConfigText): void => {
-    const text = view.name.endsWith(".json") ? pretty(view.text) : view.text;
+  const {
+    data: file,
+    error: unread,
+    reload,
+  } = useQuery("settings.config.file", { params: { name: chosen } });
 
-    setFile({ ...view, text });
-    setDraft(text);
-  };
+  const text = file === undefined ? "" : textOf(file);
+  const draft = edit?.text ?? text;
+  const edited = edit !== undefined;
 
-  const open = useAction(async (name: string) => {
-    opened(await request("settings.config.file", { params: { name } }));
-  });
+  const save = useAction(async (sent: ConfigFile) => {
+    const params = { name: sent.name };
 
-  const save = useAction(async () => {
-    opened(
+    seed(
+      "settings.config.file",
       await request("settings.config.file.write", {
-        params: { name: chosen },
-        body: { text: draft, version: file?.version ?? null },
+        params,
+        body: { text: sent.text, version: sent.version },
       }),
+      { params },
     );
+
+    setEdit((now) => (now === sent ? undefined : now));
   });
 
-  const { run } = open;
-  const error = save.error ?? open.error;
+  const error = save.error ?? unread;
 
-  useEffect(() => {
-    void run(chosen);
-  }, [run, chosen]);
-
-  const edited = file !== undefined && draft !== file.text;
-
-  const invalid = chosen.endsWith(".json")
-    ? jsonError(draft, chosen === "pipoca.json")
-    : undefined;
+  const invalid =
+    file !== undefined && chosen.endsWith(".json")
+      ? jsonError(draft, chosen === "pipoca.json")
+      : undefined;
 
   const choose = (name: string): void => {
     if (name === chosen) {
@@ -74,6 +74,8 @@ export function ConfigurationPage(): ReactElement {
 
     void discard.then((yes) => {
       if (yes) {
+        setEdit(undefined);
+        save.clear();
         setChosen(name);
       }
     });
@@ -82,9 +84,7 @@ export function ConfigurationPage(): ReactElement {
   const download = (): void => {
     const link = document.createElement("a");
 
-    link.href = URL.createObjectURL(
-      new Blob([file?.text ?? ""], { type: "text/plain" }),
-    );
+    link.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
 
     link.download = chosen.split("/").at(-1) ?? chosen;
     link.click();
@@ -170,6 +170,7 @@ export function ConfigurationPage(): ReactElement {
               {chosen}
             </span>
             {invalid === undefined ? (
+              file !== undefined &&
               chosen.endsWith(".json") && <Badge state="done">Valid</Badge>
             ) : (
               <Badge state="failed">Not valid JSON</Badge>
@@ -185,7 +186,7 @@ export function ConfigurationPage(): ReactElement {
                   variant="ghost"
                   disabled={!edited}
                   onClick={() => {
-                    setDraft(file?.text ?? "");
+                    setEdit(undefined);
                     save.clear();
                   }}
                 >
@@ -195,7 +196,9 @@ export function ConfigurationPage(): ReactElement {
                   variant="primary"
                   disabled={!edited || invalid !== undefined}
                   onClick={() => {
-                    void save.run();
+                    if (edited) {
+                      void save.run(edit);
+                    }
                   }}
                 >
                   Save
@@ -206,16 +209,29 @@ export function ConfigurationPage(): ReactElement {
           <textarea
             aria-label={`${chosen} contents`}
             value={draft}
-            readOnly={file?.name !== chosen || file.locked}
+            readOnly={file?.locked !== false}
             spellCheck={false}
             onChange={(event) => {
-              setDraft(event.target.value);
+              const typed = event.target.value;
+
+              if (file !== undefined) {
+                setEdit(
+                  typed === text
+                    ? undefined
+                    : { ...file, ...edit, text: typed },
+                );
+              }
             }}
             className="min-h-110 resize-y bg-hover px-4 py-3 font-mono text-mono-sm text-fg outline-none"
           />
           <footer className="flex flex-col gap-1 border-t border-line px-4 py-2.5 text-caption text-fg-dim">
             {(error ?? invalid) !== undefined && (
               <ErrorText size="inherit">{error ?? invalid}</ErrorText>
+            )}
+            {unread !== undefined && (
+              <Button size="sm" className="self-start" onClick={reload}>
+                Try again
+              </Button>
             )}
             <p>
               Secrets never appear here in plain text: they&apos;re sealed on
