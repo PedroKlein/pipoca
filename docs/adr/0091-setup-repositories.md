@@ -159,6 +159,8 @@ Left out: importing for named people or groups, and marking an item as required.
 ### Following
 
 - Imported Profiles and templates follow their repository, as today. Everything else is copied once and is its owner's to change.
+- A followed Profile is read-only. To add to it, a person builds a Profile of their own on top, which keeps the link, or makes a copy, which ends it.
+- A copy remembers the repository, path and commit it came from. That is a note for credit, and nothing updates from it.
 - **New commits are shown before they are taken** (decided 2026-12-24). The server still looks every 15 minutes, and only says that there is something new. Sessions keep the version the person took. This changes ADR 0063, where commits arrive by themselves.
 - Taking them goes through [the same review](#nothing-installs-by-itself) as an import. In Team setup an admin takes them, for everyone at once.
 - A setup and the repositories it refers to change separately. When a setup moves a reference to a newer commit, that is one of its changes. When only the other repository has new commits, whoever follows that Profile sees them as they would for any other.
@@ -167,7 +169,8 @@ Left out: importing for named people or groups, and marking an item as required.
 
 - The person picks what goes in, and Pipoca writes a repository in the format above with a `README.md`. It creates a private repository with their git login, or fills an empty one they made. It never makes one public. The same content downloads as a `.tar.gz`.
 - Never included: logins, keys, bots, sign-in settings, people, machines and folders, Sessions and chats, Project memory, artifacts and files.
-- A Profile that follows another repository goes in as a reference with its commit, and everything else as files. A copy the person changed is theirs, so it goes in as files too. The page points out a reference to a private repository, since others may not be able to open it.
+- A Profile that follows another repository goes in as a reference with its commit, and everything else as files. A copy is theirs, so it goes in as files too, with the note of where it came from. The page points out a reference to a private repository, since others may not be able to open it.
+- References always point at the repository a Profile lives in, never at the setup it was found through. Someone who starts from two setups, adds a Profile on top of one of theirs and shares the result gives out their own files and links to the originals, still one level deep.
 - What only fits one person is turned into a blank. A repository in a routine becomes one of its `asks`, and an Environment is dropped.
 - Before anything leaves the server, Pipoca checks what was picked:
   - A token in `mcp.json` is replaced by a name such as `${LINEAR_TOKEN}`, by the rules `models.json` already has.
