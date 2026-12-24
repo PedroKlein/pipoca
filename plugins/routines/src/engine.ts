@@ -1991,7 +1991,7 @@ export function routinesEngine(context: RoutinesContext): Routines {
   const wrote = (owner: Owner, name: string, { fields }: Heard): boolean =>
     typeof fields["url"] === "string" &&
     store.get(
-      "select 1 from routines_runs r where r.owner_user_id is ? and r.name = ? and (exists (select 1 from routines_proposals p where p.run_id = r.id and p.url = ? and p.commits is null) or exists (select 1 from routines_results d where d.run_id = r.id and d.url = ?))",
+      "select 1 from routines_runs r where r.owner_user_id is ? and r.name = ? and (exists (select 1 from routines_proposals p where p.run_id = r.id and p.url = ? and p.action like '%.comment') or exists (select 1 from routines_results d where d.run_id = r.id and d.url = ?))",
       sql(owner),
       name,
       fields["url"],
