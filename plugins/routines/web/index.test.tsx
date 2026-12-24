@@ -394,6 +394,109 @@ test("the list shows each routine's place, chain, schedule, last run and action,
   ]);
 });
 
+// What a route answers while there is nothing yet.
+function nothingAt(url: string): unknown {
+  return url.endsWith("/api/me/model-choices")
+    ? { favorites: [], recent: [], hidden: [] }
+    : [];
+}
+
+test("editing a routine changes it in the same card a new one is made with, and keeps the rest of it", async () => {
+  const saved: unknown[] = [];
+
+  const routine = {
+    title: "Fix issues",
+    when: [
+      { kind: "schedule", cron: "0 8 * * 1-5", timeZone: "Europe/Berlin" },
+      { kind: "webhook" },
+    ],
+    do: {
+      kind: "session",
+      prompt: "Fix it.",
+      workspace: { kind: "clone", repository: "https://github.com/acme/api" },
+    },
+    limits: { dailySpend: 20 },
+  };
+
+  const slots = { page: web.pages?.[0]?.Page };
+
+  const page = renderPart(
+    { ...web, slots },
+    "page",
+    { path: "fix" },
+    {
+      fetch: async (url, init) => {
+        if (init?.method === "PUT") {
+          saved.push([url, JSON.parse(init.body as string)]);
+        }
+
+        return Promise.resolve(
+          Response.json(
+            url.endsWith("/routines/fix") || init?.method === "PUT"
+              ? {
+                  name: "fix",
+                  title: "Fix issues",
+                  paused: null,
+                  pausedUntil: null,
+                  nextAt: null,
+                  lastRun: null,
+                  file: "{}",
+                  routine,
+                  runs: [],
+                  spentToday: 0,
+                  createdBy: null,
+                  changedBy: null,
+                  history: [],
+                  fedBy: [],
+                  feeds: [],
+                }
+              : nothingAt(url),
+          ),
+        );
+      },
+    },
+  );
+
+  const press = async (label: string): Promise<void> => {
+    await until(async () => {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+
+      return [...page.querySelectorAll("button")].some(
+        ({ textContent }) => textContent === label,
+      );
+    });
+
+    await act(async () => {
+      [...page.querySelectorAll("button")]
+        .find(({ textContent }) => textContent === label)
+        ?.click();
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  };
+
+  await press("Edit");
+
+  const prompt = page.querySelector<HTMLTextAreaElement>(
+    "textarea[aria-label='Instructions for each run']",
+  );
+
+  await act(async () => {
+    Reflect.set(HTMLTextAreaElement.prototype, "value", "Fix it well.", prompt);
+    prompt?.dispatchEvent(new Event("input", { bubbles: true }));
+    await Promise.resolve();
+  });
+
+  await press("Save");
+
+  expect(saved).toEqual([
+    [
+      "/api/ext/routines/routines/fix?group=",
+      { ...routine, do: { ...routine.do, prompt: "Fix it well." } },
+    ],
+  ]);
+});
+
 test("a starter isn't saved until its placeholders are replaced", async () => {
   const asked: string[] = [];
 
@@ -407,7 +510,7 @@ test("a starter isn't saved until its placeholders are replaced", async () => {
       fetch: async (url, init) => {
         asked.push(`${init?.method ?? "GET"} ${url}`);
 
-        return Promise.resolve(Response.json([]));
+        return Promise.resolve(Response.json(nothingAt(url)));
       },
     },
   );
@@ -421,7 +524,7 @@ test("a starter isn't saved until its placeholders are replaced", async () => {
   });
 
   expect(page.querySelector("[role='alert']")?.textContent).toBe(
-    "Replace owner/name with your own first.",
+    "Replace owner/name with your own first. Change it with the chips or in the JSON.",
   );
 
   expect(asked.some((each) => each.startsWith("PUT"))).toBe(false);

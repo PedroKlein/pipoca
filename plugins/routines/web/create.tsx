@@ -43,7 +43,8 @@ import type {
   RoutineView,
   WouldFire,
 } from "../src/model";
-import { changes, useEnvironments } from "./common";
+import { changes, type Scope, useEnvironments } from "./common";
+import { GroupPicker } from "./groups";
 import {
   chipClass,
   ChipMenu,
@@ -65,6 +66,7 @@ import {
   stringOf,
   valuesOfField,
 } from "./sentence";
+import { placeholderIn, type Starter } from "./starters";
 import { EventTriggerDialog, useEvents, useWouldFire } from "./trigger";
 
 const examples = [
@@ -109,9 +111,12 @@ function takeHanded(prefix: string): Made | undefined {
 // step, then as a sentence with chips to change. The JSON stays.
 export function NewRoutine({
   prefix,
+  starter,
   onJson,
 }: {
   readonly prefix: string;
+  // What the draft starts filled in with.
+  readonly starter?: Starter | undefined;
   readonly onJson: () => void;
 }): ReactElement {
   const api = useApi(routines);
@@ -121,7 +126,17 @@ export function NewRoutine({
   const [sentence, setSentence] = useKept(`routine ${prefix}`, "");
   const [draftId, setDraftId] = useState<string>();
   const [failure, setFailure] = useState<string>();
-  const [made, setMade] = useState(() => takeHanded(prefix));
+
+  const [made, setMade] = useState(
+    () =>
+      takeHanded(prefix) ??
+      (starter && {
+        from: "form",
+        value: objectOf(starter.routine),
+        name: starter.name,
+      }),
+  );
+
   const [group, setGroup] = useState("");
   const [profile, setProfile] = useState("");
 
@@ -132,13 +147,7 @@ export function NewRoutine({
       { changes },
     ).value ?? [];
 
-  const profiles =
-    useLoaded(
-      async () =>
-        api.get<Named[]>(`/api/profiles?scope=${team ? "team" : "mine"}`),
-      `profiles-${prefix}`,
-      { topics: ["profiles"] },
-    ).value ?? [];
+  const profiles = useProfiles(prefix);
 
   const draft = useLoaded(
     async () =>
@@ -375,6 +384,70 @@ export function NewRoutine({
           />
         )}
     </Page>
+  );
+}
+
+// Changing a saved routine, with the same card a new one is made with.
+export function EditRoutine({
+  scope,
+  name,
+  routine,
+  group: saved,
+  onDone,
+}: {
+  readonly scope: Scope;
+  readonly name: string;
+  readonly routine: Json;
+  readonly group: string;
+  readonly onDone: (changed: boolean) => void;
+}): ReactElement {
+  const api = useApi(routines);
+
+  const [made, setMade] = useState<Made>({
+    from: "form",
+    value: routine,
+    name,
+  });
+
+  const [group, setGroup] = useState(saved);
+  const profiles = useProfiles(scope.prefix);
+  const profile = stringOf(objectOf(made.value["do"])["profile"]);
+
+  return (
+    <DraftCard
+      prefix={scope.prefix}
+      made={made}
+      group={group}
+      groupTitle={undefined}
+      profile={profiles.find(({ id }) => id === profile)?.name ?? profile}
+      onChange={setMade}
+      editing={{
+        onDone,
+        placed: (
+          <GroupPicker
+            api={api}
+            scope={scope}
+            value={group}
+            onChange={setGroup}
+          />
+        ),
+      }}
+    />
+  );
+}
+
+function useProfiles(prefix: string): readonly Named[] {
+  const api = useApi(routines);
+
+  return (
+    useLoaded(
+      async () =>
+        api.get<Named[]>(
+          `/api/profiles?scope=${prefix === "" ? "mine" : "team"}`,
+        ),
+      `profiles-${prefix}`,
+      { topics: ["profiles"] },
+    ).value ?? []
   );
 }
 
@@ -896,6 +969,7 @@ function DraftCard({
   groupTitle,
   profile,
   onChange,
+  editing,
 }: {
   readonly prefix: string;
   readonly made: Made;
@@ -903,6 +977,12 @@ function DraftCard({
   readonly groupTitle: string | undefined;
   readonly profile: string;
   readonly onChange: (made: Made) => void;
+  // It is saved already, under the name it keeps.
+  readonly editing?: {
+    readonly onDone: (changed: boolean) => void;
+    // Picks the group it's in.
+    readonly placed: ReactElement;
+  };
 }): ReactElement {
   const api = useApi(routines);
   const [open, setOpen] = useState<Part>();
@@ -920,7 +1000,8 @@ function DraftCard({
   const trigger = objectOf(listOf(value["when"])[0]);
   const work = objectOf(value["do"]);
   const event = events?.find(({ type }) => type === trigger["event"]);
-  const heard = useWouldFire(prefix, trigger, group);
+  const inGroup = group === "" ? undefined : group;
+  const heard = useWouldFire(prefix, trigger, inGroup);
 
   const testedOn =
     heard?.events.find(({ id }) => id === made.testOn) ?? heard?.events[0];
@@ -959,8 +1040,16 @@ function DraftCard({
       }
     }
 
+    const placeholder = placeholderIn(JSON.stringify(routine));
+
+    if (placeholder !== undefined) {
+      setFailure(`Replace ${placeholder} with your own first`);
+
+      return;
+    }
+
     const query = new URLSearchParams({
-      create: "true",
+      ...(editing === undefined && { create: "true" }),
       ...(group !== undefined && { group }),
       ...(testedOn !== undefined &&
         made.testOn === testedOn.id && { test: testedOn.id }),
@@ -970,7 +1059,11 @@ function DraftCard({
       .put(`${prefix}routines/${encodeURIComponent(target)}?${query}`, routine)
       .then(
         () => {
-          location.hash = pageHref(routines, `${prefix}${target}`);
+          if (editing === undefined) {
+            location.hash = pageHref(routines, `${prefix}${target}`);
+          } else {
+            editing.onDone(true);
+          }
         },
         (error: unknown) => {
           setFailure(errorText(error));
@@ -997,17 +1090,24 @@ function DraftCard({
   const problem = made.problem ?? failure;
   const picking = onEvent && (open === "trigger" || open === "conditions");
 
-  const saving = savingText(onEvent, heard, testedOn);
+  const tests = editing === undefined && onEvent;
+
+  const saving =
+    editing === undefined
+      ? savingText(onEvent, heard, testedOn)
+      : "Its next runs use what you save.";
 
   return (
     <Card
       padding="lg"
       role="region"
-      aria-label="Draft"
+      aria-label={editing === undefined ? "Draft" : "Edit routine"}
       className="mt-5 flex flex-col gap-4"
     >
       <div className="flex flex-wrap items-center gap-2.5">
-        <span className="text-label font-medium text-fg-dim">Draft</span>
+        {editing === undefined && (
+          <span className="text-label font-medium text-fg-dim">Draft</span>
+        )}
         <TextInput
           aria-label="Title"
           placeholder="Name it, such as Docs from merges"
@@ -1017,7 +1117,8 @@ function DraftCard({
           }}
           className="min-w-56 flex-1 border-transparent bg-transparent text-title font-medium shadow-none hover:border-line focus:border-line-focus"
         />
-        {naming ? (
+        {editing?.placed}
+        {editing === undefined && naming && (
           <TextInput
             aria-label="Name"
             autoFocus
@@ -1031,7 +1132,8 @@ function DraftCard({
             }}
             className="w-56 font-mono text-label"
           />
-        ) : (
+        )}
+        {editing === undefined && !naming && (
           <Button
             variant="ghost"
             size="sm"
@@ -1115,7 +1217,7 @@ function DraftCard({
           <ul aria-label="Defaults" className="flex flex-col gap-1.5">
             {defaultsOf(value, {
               team: prefix !== "",
-              group: groupTitle ?? group,
+              group: groupTitle ?? inGroup,
               profile,
               noun: nounOf(trigger, event),
             }).map((line) => (
@@ -1152,15 +1254,24 @@ function DraftCard({
         >
           {asJson ? "Edit as a sentence" : "Edit as JSON"}
         </Button>
+        {editing !== undefined && (
+          <Button
+            onClick={() => {
+              editing.onDone(false);
+            }}
+          >
+            Cancel
+          </Button>
+        )}
         <Button variant="primary" disabled={target === ""} onClick={save}>
-          {onEvent && testedOn !== undefined ? "Save and test" : "Save"}
+          {tests && testedOn !== undefined ? "Save and test" : "Save"}
         </Button>
       </div>
       <EventTriggerDialog
         open={picking}
         prefix={prefix}
         trigger={trigger}
-        group={group}
+        group={inGroup}
         groupTitle={groupTitle}
         testOn={made.testOn}
         onCancel={() => {
