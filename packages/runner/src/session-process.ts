@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { SessionPart } from "@pipoca/plugins/host";
 import type { Log, SessionStart } from "@pipoca/protocol";
 import {
@@ -55,6 +56,7 @@ type ChildMessage =
   | { readonly type: "terminal"; readonly command: TerminalCommand };
 
 const stopTimeoutMs = 10_000;
+const installTimeoutMs = 5 * 60_000;
 
 // What the Session's BROWSER runs, from inside its container too.
 export function pageOpener(binary: Binary): readonly string[] {
@@ -170,10 +172,11 @@ export async function spawnSession(
 // Session owner's logins without them reaching this process's environment.
 // git's own words end the error, since its exit code alone says little.
 export async function installPackageApart(
-  binary: Binary,
+  binary: Pick<Binary, "command">,
   dir: string,
   source: string,
   env: Readonly<Record<string, string | undefined>>,
+  timeoutMs = installTimeoutMs,
 ): Promise<void> {
   const [executable = process.execPath, ...args] = binary.command;
 
@@ -189,7 +192,19 @@ export async function installPackageApart(
     errors = (errors + chunk.toString()).slice(-2000);
   });
 
-  const [code] = (await once(child, "close")) as [number | null];
+  // A program it started, such as a git that waits on a host that never
+  // answers, keeps its output open, so this doesn't wait for that to close.
+  const [code] = (await Promise.race([
+    once(child, "close"),
+    sleep(timeoutMs, undefined, { ref: false }).then(() => {
+      child.kill("SIGKILL");
+      child.stderr.destroy();
+
+      throw new Error(
+        `it took longer than ${String(timeoutMs / 60_000)} minutes`,
+      );
+    }),
+  ])) as [number | null];
 
   if (code !== 0) {
     throw new Error(errors.trim() || `exited with code ${String(code)}`);
