@@ -70,4 +70,4 @@ This changes `APPEND_SYSTEM.md`. Pi's resource lists in `settings.json` (`skills
 - The server already builds the layered folder for runners. The preview reuses that, and the page needs each item's source next to it.
 - A Profile that turns off a base item can drift from what the admin intended for personal Sessions. That is accepted; team work stays on admin-managed Profiles.
 - Changing how `APPEND_SYSTEM.md` and the resource lists merge can change what an existing Profile gets. Existing Profiles that relied on replacing these files need their own entries turned off instead.
-- A Profile's `models.json` doesn't reach runners: runners keep their own, and the Profile page's Models tab can't save one. That is left for its own change.
+- A Profile's `models.json` doesn't reach runners: runners keep their own, and the Profile page's Models tab can't save one. That was left for its own change, [ADR 0090](0090-a-profiles-models-json.md).

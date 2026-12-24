@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative as relativePath, sep } from "node:path";
+import { modelsIn } from "./model-keys";
+import { isRecord } from "./record";
 import {
   packageIdentity,
   type ProfileContent,
@@ -131,15 +133,17 @@ export function contentFiles(
   );
 }
 
-// A plugin's Profile over only the extensions and packages of the admin's
-// base Profile, which add model providers. The base's skills, context, MCP
+// A plugin's Profile over only the extensions, packages and models.json of the
+// admin's base Profile, which add model providers. The base's skills, context, MCP
 // servers and other settings stay out.
 export function overBaseExtensions(
   base: ProfileFiles,
   own: ProfileFiles,
 ): ProfileFiles {
   const kept = new Map(
-    [...decoded(base)].filter(([path]) => path.startsWith("extensions/")),
+    [...decoded(base)].filter(
+      ([path]) => path.startsWith("extensions/") || path === "models.json",
+    ),
   );
 
   const settings = base.files["settings.json"];
@@ -206,7 +210,7 @@ export function stacked(layers: readonly Layer[]): ProfileFiles {
 
       files.set(
         path,
-        below && merge ? mergedJson(below, content, merge) : content,
+        below && merge ? mergedJson(path, below, content, merge) : content,
       );
     }
   }
@@ -241,17 +245,20 @@ const merges: Readonly<
     return { ...merged, ...(packages.length > 0 && { packages }) };
   },
   "mcp.json": deepMerge,
+  "models.json": deepMerge,
 };
 
 // Pi reports a file it can't read when the Session starts, so when either
 // isn't a JSON object the nearer one is taken as it is.
 function mergedJson(
+  path: string,
   under: Buffer,
   over: Buffer,
   merge: (under: Settings, over: Settings) => Settings,
 ): Buffer {
-  const a = objectIn(under);
-  const b = objectIn(over);
+  const read = path === "models.json" ? modelsIn : objectIn;
+  const a = read(under);
+  const b = read(over);
 
   return a && b ? Buffer.from(JSON.stringify(merge(a, b))) : over;
 }
@@ -298,7 +305,7 @@ function turnOff(
 
 function without(value: Settings, kind: string, name: string): Settings {
   if (kind === "mcp") {
-    const { [name]: _, ...servers } = isObject(value["mcpServers"])
+    const { [name]: _, ...servers } = isRecord(value["mcpServers"])
       ? value["mcpServers"]
       : {};
 
@@ -331,7 +338,7 @@ function objectIn(content: Buffer): Settings | undefined {
   try {
     const value: unknown = JSON.parse(content.toString());
 
-    return isObject(value) ? value : undefined;
+    return isRecord(value) ? value : undefined;
   } catch {
     return undefined;
   }
@@ -345,7 +352,7 @@ function deepMerge(under: Settings, over: Settings): Settings {
     const below = under[key];
 
     merged[key] =
-      isObject(below) && isObject(value) ? deepMerge(below, value) : value;
+      isRecord(below) && isRecord(value) ? deepMerge(below, value) : value;
   }
 
   return merged;
@@ -366,13 +373,9 @@ function packagesOver(under: unknown, over: unknown): unknown[] {
 }
 
 function identityOf(pkg: unknown): unknown {
-  const source = isObject(pkg) ? pkg["source"] : pkg;
+  const source = isRecord(pkg) ? pkg["source"] : pkg;
 
   return typeof source === "string" ? packageIdentity(source) : source;
-}
-
-function isObject(value: unknown): value is Settings {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 // Files by path with the hash runners compare their copy with.

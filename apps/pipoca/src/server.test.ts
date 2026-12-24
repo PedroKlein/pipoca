@@ -35,7 +35,11 @@ import { openStore, type Store } from "./sqlite/store";
 import { firstUserCookie } from "./testdata/sign-in";
 
 // No folder: only the shared default Profile, which is plain Pi.
-const noProfiles = new ProfileFolders("/nonexistent/profiles", () => undefined);
+const noProfiles = new ProfileFolders(
+  "/nonexistent/profiles",
+  () => undefined,
+  { seal: (text) => text, open: (sealed) => sealed },
+);
 
 // Sessions and their Environments, wired as serve wires them.
 function domainsOf(

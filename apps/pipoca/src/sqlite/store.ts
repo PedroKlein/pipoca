@@ -6,7 +6,7 @@ import type { CredentialStore, EnvironmentStore } from "@pipoca/environments";
 import type { PeopleStore } from "@pipoca/people";
 import type { ScheduleStore } from "@pipoca/pluginhost";
 import type { PluginDb } from "@pipoca/pluginhost";
-import type { ProfileFolders, ProfileStore } from "@pipoca/profiles";
+import type { KeyBox, ProfileFolders, ProfileStore } from "@pipoca/profiles";
 import type { SessionStore } from "@pipoca/sessions";
 import type { BaseListingStore } from "../base-providers";
 import { baseListingStore } from "./base-providers";
@@ -27,6 +27,8 @@ export interface Store {
   readonly credentials: CredentialStore;
   readonly plugin: (name: string) => PluginDb;
   readonly schedules: ScheduleStore;
+  // Seals the keys of Profiles, which live in files (ADR 0090).
+  readonly profileKeys: KeyBox;
   readonly baseProviders: BaseListingStore;
   // Why a plugin's tables can't be used, if they can't.
   readonly pluginFailure: (name: string) => string | undefined;
@@ -116,6 +118,10 @@ export function openStore(
       return found;
     },
     schedules: scheduleStore(db),
+    profileKeys: {
+      seal: (text, context) => box.seal(text, `profile:${context}`),
+      open: (text, context) => box.open(text, `profile:${context}`),
+    },
     baseProviders: baseListingStore(db, clock),
     pluginFailure: (name) => failures.get(name),
     resetPlugin: (name) => {

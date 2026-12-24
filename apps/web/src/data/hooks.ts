@@ -52,7 +52,7 @@ const topicsOf: Readonly<Partial<Record<QueryKey, readonly string[]>>> = {
   "plugins.list": ["plugins"],
   "plugins.files": ["plugins"],
   "plugins.config": ["plugins"],
-  "environments.list": ["environments"],
+  "environments.list": ["environments", "profiles"],
   "environments.relays": ["environments"],
   "environmentTemplates.list": ["templates"],
   "profiles.list": ["profiles"],

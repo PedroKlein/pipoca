@@ -161,6 +161,10 @@ export function serve(options: ServeOptions): {
   const profiles = new ProfileFolders(
     join(configDir, "profiles"),
     options.log,
+    {
+      seal: (text, context) => store.profileKeys.seal(text, context),
+      open: (sealed, context) => store.profileKeys.open(sealed, context),
+    },
     join(configDir, "base"),
     join(configDir, "people"),
   );
@@ -345,8 +349,17 @@ export function serve(options: ServeOptions): {
     ...options.runners,
     clock,
     templates: () => templates.list(),
-    offeredModels: (environment, userId) =>
-      pluginHost.offeredModels(environment, userId),
+    offeredModels: (environment, userId) => {
+      const offer = pluginHost.offeredModels(environment, userId);
+
+      return {
+        ...offer,
+        models: [
+          ...offer.models,
+          ...userProfiles.models(userId, environment.ownerId === "team"),
+        ],
+      };
+    },
     startsRunners: (environment) => pluginHost.startsRunners(environment),
     privateHost: privateHosts.lists,
     sessions: () => ({

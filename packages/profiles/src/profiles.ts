@@ -3,6 +3,7 @@ import { basename, join } from "node:path";
 import {
   ArchiveTooBig,
   type ListedProfile,
+  type ModelInfo,
   type PiPackage,
   type Profile,
   type ProfileContent,
@@ -15,13 +16,15 @@ import {
 } from "@pipoca/protocol";
 import {
   defaultProfileId,
-  isRecord,
   maxBuildsOn,
+  modelsFile,
   type ProfileFolders,
   type ProfileLayer,
   type StoredProfile,
 } from "./folders";
 import { InvalidProfile } from "./invalid";
+import { modelsListed } from "./model-keys";
+import { isRecord } from "./record";
 import {
   type CloneOptions,
   listedIn,
@@ -450,6 +453,26 @@ export class Profiles {
     );
   }
 
+  // The models listed in the models.json files a person's Sessions can run
+  // with, or the team's, so pickers have them before any machine reports them.
+  models(userId: string | undefined, team: boolean): readonly ModelInfo[] {
+    const profiles = this.ids().filter((id) => {
+      const owner = this.#folders.read(id)?.ownerId;
+
+      return team
+        ? owner === teamOwner
+        : owner === null || (owner !== undefined && owner === userId);
+    });
+
+    return [
+      this.#folders.base?.file(modelsFile),
+      team || userId === undefined
+        ? undefined
+        : this.#folders.defaults(userId)?.file(modelsFile),
+      ...profiles.map((id) => this.#folders.file(id, modelsFile)),
+    ].flatMap((file) => (file === undefined ? [] : modelsListed(file)));
+  }
+
   // Throws InvalidProfile when the body isn't Profile content.
   updateLayer(
     userId: string,
@@ -690,16 +713,17 @@ export class Profiles {
       }),
     );
 
-    return {
-      ok: true,
-      value: this.#createWith(
-        userId,
-        `${profile.name} copy`,
-        files,
-        undefined,
-        team,
-      ),
-    };
+    const made = this.#createWith(
+      userId,
+      `${profile.name} copy`,
+      files,
+      undefined,
+      team,
+    );
+
+    this.#folders.copyModelKeys(id, made.id);
+
+    return { ok: true, value: made };
   }
 
   #createWith(

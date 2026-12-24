@@ -106,7 +106,7 @@ const namedFiles: Readonly<
       {
         path: "models.json",
         about:
-          "Endpoints that speak an API Pi knows, such as Ollama or a proxy, and overrides for existing models. Keys can name an Environment secret as $NAME.",
+          "Endpoints that speak an API Pi knows, such as Ollama or a proxy, and overrides for existing models. A key you write here is stored encrypted, and the file keeps a name for it. It can also name an Environment secret as $NAME.",
         example: `{\n  "providers": {\n    "ollama": {\n      "baseUrl": "http://localhost:11434/v1",\n      "api": "openai-completions",\n      "apiKey": "ollama",\n      "models": [{ "id": "qwen2.5-coder:7b" }]\n    }\n  }\n}`,
       },
     ],

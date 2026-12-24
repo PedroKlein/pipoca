@@ -30,6 +30,13 @@ import {
   tooBig,
 } from "./files";
 import { InvalidProfile } from "./invalid";
+import {
+  type KeyBox,
+  type ModelKeys,
+  namesIn,
+  withoutKeys,
+} from "./model-keys";
+import { isRecord } from "./record";
 
 export type StoredProfile = Omit<Profile, "isDefault">;
 
@@ -39,6 +46,12 @@ export const defaultProfileId = "default";
 
 // Pipoca's own fields, next to Pi's files (ADR 0041).
 const metaFile = "profile.json";
+
+export const modelsFile = "models.json";
+
+// The keys written in models.json, sealed, by the names it has instead
+// (ADR 0090).
+const keysFile = "model-keys.json";
 
 const ids = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
@@ -65,18 +78,26 @@ interface Meta {
 export class ProfileFolders {
   readonly #root: string;
   readonly #log: Log;
+  readonly #box: KeyBox;
   readonly #base: ProfileLayer | undefined;
   readonly #people: string | undefined;
 
   // The admin's base Profile (ADR 0044) and each person's My defaults
   // (ADR 0063) live outside root, so nobody picks them for a Session.
-  constructor(root: string, log: Log, baseDir?: string, peopleDir?: string) {
+  constructor(
+    root: string,
+    log: Log,
+    box: KeyBox,
+    baseDir?: string,
+    peopleDir?: string,
+  ) {
     this.#root = root;
     this.#log = log;
+    this.#box = box;
     this.#people = peopleDir;
 
     this.#base =
-      baseDir === undefined ? undefined : new ProfileLayer(baseDir, log);
+      baseDir === undefined ? undefined : new ProfileLayer(baseDir, log, box);
   }
 
   get base(): ProfileLayer | undefined {
@@ -87,7 +108,11 @@ export class ProfileFolders {
   defaults(ownerId: string): ProfileLayer | undefined {
     return this.#people === undefined || !ids.test(ownerId)
       ? undefined
-      : new ProfileLayer(join(this.#people, ownerId, "defaults"), this.#log);
+      : new ProfileLayer(
+          join(this.#people, ownerId, "defaults"),
+          this.#log,
+          this.#box,
+        );
   }
 
   ids(): readonly string[] {
@@ -170,6 +195,59 @@ export class ProfileFolders {
     );
 
     return stacked([...this.#layers(ownerId), ...below.reverse(), own]);
+  }
+
+  // The keys sealed out of the models.json of the same layers, by name. With
+  // no Profile, those of the layers under every one.
+  modelKeys(id: string | undefined, ownerId?: string): ModelKeys {
+    const own = id === undefined ? [] : [id, ...this.buildsOn(id)].reverse();
+    const defaults = ownerId === undefined ? undefined : this.defaults(ownerId);
+
+    return [
+      this.#base?.modelKeys() ?? {},
+      defaults?.modelKeys() ?? {},
+      ...own.map((each) => this.ownModelKeys(each)),
+    ].reduce((under, over) => ({ ...under, ...over }), {});
+  }
+
+  ownModelKeys(id: string): ModelKeys {
+    return Object.fromEntries(
+      Object.entries(this.#sealedKeys(id)).map(([name, sealed]) => [
+        name,
+        this.#box.open(sealed, modelsFile),
+      ]),
+    );
+  }
+
+  copyModelKeys(from: string, to: string): void {
+    this.#keepModelKeys(to, [], this.ownModelKeys(from));
+  }
+
+  #sealedKeys(id: string): Readonly<Record<string, string>> {
+    return Object.fromEntries(
+      Object.entries(this.#json(join(this.#root, id, keysFile))).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    );
+  }
+
+  // Seals the keys written in a models.json. Those sealed before stay while
+  // the file still names them.
+  #keepModelKeys(id: string, names: readonly string[], keys: ModelKeys): void {
+    const next = Object.fromEntries([
+      ...Object.entries(this.#sealedKeys(id)).filter(([name]) =>
+        names.includes(name),
+      ),
+      ...Object.entries(keys).map(([name, key]) => [
+        name,
+        this.#box.seal(key, modelsFile),
+      ]),
+    ]) as Readonly<Record<string, string>>;
+
+    replace(
+      join(this.#root, id, keysFile),
+      Object.keys(next).length === 0 ? "" : json(next),
+    );
   }
 
   // The base and the owner's My defaults, which sit under every Profile.
@@ -284,9 +362,21 @@ export class ProfileFolders {
       throw tooBig(profile.name);
     }
 
+    const models = files.get(modelsFile);
+    const unkeyed = models && withoutKeys(models);
+
+    if (unkeyed) {
+      mkdirSync(dir, { recursive: true });
+      this.#keepModelKeys(id, namesIn(unkeyed.content), unkeyed.keys);
+    }
+
     for (const [path, content] of files) {
       mkdirSync(dirname(join(dir, path)), { recursive: true });
-      replace(join(dir, path), content);
+
+      replace(
+        join(dir, path),
+        path === modelsFile ? (unkeyed?.content ?? content) : content,
+      );
     }
   }
 
@@ -304,7 +394,7 @@ export class ProfileFolders {
 
     for (const { path } of this.entries(id)) {
       if (!files.has(path)) {
-        rmSync(join(this.#root, id, path));
+        this.deleteFile(id, path);
       }
     }
 
@@ -317,6 +407,10 @@ export class ProfileFolders {
     }
 
     rmSync(join(this.#root, id, path));
+
+    if (path === modelsFile) {
+      this.#keepModelKeys(id, [], {});
+    }
 
     return true;
   }
@@ -500,9 +594,9 @@ export class ProfileLayer {
   readonly #folder: ProfileFolders;
   readonly #id: string;
 
-  constructor(dir: string, log: Log) {
+  constructor(dir: string, log: Log, box: KeyBox) {
     this.#dir = dir;
-    this.#folder = new ProfileFolders(dirname(dir), log);
+    this.#folder = new ProfileFolders(dirname(dir), log, box);
     this.#id = basename(dir);
   }
 
@@ -542,6 +636,10 @@ export class ProfileLayer {
     return this.#folder.files(this.#id);
   }
 
+  modelKeys(): ModelKeys {
+    return this.#folder.ownModelKeys(this.#id);
+  }
+
   entries(): readonly { readonly path: string; readonly size: number }[] {
     return this.#folder.entries(this.#id);
   }
@@ -574,10 +672,6 @@ function offOf(value: unknown): readonly string[] {
         .filter((entry): entry is string => typeof entry === "string")
         .slice(0, maxOff)
     : [];
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function nameOf(id: string): string {
