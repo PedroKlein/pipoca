@@ -360,6 +360,11 @@ test("a Session answers with a model of its Profile's models.json, next to the m
       await readFile(join(machine, "profiles", "work", "models.json"), "utf8"),
     ).toContain("$MODEL_KEY_PROXY");
 
+    const merged = join(machine, "profiles", "work", ".pipoca-models.json");
+
+    expect(await readFile(merged, "utf8")).toContain("here");
+    expect((await stat(merged)).mode & 0o777).toBe(0o600);
+
     await json(
       server.api(`/api/sessions/${session.id}`, {
         method: "PATCH",
