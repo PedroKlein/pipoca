@@ -1287,7 +1287,7 @@ test("restarts an interrupted session as a new attempt with its transcript", asy
     replay.some((e) => e.type === "entry" && e.entry.includes("remembers one")),
   ).toBe(true);
 
-  expect(stored.interruptedAt).not.toBeNull();
+  expect(stored.interruptedAt).toBeNull();
   expect(stored.online).toBe(true);
 });
 
@@ -1420,7 +1420,7 @@ test("restarts a session on a runner without its files from the server's transcr
     replay.some((e) => e.type === "entry" && e.entry.includes("remembers one")),
   ).toBe(true);
 
-  expect(stored.interruptedAt).not.toBeNull();
+  expect(stored.interruptedAt).toBeNull();
   expect(stored.online).toBe(true);
 });
 
@@ -4414,6 +4414,12 @@ test("records a tool cut off by its host going down as interrupted, not by its e
 
     expect(results).toHaveLength(1);
     expect(JSON.stringify(results)).toContain("interrupted by a restart");
+
+    expect(
+      events.some(
+        (e) => e.type === "session" && e.session.interruptedAt !== null,
+      ),
+    ).toBe(true);
   } finally {
     await model.stop(true);
   }

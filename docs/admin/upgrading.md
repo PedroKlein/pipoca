@@ -16,7 +16,7 @@ Pipoca is young, and versions can still break things. Read the [release notes](h
 - **A VM**: put the new binary next to the old one and move it into place, then restart the service. See [On a VM](../run/vm.md#update-it).
 - **Kubernetes**: `helm upgrade` with a new `image.tag`. For the Kyma chart, run `helm dependency build deploy/helm/pipoca-kyma` first, or Helm uses the copy of the base chart it packed last time. The server replaces runner pods that run an older binary by itself ([Runner pods](environments.md#runner-pods)).
 
-Update `pipoca` on the machines that run agents too. Running Sessions are interrupted by the restart and reload from their transcript; a tool that was running is recorded as interrupted by a restart.
+Update `pipoca` on the machines that run agents too. Running Sessions are interrupted by the restart and reload from their transcript; a tool that was running is recorded as interrupted by a restart, and the chat says that Pi was cut off.
 
 ## Upgrading from before the rebuild
 
