@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { execFile } from "node:child_process";
-import { chmod, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  rename,
+  rm,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -205,6 +213,23 @@ test("shows a conflicted file with its conflict markers", async () => {
 
   expect(changes?.files).toEqual([{ status: "M", path: "c.txt" }]);
   expect(changes?.patch).toContain("+>>>>>>> side");
+});
+
+test("shows an edit that keeps the file's size and time, as one right after a checkout does", async () => {
+  const repo = await repository("quick", { "a.txt": "one\n" });
+  const time = new Date("2026-01-01T00:00:00Z");
+
+  // The file's change time can't be set.
+  await git(repo, "config", "core.trustctime", "false");
+  await utimes(join(repo, "a.txt"), time, time);
+  await git(repo, "update-index", "--refresh");
+  await writeFile(join(repo, "a.txt"), "two\n");
+  await utimes(join(repo, "a.txt"), time, time);
+  await utimes(join(repo, ".git", "index"), time, time);
+
+  const changes = await workspaceChanges(repo, null);
+
+  expect(changes?.files).toEqual([{ status: "M", path: "a.txt" }]);
 });
 
 test("a file too large for the patch leaves the others in it and comes with its line counts", async () => {
