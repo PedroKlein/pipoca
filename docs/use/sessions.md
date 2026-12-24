@@ -75,7 +75,7 @@ A Session that has been idle for its Environment's sleep time, 30 minutes unless
 
 When every place on a runner is taken and another Session waits for one, the Session idle longest goes to sleep right away. This doesn't happen where Pipoca starts another runner instead, such as a Kubernetes pod, or where the sleep time is 0.
 
-A sleeping Session shows **Asleep**. Writing to it wakes it: the chat shows **Waking up Pi** and how far it got while a runner loads it again from its transcript, then Pi reads your message. Until then your message shows as **Waiting for Pi**, and you can send more or take one back. A Session on your own folder wakes on the same machine. A clone on a pod wakes on a new pod with its unfinished work put back. Gitignored files, such as `node_modules`, are rebuilt.
+A sleeping Session shows **Asleep**. Writing to it wakes it: the chat shows **Waking up Pi** and how far it got while a runner loads it again from its transcript, then Pi reads your message. Until then your message shows as **Waiting for Pi**, and you can send more or take one back. A Session on your own folder wakes on the same machine. A clone on a pod wakes on a new pod with its unfinished work put back, the files beside its repositories included. Gitignored files, such as `node_modules`, are rebuilt.
 
 A queued Session that no runner can take says what it waits for, such as a runner that reaches a private host its repository is on ([ADR 0080](../adr/0080-private-hosts-reached-through-environments.md)), or a free place while every Session on its runner is busy.
 

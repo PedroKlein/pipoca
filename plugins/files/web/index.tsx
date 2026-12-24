@@ -44,7 +44,9 @@ import { files as plugin } from "../plugin";
 import {
   bytes as size,
   type FilesState,
+  looseFiles,
   type Place,
+  placeName,
   type SavedNoticeData,
   type SessionFile,
   type SnapshotChange,
@@ -417,15 +419,13 @@ function Unfinished({
       title="The next pod clones the branch and puts these back; ignored folders like node_modules are rebuilt."
       className="flex flex-col gap-1 px-1 py-1.5"
     >
-      <span className="text-label text-fg">
-        {checkout === "." ? "The repository" : checkout}
-      </span>
+      <span className="text-label text-fg">{placeName(checkout)}</span>
       <span className="text-caption text-fg-dim">
-        {`${plural(changed, "file")} Pi changed but didn't push · ${size(kept)} · saved ${new Date(savedAt).toLocaleString()}`}
+        {`${plural(changed, "file")} ${checkout === looseFiles ? "outside a repository" : "Pi changed but didn't push"} · ${size(kept)} · saved ${new Date(savedAt).toLocaleString()}`}
       </span>
       {changes.length > 0 && (
         <ul
-          aria-label={`Changed in ${checkout}`}
+          aria-label={`Changed in ${placeName(checkout)}`}
           className="flex flex-col gap-0.5 font-mono text-mono text-fg-dim"
         >
           {changes.map((change) => (

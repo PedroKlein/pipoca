@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -60,15 +67,17 @@ async function setUp(config: Readonly<Record<string, unknown>> = {}) {
   git(seed, "push", "--quiet", "origin", "main");
 
   // A pod: a fresh clone and the Session part on it.
-  const pod = async () => {
+  const pod = async ({ beside = false } = {}) => {
     const cwd = await mkdtemp(join(tmpdir(), "pod-"));
+    const checkout = beside ? join(cwd, "app") : cwd;
 
-    git(cwd, "clone", "--quiet", remote, ".");
+    await mkdir(checkout, { recursive: true });
+    git(checkout, "clone", "--quiet", remote, ".");
 
     const part = await testSession(session, {
       cwd,
       config,
-      checkouts: [{ path: cwd, base: git(cwd, "rev-parse", "HEAD") }],
+      checkouts: [{ path: checkout, base: git(checkout, "rev-parse", "HEAD") }],
       request: async (path, init) => host.api.raw(path, init),
     });
 
@@ -145,6 +154,52 @@ test("a new pod gets back the unfinished work the last one had", async () => {
       () => null,
     ),
   ).toBeNull();
+});
+
+test("a new pod gets back what lay beside the repositories, with one Pi cloned itself", async () => {
+  const { t, host, pod } = await setUp();
+  const first = await pod({ beside: true });
+
+  await first.start();
+  await mkdir(join(first.cwd, "notes", "node_modules"), { recursive: true });
+  await writeFile(join(first.cwd, "notes", "plan.md"), "plan\n");
+  await writeFile(join(first.cwd, "notes", "node_modules", "dep.js"), "dep\n");
+  await mkdir(join(first.cwd, "cloned"));
+  git(join(first.cwd, "cloned"), "init", "--quiet");
+  await writeFile(join(first.cwd, "cloned", "a.txt"), "a\n");
+  git(join(first.cwd, "cloned"), "add", ".");
+  git(join(first.cwd, "cloned"), "commit", "--quiet", "-m", "by hand");
+  await first.part.event("agent_settled");
+  await first.part.event("session_shutdown");
+
+  expect(await t.as("ana").get(`sessions/${host.id}/snapshots`)).toMatchObject({
+    snapshots: [
+      {
+        checkout: "*",
+        changed: 2,
+        changes: [
+          { path: "cloned/a.txt", change: "new" },
+          { path: "notes/plan.md", change: "new" },
+        ],
+      },
+    ],
+  });
+
+  const second = await pod({ beside: true });
+
+  await second.start();
+
+  expect((await readdir(second.cwd)).sort()).toEqual(
+    ["cloned", "app", "notes"].sort(),
+  );
+
+  expect(await readFile(join(second.cwd, "notes", "plan.md"), "utf8")).toBe(
+    "plan\n",
+  );
+
+  expect(git(join(second.cwd, "cloned"), "log", "-1", "--format=%s")).toBe(
+    "by hand",
+  );
 });
 
 test("a checkout with nothing unfinished leaves no snapshot", async () => {
