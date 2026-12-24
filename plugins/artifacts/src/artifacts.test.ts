@@ -26,6 +26,7 @@ import {
   type ArtifactView,
   type Comment,
   decisionOptions,
+  type Share,
   type Template,
   type VersionFiles,
 } from "./artifacts";
@@ -1555,6 +1556,59 @@ test("people resolve and reopen threads, which takes Pi's mark off", async () =>
     resolved: true,
     resolvedByPi: false,
   });
+});
+
+test("an artifact's people change while someone whose access is off stays among them", async () => {
+  const { t, cwd, part } = await setUp();
+
+  await writeFile(join(cwd, "plan.md"), "# Plan\n\nShip Friday.\n");
+
+  const { details } = await part.tool("publish_artifact", { path: "plan.md" });
+  const { id } = details as { id: string };
+
+  const share = async (shares: readonly Omit<Share, "userId">[]) =>
+    t.as("ana").raw(`artifacts/${id}/shares`, {
+      method: "PUT",
+      body: JSON.stringify({ shares }),
+      headers: { "content-type": "application/json" },
+    });
+
+  const review = async (reviewers: readonly string[]) =>
+    t.as("ana").raw(`artifacts/${id}/reviewers`, {
+      method: "PUT",
+      body: JSON.stringify({ reviewers }),
+      headers: { "content-type": "application/json" },
+    });
+
+  await t.as("ana").put(`artifacts/${id}/doc`, { type: "design" });
+  await share([{ name: "Bo", role: "comment" }]);
+  await review(["Bo"]);
+  await t.as("ana").patch("/api/people/bo", { access: false });
+
+  expect(
+    (
+      await share([
+        { name: "Bo", role: "view" },
+        { name: "Cy", role: "comment" },
+      ])
+    ).status,
+  ).toBe(200);
+
+  expect((await review(["Bo", "Cy"])).status).toBe(200);
+
+  const artifact = await t.as("ana").get<ArtifactView>(`artifacts/${id}`);
+
+  expect(artifact.shares).toEqual([
+    { userId: "bo", name: "Bo", role: "view" },
+    { userId: "cy", name: "Cy", role: "comment" },
+  ]);
+
+  expect(artifact.doc?.reviewers.map(({ name }) => name)).toEqual(["Bo", "Cy"]);
+
+  await share([{ name: "Cy", role: "comment" }]);
+
+  expect((await share([{ name: "Bo", role: "view" }])).status).toBe(400);
+  expect((await review(["Bo"])).status).toBe(400);
 });
 
 test("Pi reads the comments on an artifact, open ones unless it asks for resolved", async () => {
