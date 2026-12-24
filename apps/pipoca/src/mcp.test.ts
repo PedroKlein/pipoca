@@ -153,6 +153,8 @@ test("lists the kernel's route tools by the names the meta toolsets had, and non
     "projects_get",
     "projects_list",
     "projects_update",
+    "server_open_update",
+    "server_update",
     "sessions_archive",
     "sessions_get",
     "sessions_list",

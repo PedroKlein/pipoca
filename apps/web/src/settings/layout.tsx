@@ -82,6 +82,12 @@ export function SettingsLayout({
   const installed = useQuery("plugins.list").data ?? [];
   const failed = installed.filter(({ state }) => state === "failed").length;
 
+  const newer = useQuery("server.update", undefined, { enabled: admin }).data;
+
+  const update = newer !== undefined && newer.newer.length > 0 && (
+    <Badge state="waiting">{newer.newer[0]?.version}</Badge>
+  );
+
   const more = admin
     ? serverPages(team).filter((entry) => !upfront.has(entry.page))
     : [];
@@ -94,6 +100,7 @@ export function SettingsLayout({
 
   const statuses: Readonly<Record<string, ReactNode>> = {
     integrations: <Badge state="done">On</Badge>,
+    updates: update,
     plugins: failed > 0 && <Badge state="failed">{failed} failed</Badge>,
   };
 
@@ -180,7 +187,10 @@ export function SettingsLayout({
       heading="Settings"
       groups={groups(admin, team).map((group) => ({
         label: group.label,
-        items: group.entries.map(itemOf),
+        items: group.entries.map((entry) => ({
+          ...itemOf(entry),
+          ...(entry.page === "updates" && { status: update }),
+        })),
       }))}
       menuGroups={groups(admin, team).map((group) => ({
         label: group.label,

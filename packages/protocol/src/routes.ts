@@ -65,6 +65,7 @@ import {
   profileEntry,
   repositoryManifest,
   restartRequest,
+  serverUpdate,
   sessionChange,
   serverSetup,
   serverSetupChange,
@@ -89,6 +90,7 @@ import {
   profileSummary,
   profileView,
   sessionSummary,
+  serverTools,
   sessionTools,
   titleOf,
   withoutKey,
@@ -222,6 +224,37 @@ export const routes = {
     path: "/api/changes",
     auth: "person",
     response: "stream",
+  },
+  "server.update": {
+    method: "GET",
+    path: "/api/server/update",
+    auth: "admin",
+    response: serverUpdate,
+    tool: [
+      {
+        name: "server_update",
+        namespace: serverTools,
+        description:
+          "Say which Pipoca the server runs and what newer releases bring, with their notes. For admins.",
+        annotations: { readOnlyHint: true },
+      },
+      {
+        name: "server_open_update",
+        namespace: serverTools,
+        description:
+          "Open the page with Pipoca's newer releases, where an admin updates the server.",
+        annotations: { readOnlyHint: true },
+        result: () => offered,
+        opens: () => ({ route: "settings/updates", label: "the Updates page" }),
+      },
+    ],
+  },
+  "server.update.check": {
+    method: "POST",
+    path: "/api/server/update/checks",
+    auth: "admin",
+    response: serverUpdate,
+    long: true,
   },
   "server.restart": {
     method: "POST",

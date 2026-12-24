@@ -20,6 +20,14 @@ export const sessionTools: ToolNamespace = {
   description: "List, start, open and archive Pipoca Sessions.",
 };
 
+export const serverTools: ToolNamespace = {
+  name: "server",
+  description:
+    "Say which version of Pipoca the server runs and what newer ones bring (ADR 0092).",
+  instructions:
+    "You can't update or restart the server. An admin presses the button on the page you open.",
+};
+
 export const environmentTools: ToolNamespace = {
   name: "environments",
   description:

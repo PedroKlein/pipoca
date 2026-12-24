@@ -310,6 +310,7 @@ fn spawn(
 
     if args.first().is_some_and(|command| command == "up") {
         command.env("PIPOCA_SUPERVISED", "1");
+        command.env("PIPOCA_DESKTOP", "1");
     }
 
     Ok((command.spawn()?, reader))

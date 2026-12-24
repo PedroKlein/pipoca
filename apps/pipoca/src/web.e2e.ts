@@ -263,6 +263,21 @@ export const web = defineWeb(vault, {
       models: { runtime, model: faux.getModel() },
     },
     servers: [sharedLogin],
+    updates: {
+      releases: `data:application/json,${encodeURIComponent(
+        JSON.stringify([
+          {
+            tag_name: "v99.1.0",
+            body: "## Changes\n\n- Sessions start faster\n- `pipoca link` opens the page",
+            html_url: "https://github.com/PedroKlein/pipoca/releases",
+            published_at: "2027-01-02T00:00:00Z",
+            draft: false,
+            prerelease: false,
+          },
+        ]),
+      )}`,
+      runsAs: "homebrew",
+    },
     definitions: [
       definePlugin({ id: "anchor", title: "Anchor", description: "" }),
       definePlugin({
@@ -4240,6 +4255,20 @@ test("a link opens the import and export pages with things picked, and does no m
   expect((await $`git -C ${folder} rev-list --count HEAD`.text()).trim()).toBe(
     "1",
   );
+}, 30_000);
+
+test("an admin sees which release is newer and what it brings", async () => {
+  await page.goto(new URL("/#settings/updates", server.url).href);
+  await page.getByText("Pipoca 99.1.0 is out").waitFor();
+
+  await page.getByRole("heading", { name: "What is new in 99.1.0" }).waitFor();
+
+  await page.getByText("Sessions start faster").waitFor();
+
+  await page
+    .getByRole("navigation", { name: "Settings" })
+    .getByText("99.1.0")
+    .waitFor();
 }, 30_000);
 
 test("shows what a plugin's update changes before taking it", async () => {
