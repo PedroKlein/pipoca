@@ -118,7 +118,7 @@
         overflow-wrap: anywhere;
       }
 
-      #opening .actions {
+      .actions {
         display: flex;
         gap: 8px;
       }
@@ -168,10 +168,19 @@
         white-space: nowrap;
       }
 
-      li .failed {
+      .failed {
         color: var(--failed);
         font-size: 12px;
         white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      #which {
+        margin-top: 16px;
+      }
+
+      #which p {
+        margin: 0 0 8px;
       }
 
       .dot {
@@ -275,6 +284,7 @@
         <span></span>
         <button type="button" class="primary">Update and restart</button>
       </div>
+      <p id="unread" class="failed" role="alert" hidden></p>
       <ul id="connections"></ul>
       <form id="add">
         <input
@@ -286,6 +296,15 @@
         />
         <button type="submit">Add</button>
       </form>
+      <div id="which" role="group" hidden>
+        <p></p>
+        <div class="actions">
+          <button type="button" class="primary" data-kind="server">
+            A Pipoca server
+          </button>
+          <button type="button" data-kind="ssh">A machine over SSH</button>
+        </div>
+      </div>
     </main>
     <script>
       const { invoke } = window.__TAURI__.core;
@@ -379,9 +398,21 @@
       }
 
       async function render() {
-        const { connections, running, signingIn, home, update } =
-          await invoke("list");
+        const {
+          connections,
+          running,
+          outside,
+          signingIn,
+          home,
+          update,
+          unread,
+        } = await invoke("list");
         showUpdate(update);
+
+        const lost = document.getElementById("unread");
+        lost.hidden = unread === null;
+        lost.textContent = `Your list of connections couldn’t be read, so it starts over. The old one is in ${unread}`;
+
         const list = document.getElementById("connections");
         list.replaceChildren(
           ...connections.map((connection) =>
@@ -389,6 +420,7 @@
               connection,
               connections,
               running.includes(connection.id),
+              outside.includes(connection.id),
               signingIn.includes(connection.id),
               home,
             ),
@@ -396,7 +428,7 @@
         );
       }
 
-      function row(connection, connections, on, signingIn, home) {
+      function row(connection, connections, on, outside, signingIn, home) {
         const item = document.createElement("li");
         const dot = document.createElement("span");
         dot.className = on ? "dot on" : "dot";
@@ -468,7 +500,12 @@
 
         item.append(dot, name, atLogin, open);
 
-        if (on) {
+        if (outside) {
+          const elsewhere = document.createElement("span");
+          elsewhere.className = "detail";
+          elsewhere.textContent = "Started outside the app";
+          item.append(elsewhere);
+        } else if (on) {
           const stop = document.createElement("button");
           stop.textContent = "Stop";
           stop.addEventListener("click", () =>
@@ -527,36 +564,61 @@
         .addEventListener("submit", async (event) => {
           event.preventDefault();
           const place = event.target.place.value.trim();
-          const { connections } = await invoke("list");
-          const ports = connections
-            .filter((c) => c.kind === "ssh")
-            .map((c) => c.localPort);
 
-          // This Mac serves on 7420, so each machine tunnels to its own port.
-          const localPort = Math.max(7420, ...ports) + 1;
-          const id = crypto.randomUUID();
-
-          await save([
-            ...connections,
-            /^https?:\/\//.test(place)
-              ? {
-                  id,
-                  name: new URL(place).host,
-                  kind: "server",
-                  url: new URL("/", place).href,
-                  atLogin: false,
-                }
-              : {
-                  id,
-                  name: place,
-                  kind: "ssh",
-                  host: place,
-                  localPort,
-                  atLogin: false,
-                },
-          ]);
-          event.target.reset();
+          if (/^https?:\/\//.test(place)) {
+            await add(place, "server");
+          } else if (place.includes("@")) {
+            await add(place, "ssh");
+          } else {
+            unsure = place;
+            which.querySelector("p").textContent = `What is ${place}?`;
+            which.hidden = false;
+          }
         });
+
+      const which = document.getElementById("which");
+      let unsure = "";
+
+      which.addEventListener("click", ({ target }) => {
+        const { kind } = target.dataset;
+
+        if (kind !== undefined) {
+          add(kind === "server" ? `https://${unsure}` : unsure, kind);
+        }
+      });
+
+      async function add(place, kind) {
+        const { connections } = await invoke("list");
+        const ports = connections
+          .filter((c) => c.kind === "ssh")
+          .map((c) => c.localPort);
+
+        // This Mac serves on 7420, so each machine tunnels to its own port.
+        const localPort = Math.max(7420, ...ports) + 1;
+        const id = crypto.randomUUID();
+
+        await save([
+          ...connections,
+          kind === "server"
+            ? {
+                id,
+                name: new URL(place).host,
+                kind: "server",
+                url: new URL("/", place).href,
+                atLogin: false,
+              }
+            : {
+                id,
+                name: place,
+                kind: "ssh",
+                host: place,
+                localPort,
+                atLogin: false,
+              },
+        ]);
+        which.hidden = true;
+        document.getElementById("add").reset();
+      }
 
       listen("stopped", ({ payload }) => {
         if (payload.id === mine?.id) {

@@ -82,6 +82,8 @@ struct Desktop {
     first: Mutex<Option<String>>,
     // The servers that stopped by themselves, until each starts again.
     stopped: Mutex<HashMap<String, Stopped>>,
+    // Where a connections file it couldn't read was put.
+    unread: Option<PathBuf>,
 }
 
 #[derive(Serialize)]
@@ -89,12 +91,15 @@ struct Desktop {
 struct Listing {
     connections: Vec<Connection>,
     running: Vec<String>,
+    // Those of the running ones that the app didn't start, so can't stop.
+    outside: Vec<String>,
     signing_in: Vec<String>,
     home: String,
     update: Option<String>,
     // What to open without asking, once per launch.
     first: Option<String>,
     stopped: Vec<Stopped>,
+    unread: Option<PathBuf>,
 }
 
 #[derive(Clone, Serialize)]
@@ -107,9 +112,21 @@ struct Stopped {
 
 #[tauri::command]
 fn list(app: AppHandle, desktop: State<Desktop>) -> Listing {
+    let (running, outside) = {
+        let running = desktop.running.lock().unwrap();
+        let outside = running
+            .iter()
+            .filter(|(_, server)| server.pid.is_none())
+            .map(|(id, _)| id.clone())
+            .collect();
+
+        (running.keys().cloned().collect(), outside)
+    };
+
     Listing {
         connections: desktop.connections.lock().unwrap().clone(),
-        running: desktop.running.lock().unwrap().keys().cloned().collect(),
+        running,
+        outside,
         signing_in: desktop
             .signing_in
             .lock()
@@ -121,6 +138,7 @@ fn list(app: AppHandle, desktop: State<Desktop>) -> Listing {
         update: update::available(&app),
         first: desktop.first.lock().unwrap().take(),
         stopped: desktop.stopped.lock().unwrap().values().cloned().collect(),
+        unread: desktop.unread.clone(),
     }
 }
 
@@ -667,26 +685,39 @@ fn login_path() -> Option<String> {
     (!path.is_empty()).then(|| path.to_owned())
 }
 
-fn load(file: &Path) -> Vec<Connection> {
-    fs::read(file)
-        .ok()
-        .and_then(|json| serde_json::from_slice(&json).ok())
-        .unwrap_or_else(|| {
-            vec![Connection {
-                id: "this-mac".to_owned(),
-                name: if cfg!(target_os = "macos") {
-                    "This Mac"
-                } else {
-                    "This computer"
-                }
-                .to_owned(),
-                place: Place::ThisMac {
-                    folders: vec![],
-                    port: None,
-                },
-                at_login: false,
-            }]
-        })
+// A file it can't read is put aside, since people edit it by hand and the
+// next save would write over it.
+fn load(file: &Path) -> (Vec<Connection>, Option<PathBuf>) {
+    let Ok(json) = fs::read(file) else {
+        return (this_mac(), None);
+    };
+
+    match serde_json::from_slice(&json) {
+        Ok(connections) => (connections, None),
+        Err(_) => {
+            let aside = file.with_extension("unread.json");
+            let _ = fs::rename(file, &aside);
+
+            (this_mac(), Some(aside))
+        }
+    }
+}
+
+fn this_mac() -> Vec<Connection> {
+    vec![Connection {
+        id: "this-mac".to_owned(),
+        name: if cfg!(target_os = "macos") {
+            "This Mac"
+        } else {
+            "This computer"
+        }
+        .to_owned(),
+        place: Place::ThisMac {
+            folders: vec![],
+            port: None,
+        },
+        at_login: false,
+    }]
 }
 
 fn main() {
@@ -708,12 +739,16 @@ fn main() {
         ))
         .setup(|app| {
             let file = app.path().app_config_dir()?.join("connections.json");
-            let connections = load(&file);
+            let (connections, unread) = load(&file);
             let at_login = std::env::args().any(|arg| arg == AT_LOGIN);
 
             // With only this machine to open, there is nothing to pick.
             let first = match connections.as_slice() {
-                [only] if !at_login && matches!(only.place, Place::ThisMac { .. }) => {
+                [only]
+                    if !at_login
+                        && unread.is_none()
+                        && matches!(only.place, Place::ThisMac { .. }) =>
+                {
                     Some(only.id.clone())
                 }
                 _ => None,
@@ -729,6 +764,7 @@ fn main() {
                 signing_in: Mutex::new(HashMap::new()),
                 first: Mutex::new(first),
                 stopped: Mutex::new(HashMap::new()),
+                unread,
             });
             app.manage(update::Updates::default());
 

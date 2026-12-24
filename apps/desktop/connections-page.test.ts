@@ -16,6 +16,7 @@ const thisMac = {
 interface Page {
   readonly text: () => string;
   readonly press: (label: string) => void;
+  readonly add: (place: string) => void;
   readonly tell: (event: string, payload: unknown) => void;
   // What the page asked the app to do, besides listing.
   readonly asked: unknown[][];
@@ -25,9 +26,13 @@ interface Page {
 function open({
   first,
   stopped = [],
+  outside = [],
+  unread = null,
 }: {
   readonly first: string | null;
   readonly stopped?: readonly unknown[];
+  readonly outside?: readonly string[];
+  readonly unread?: string | null;
 }): Page {
   const window = new Window({
     settings: {
@@ -45,12 +50,14 @@ function open({
     list: () => {
       const listing = {
         connections,
-        running: [],
+        running: outside,
+        outside,
         signingIn: [],
         home: "/Users/pedro",
         update: null,
         first: once,
         stopped,
+        unread,
       };
 
       once = null;
@@ -102,6 +109,17 @@ function open({
             button.textContent.trim() === label,
         )
         ?.click();
+    },
+    add: (place) => {
+      const input = window.document.querySelector("input[name=place]");
+
+      if (input instanceof window.HTMLInputElement) {
+        input.value = place;
+      }
+
+      window.document
+        .querySelector("form")
+        ?.dispatchEvent(new window.Event("submit", { cancelable: true }));
     },
     tell: (event, payload) => {
       hears.get(event)?.({ payload });
@@ -194,5 +212,54 @@ test("says why it couldn't start, with its log, another try and other ways", asy
     ["show_log", { id: "this-mac" }],
     ["open", { id: "this-mac" }],
     ["stop", { id: "this-mac" }],
+  ]);
+});
+
+test("offers no Stop for a server the app didn't start", async () => {
+  const page = open({ first: null, outside: ["this-mac"] });
+
+  await until(() => page.text().includes("Started outside the app"));
+
+  expect(page.text()).not.toContain("Stop");
+});
+
+test("says where a list of connections it couldn't read went", async () => {
+  const page = open({ first: null, unread: "/config/connections.unread.json" });
+
+  await until(() => page.text().includes("/config/connections.unread.json"));
+});
+
+test.each([
+  { choice: "A Pipoca server", kind: "server", at: { url: "https://pi.box/" } },
+  { choice: "A machine over SSH", kind: "ssh", at: { host: "pi.box" } },
+])(
+  "asks what an address that could be either is, and adds $choice",
+  async ({ choice, kind, at }) => {
+    const page = open({ first: null });
+    await until(() => page.text().includes("Pick where your Sessions run."));
+
+    page.add("pi.box");
+    await until(() => page.text().includes("What is pi.box?"));
+
+    expect(page.asked).toEqual([]);
+
+    page.press(choice);
+    await until(() => page.asked.length === 1);
+
+    expect(page.asked).toMatchObject([
+      ["save", { connections: [thisMac, { kind, ...at }] }],
+    ]);
+  },
+);
+
+test("adds user@host as a machine over SSH at once", async () => {
+  const page = open({ first: null });
+  await until(() => page.text().includes("Pick where your Sessions run."));
+
+  page.add("ana@devbox");
+  await until(() => page.asked.length === 1);
+
+  expect(page.asked).toMatchObject([
+    ["save", { connections: [thisMac, { kind: "ssh", host: "ana@devbox" }] }],
   ]);
 });
