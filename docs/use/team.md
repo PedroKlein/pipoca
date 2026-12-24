@@ -56,7 +56,7 @@ Every person has a **Team assistant** in the hub, apart from their own [assistan
 
 ## Keys, usage and budgets
 
-Team Sessions reach model providers through a proxy on the server, with a token for the Session; the runner never gets the key ([ADR 0066](../adr/0066-team-credentials-and-usage.md)). Each model call is recorded with who asked, the Session, the model, the tokens and the cost. Admins set a team budget and a monthly cap per person, which warn at 80% and 100% and never stop work. See [Models and logins](../admin/models-and-logins.md#team-keys-usage-and-budgets).
+Team Sessions reach model providers through a proxy on the server, with a token for the Session; the runner never gets the key ([ADR 0066](../adr/0066-team-credentials-and-usage.md)). Until the team has a model, New session says so, with a link for admins to add a shared key. Each model call is recorded with who asked, the Session, the model, the tokens and the cost. Admins set a team budget and a monthly cap per person, which warn at 80% and 100% and never stop work. See [Models and logins](../admin/models-and-logins.md#team-keys-usage-and-budgets).
 
 ## Plugins in team work
 
