@@ -1,6 +1,6 @@
 # 0032: Environments and Runners
 
-- Status: accepted, amended 2026-10-29 (runner pods with an older Pipoca image are replaced at once; a Session that comes back to a runner after running elsewhere starts fresh; a runner can't join under the name of one online in its Environment), Environments made personal by [ADR 0049](0049-personal-environments-and-templates.md)
+- Status: accepted, amended 2026-12-23 (a runner that is alone in its Environment keeps its Sessions running when it loses contact), amended 2026-10-29 (runner pods with an older Pipoca image are replaced at once; a Session that comes back to a runner after running elsewhere starts fresh; a runner can't join under the name of one online in its Environment), Environments made personal by [ADR 0049](0049-personal-environments-and-templates.md)
 - Date: 2026-10-24
 
 ## Context
@@ -47,6 +47,7 @@ Pi Cloud's agent already works like that runner. It connects outbound, long-poll
 - When a lease lapses, the server starts a new generation of the Session on another runner in its Environment. The new attempt starts from the server's copy of the transcript ([ADR 0006](0006-provider-protocol.md#transcript-replication)) and a fresh Workspace on the Session's branch. A turn that was running is reported as interrupted, as it is after an agent restart today.
 - A runner that can't renew its lease in time stops its Sessions itself, so two runners never run one Session.
 - In a pool of one, the Session waits for its runner to come back, as v1 Sessions do.
+- Amended 2026-12-23: a runner stops its Sessions itself only when another runner could take them. The server says in each reply to a poll whether the runner is alone: no other runner polled for the Environment since the server started, that start is at least a lease ago, and no plugin starts runners for it. A runner that was alone when it lost contact goes on, so a server upgrade or a dropped VPN doesn't cut its turns. If a second runner joins during that gap, it can take a Session over while the first still works on it. The first is fenced and stops once it is back in contact.
 - Amended 2026-10-29, by the owner's decision: a Session that comes back to a runner it ran on earlier, after running on another one, starts fresh there. That runner's transcript and Workspace are older than what the other runner uploaded and pushed. The server knows the runner the Session last ran on, so an assignment to a different runner says `fresh`. The runner then drops its folder and its Workspace for that Session, and only those, and restores from the server's transcript and the pushed branch, as a runner that never ran the Session does. A Session that returns to the runner it last ran on still reuses what that runner kept.
 - Uncommitted files survive only where the Workspace survives, for example on a Kubernetes volume (below).
 - pi-durable's mid-turn resume is not used. It is a separate harness that Pi packages, and so Profiles, don't run on. It has no lease of its own ("use only one process for a storage at a time"), and it doesn't keep Workspace files ([research.md](../research.md#pi-durable)).

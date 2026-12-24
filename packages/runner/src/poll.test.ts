@@ -182,54 +182,60 @@ test("reports the running attempts, folders and current models with every poll",
   ]);
 });
 
-test("stops Sessions whose Workspace can move once polls fail for half a lease", async () => {
-  const controller = new AbortController();
+test.each([
+  { alone: false, stopped: [{ sessionId: "s2", generation: 1 }] },
+  { alone: true, stopped: [] },
+])(
+  "once polls fail for half a lease, stops $stopped.length of the Sessions another runner could take when alone is $alone",
+  async ({ alone, stopped: expected }) => {
+    const controller = new AbortController();
 
-  const clone: SessionStart = {
-    ...assignment,
-    sessionId: "s2",
-    workspace: { kind: "clone", repository: "r", branch: "b" },
-  };
+    const clone: SessionStart = {
+      ...assignment,
+      sessionId: "s2",
+      workspace: { kind: "clone", repository: "r", branch: "b" },
+    };
 
-  const running = new Map<string, Attempt>();
-  const unloaded: Attempt[] = [];
-  let polls = 0;
+    const running = new Map<string, Attempt>();
+    const unloaded: Attempt[] = [];
+    let polls = 0;
 
-  const stopped = pollForWork({
-    controlPlane: {
-      work: async () => {
-        polls++;
-        if (polls === 1) {
-          return { ...none, start: [assignment, clone] };
-        }
+    const stopped = pollForWork({
+      controlPlane: {
+        work: async () => {
+          polls++;
+          if (polls === 1) {
+            return { ...none, start: [assignment, clone], alone };
+          }
 
-        return Promise.reject(new Error("unreachable"));
+          return Promise.reject(new Error("unreachable"));
+        },
       },
-    },
-    start: (a) => {
-      running.set(a.sessionId, {
-        sessionId: a.sessionId,
-        generation: a.generation,
-      });
-    },
-    unload: (a) => {
-      unloaded.push(a);
-      running.delete(a.sessionId);
-    },
-    remove: () => undefined,
-    profiles: () => undefined,
-    running: () => [...running.values()],
-    folders: [],
-    models: () => [],
-    log: () => undefined,
-    signal: controller.signal,
-    retry: { initialMs: 5, maxMs: 5 },
-    leaseMs: 100,
-  });
+      start: (a) => {
+        running.set(a.sessionId, {
+          sessionId: a.sessionId,
+          generation: a.generation,
+        });
+      },
+      unload: (a) => {
+        unloaded.push(a);
+        running.delete(a.sessionId);
+      },
+      remove: () => undefined,
+      profiles: () => undefined,
+      running: () => [...running.values()],
+      folders: [],
+      models: () => [],
+      log: () => undefined,
+      signal: controller.signal,
+      retry: { initialMs: 5, maxMs: 5 },
+      leaseMs: 100,
+    });
 
-  await sleep(150);
-  controller.abort();
-  await stopped;
+    await sleep(150);
+    controller.abort();
+    await stopped;
 
-  expect(unloaded).toEqual([{ sessionId: "s2", generation: 1 }]);
-});
+    expect(unloaded).toEqual([...expected]);
+  },
+);

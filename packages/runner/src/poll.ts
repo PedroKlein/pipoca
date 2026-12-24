@@ -65,7 +65,13 @@ export async function pollForWork(options: PollOptions): Promise<void> {
   // start them on another runner (ADR 0032).
   const stopMovableAfterMs = (options.leaseMs ?? leaseMs) / 2;
 
+  let alone = false;
+
   const stopMovable = (): void => {
+    if (alone) {
+      return;
+    }
+
     for (const attempt of running()) {
       const workspace = workspaces.get(attempt.sessionId);
       if (workspace !== undefined && movable(workspace)) {
@@ -99,6 +105,7 @@ export async function pollForWork(options: PollOptions): Promise<void> {
       );
 
       polls++;
+      alone = work.alone === true;
       retry.reset();
       clearTimeout(leaseTimer);
       leaseTimer = setTimeout(stopMovable, stopMovableAfterMs);

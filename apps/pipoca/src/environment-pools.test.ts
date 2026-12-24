@@ -84,6 +84,7 @@ async function poll(
 ): Promise<{
   readonly start: readonly Assignment[];
   readonly unload: readonly Attempt[];
+  readonly alone?: boolean;
 }> {
   const body: WorkPoll = {
     running,
@@ -320,6 +321,24 @@ test("sends an interrupted Session back to the runner it ran on", async () => {
 
   expect(await claimed("mac-2")).toEqual([]);
   expect(ids(await claimed("mac-1"))).toEqual([id]);
+});
+
+test("tells a runner it is alone once no other runner could take its Sessions", async () => {
+  await server.clock.advance(leaseMs);
+
+  const alone = await poll("mac-1");
+
+  await poll("mac-2");
+
+  const joined = await poll("mac-1");
+
+  startsRunners = true;
+
+  const elsewhere = await poll("mac-3", { environment: "pods" });
+
+  expect(alone.alone).toBe(true);
+  expect(joined.alone).toBe(false);
+  expect(elsewhere.alone).toBe(false);
 });
 
 test("moves a Session whose Workspace can be cloned again once its runner's lease lapses", async () => {

@@ -71,7 +71,7 @@ Several agents can join one Environment's pool with its key.
 
 - A Session in a folder goes to an agent that lists the folder, and a Session that has run goes back to the agent it ran on.
 - A clone or several-repositories Session moves to another agent in the pool if its agent stops polling for a minute. It starts again from its transcript in a fresh checkout of its branch, so only pushed work comes along.
-- An agent that can't reach the server for 30 seconds stops those Sessions itself, so two agents never run one Session.
+- An agent that can't reach the server for 30 seconds stops those Sessions itself, so two agents never run one Session. An agent that is the only one in its Environment keeps them running instead, since no other agent could take them.
 
 ## Private hosts
 

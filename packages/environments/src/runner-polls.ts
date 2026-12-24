@@ -115,6 +115,13 @@ export class RunnerPolls {
     );
   }
 
+  alone(environment: string, runner: string): boolean {
+    return (
+      this.#clock.now() - this.#startedAt >= this.#leaseMs &&
+      this.runners(environment).every(({ name }) => name === runner)
+    );
+  }
+
   // The runners that polled for the Environment since the server started.
   runners(environment: string): readonly PolledRunner[] {
     return [...this.#runners.values()]

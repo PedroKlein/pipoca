@@ -253,6 +253,9 @@ export const work = Type.Object({
   remove: Type.Array(removal),
   // Every Profile's id, so runners can delete the folders of the others.
   profiles: strings,
+  // True while no other runner could take the runner's Sessions, so it keeps
+  // them running when it loses contact (ADR 0032). Older servers leave it out.
+  alone: Type.Optional(Type.Boolean()),
 });
 
 export type Work = Wire<typeof work>;
