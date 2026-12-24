@@ -556,6 +556,9 @@ export interface RunnerProvider {
   // True when it starts at most one runner for an Environment, so idle
   // Sessions there sleep to make room for ones that wait.
   readonly oneRunner?: boolean;
+  // True when its runners stop with the server, such as ones it starts as
+  // processes of its own.
+  readonly stopsWithServer?: boolean;
   // The server then runs no runner of its own, such as in a cluster where
   // its Sessions would share the server's files.
   readonly replacesServerRunner?: boolean;
