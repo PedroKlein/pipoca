@@ -835,3 +835,103 @@ test("an action a routine allows by its short name is shown and changed under th
     },
   });
 });
+
+test("a title is typed in the JSON while the routine is edited as JSON", async () => {
+  const { shown } = await editing(drafted);
+
+  const title = () => shown.querySelector("input[aria-label='Title']");
+
+  expect(title()).not.toBeNull();
+  await click(shown, "Edit as JSON");
+  expect(title()).toBeNull();
+  await click(shown, "Edit as a sentence");
+  expect(title()).not.toBeNull();
+});
+
+test("a second field and a part of a dollar are typed key by key", async () => {
+  const { shown, asked } = await editing(drafted);
+
+  const type = async (label: string, texts: readonly string[]) => {
+    const field = shown.querySelector<HTMLInputElement>(
+      `input[aria-label='${label}']`,
+    );
+
+    for (const text of texts) {
+      await typeInto(field, text);
+      expect(field?.value).toBe(text);
+    }
+  };
+
+  await type("Same work", ["repository", "repository,", "repository, number"]);
+  await type("Daily spend", ["0", "0.", "0.5"]);
+
+  await click(shown, "Save", () =>
+    asked.some(({ method }) => method === "PUT"),
+  );
+
+  expect(asked.find(({ method }) => method === "PUT")?.body).toEqual({
+    ...drafted,
+    sameWork: { key: ["repository", "number"] },
+    limits: { dailySpend: 0.5 },
+  });
+});
+
+test("a routine's own trigger and workspace are named, also the kinds only JSON makes", async () => {
+  const { shown } = await editing({
+    ...drafted,
+    when: [{ kind: "watch", url: "https://acme.test/feed", every: "1h" }],
+    do: {
+      ...drafted.do,
+      workspace: { kind: "worktree", path: "/work/shop" },
+    },
+  });
+
+  const chosen = (label: string) =>
+    shown.querySelector<HTMLSelectElement>(`select[aria-label='${label}']`)
+      ?.selectedOptions[0]?.textContent;
+
+  await click(shown, "Change trigger: https://acme.test/feed changes");
+  expect(chosen("When it runs")).toBe("When an address changes");
+  await click(shown, "Change workspace: /work/shop");
+  expect(chosen("Works in")).toBe("A worktree of a folder");
+});
+
+test("a new routine's sentence is empty again once the routine is saved", async () => {
+  const describe = (shown: HTMLElement) =>
+    shown.querySelector<HTMLTextAreaElement>(
+      "textarea[aria-label='Describe the routine']",
+    );
+
+  const { shown } = page(({ method, url }) => {
+    if (method === "PUT") {
+      return {};
+    }
+
+    return url.includes("/drafts")
+      ? {
+          id: "d1",
+          sentence: "Docs",
+          state: "ready",
+          sessionId: "s1",
+          name: "docs",
+          routine: drafted,
+        }
+      : undefined;
+  });
+
+  await typeInto(describe(shown), "Docs");
+
+  await click(
+    shown,
+    "Draft it",
+    () => shown.querySelector("[aria-label='Draft']") !== null,
+  );
+
+  expect(describe(shown)?.value).toBe("Docs");
+
+  await settled(() => draftOf(shown).textContent.includes("Save and test"));
+  location.hash = "";
+  await click(draftOf(shown), "Save and test", () => location.hash !== "");
+
+  expect(describe(page().shown)?.value).toBe("");
+});

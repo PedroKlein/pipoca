@@ -35,7 +35,7 @@ import {
   errorText,
 } from "@pipoca/protocol";
 import { ReachWarning } from "./reach";
-import { type ReactElement, useState } from "react";
+import { type ComponentProps, type ReactElement, useState } from "react";
 import { routines } from "../plugin";
 import type {
   GroupView,
@@ -382,6 +382,10 @@ export function NewRoutine({
             groupTitle={groupTitle}
             profile={profileName}
             onChange={setMade}
+            onSaved={(name) => {
+              setSentence("");
+              location.hash = pageHref(routines, `${prefix}${name}`);
+            }}
           />
         )}
     </Page>
@@ -422,8 +426,13 @@ export function EditRoutine({
       groupTitle={undefined}
       profile={profiles.find(({ id }) => id === profile)?.name ?? profile}
       onChange={setMade}
+      onSaved={() => {
+        onDone(true);
+      }}
       editing={{
-        onDone,
+        onCancel: () => {
+          onDone(false);
+        },
         placed: (
           <GroupPicker
             api={api}
@@ -970,6 +979,7 @@ function DraftCard({
   groupTitle,
   profile,
   onChange,
+  onSaved,
   editing,
 }: {
   readonly prefix: string;
@@ -978,9 +988,10 @@ function DraftCard({
   readonly groupTitle: string | undefined;
   readonly profile: string;
   readonly onChange: (made: Made) => void;
+  readonly onSaved: (name: string) => void;
   // It is saved already, under the name it keeps.
   readonly editing?: {
-    readonly onDone: (changed: boolean) => void;
+    readonly onCancel: () => void;
     // Picks the group it's in.
     readonly placed: ReactElement;
   };
@@ -1060,11 +1071,7 @@ function DraftCard({
       .put(`${prefix}routines/${encodeURIComponent(target)}?${query}`, routine)
       .then(
         () => {
-          if (editing === undefined) {
-            location.hash = pageHref(routines, `${prefix}${target}`);
-          } else {
-            editing.onDone(true);
-          }
+          onSaved(target);
         },
         (error: unknown) => {
           setFailure(errorText(error));
@@ -1109,15 +1116,17 @@ function DraftCard({
         {editing === undefined && (
           <span className="text-label font-medium text-fg-dim">Draft</span>
         )}
-        <TextInput
-          aria-label="Title"
-          placeholder="Name it, such as Docs from merges"
-          value={stringOf(value["title"])}
-          onChange={(change) => {
-            set(put(value, "title", change.target.value));
-          }}
-          className="min-w-56 flex-1 border-transparent bg-transparent text-title font-medium shadow-none hover:border-line focus:border-line-focus"
-        />
+        {!asJson && (
+          <TextInput
+            aria-label="Title"
+            placeholder="Name it, such as Docs from merges"
+            value={stringOf(value["title"])}
+            onChange={(change) => {
+              set(put(value, "title", change.target.value));
+            }}
+            className="min-w-56 flex-1 border-transparent bg-transparent text-title font-medium shadow-none hover:border-line focus:border-line-focus"
+          />
+        )}
         {editing?.placed}
         {editing === undefined && naming && (
           <TextInput
@@ -1256,13 +1265,7 @@ function DraftCard({
           {asJson ? "Edit as a sentence" : "Edit as JSON"}
         </Button>
         {editing !== undefined && (
-          <Button
-            onClick={() => {
-              editing.onDone(false);
-            }}
-          >
-            Cancel
-          </Button>
+          <Button onClick={editing.onCancel}>Cancel</Button>
         )}
         <Button variant="primary" disabled={target === ""} onClick={save}>
           {tests && testedOn !== undefined ? "Save and test" : "Save"}
@@ -1341,7 +1344,7 @@ function PartFields({
           <Field label="When it runs">
             <Select
               aria-label="When it runs"
-              value={kindOf(trigger) ?? ""}
+              value={kindOf(trigger) ?? stringOf(trigger["kind"])}
               onChange={(event) => {
                 setTrigger(triggerOfKind(event.target.value as TriggerKind));
               }}
@@ -1349,6 +1352,9 @@ function PartFields({
               {[
                 ...triggerTiles,
                 { value: "once", title: "Once, on a date" } as const,
+                ...(trigger["kind"] === "watch"
+                  ? [{ value: "watch", title: "When an address changes" }]
+                  : []),
               ].map((tile) => (
                 <option key={tile.value} value={tile.value}>
                   {tile.title}
@@ -1457,7 +1463,12 @@ const workspaceKinds = [
   { value: "group", label: "The group's repositories" },
   { value: "clone", label: "A clone of a repository" },
   { value: "folder", label: "A folder on the runner" },
+  { value: "worktree", label: "A worktree of a folder" },
+  { value: "repositories", label: "Several repositories" },
 ] as const;
+
+// Written as JSON, so only a routine that has one shows it.
+const writtenKinds: readonly string[] = ["worktree", "repositories"];
 
 function WorkspaceFields({
   work,
@@ -1495,7 +1506,14 @@ function WorkspaceFields({
           }}
         >
           {workspaceKinds
-            .filter(({ value }) => value !== "event-repository" || !timed)
+            .filter(
+              ({ value }) =>
+                value === kind ||
+                !(
+                  writtenKinds.includes(value) ||
+                  (timed && value === "event-repository")
+                ),
+            )
             .map((each) => (
               <option key={each.value} value={each.value}>
                 {each.label}
@@ -1622,6 +1640,32 @@ function ActionsFields({
   );
 }
 
+// Keeps what is typed as it is typed, such as "0." on the way to "0.5".
+function TypedInput({
+  value,
+  onType,
+  ...input
+}: Omit<ComponentProps<typeof TextInput>, "value" | "onChange" | "onBlur"> & {
+  readonly value: string;
+  readonly onType: (text: string) => void;
+}): ReactElement {
+  const [typed, setTyped] = useState<string>();
+
+  return (
+    <TextInput
+      {...input}
+      value={typed ?? value}
+      onChange={(event) => {
+        setTyped(event.target.value);
+        onType(event.target.value);
+      }}
+      onBlur={() => {
+        setTyped(undefined);
+      }}
+    />
+  );
+}
+
 const limitFields = [
   { name: "dailySpend", label: "Daily spend", number: true },
   { name: "maxRunning", label: "Runs at once", number: true },
@@ -1714,12 +1758,12 @@ function MoreFields({
           label="Same work"
           hint="Event fields that make one piece of work"
         >
-          <TextInput
+          <TypedInput
             aria-label="Same work"
             placeholder="The whole routine, one at a time"
             value={listOf(sameWork["key"]).map(stringOf).join(", ")}
-            onChange={(event) => {
-              const key = event.target.value
+            onType={(typed) => {
+              const key = typed
                 .split(",")
                 .map((one) => one.trim())
                 .filter((one) => one !== "");
@@ -1744,12 +1788,12 @@ function MoreFields({
         </Field>
         {limitFields.map((each) => (
           <Field key={each.name} label={each.label}>
-            <TextInput
+            <TypedInput
               aria-label={each.label}
               inputMode={each.number ? "decimal" : undefined}
               value={stringOf(limits[each.name])}
-              onChange={(event) => {
-                setLimit(each.name, event.target.value, each.number);
+              onType={(typed) => {
+                setLimit(each.name, typed, each.number);
               }}
             />
           </Field>
