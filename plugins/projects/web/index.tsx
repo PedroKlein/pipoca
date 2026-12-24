@@ -659,7 +659,8 @@ function ProjectsPage({
   path,
   team = false,
 }: PageProps & { readonly team?: boolean }): ReactElement {
-  const [open = team ? projectList : "", ...rest] = path.split("/");
+  const [first = "", ...rest] = path.split("/");
+  const open = team && first === "" ? projectList : first;
 
   const go = (to: string): void => {
     location.hash = link(to, team);
