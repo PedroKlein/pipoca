@@ -51,6 +51,8 @@ export const leaseMs = 60_000;
 export const profileFiles = Type.Object({
   hash: Type.String(),
   files: textMap,
+  // The npm packages whose install scripts run (ADR 0091).
+  allowedScripts: Type.Optional(strings),
 });
 
 export type ProfileFiles = Wire<typeof profileFiles>;

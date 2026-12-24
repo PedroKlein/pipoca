@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   Icon,
+  ListInput,
   Row,
   Rows,
   Section,
@@ -15,6 +16,9 @@ export function Packages({
   packages,
   editable,
   onSave,
+  allowedScripts,
+  allowedBelow,
+  onAllowScripts,
   ownTag,
   replaces,
   children,
@@ -22,6 +26,10 @@ export function Packages({
   readonly packages: readonly PiPackage[];
   readonly editable: boolean;
   readonly onSave: (packages: readonly PiPackage[]) => void;
+  // The npm packages whose install scripts run, here and in the layers below.
+  readonly allowedScripts: readonly string[];
+  readonly allowedBelow: readonly string[];
+  readonly onAllowScripts: (names: readonly string[]) => void;
   // Where the open layer's own rows come from, next to the inherited ones.
   readonly ownTag?: ReactNode;
   // The inherited package one of its own takes the place of.
@@ -146,7 +154,53 @@ export function Packages({
           })}
         </Rows>
       )}
+      <InstallScripts
+        allowed={allowedScripts}
+        below={allowedBelow}
+        editable={editable}
+        onChange={onAllowScripts}
+      />
     </Section>
+  );
+}
+
+function InstallScripts({
+  allowed,
+  below,
+  editable,
+  onChange,
+}: {
+  readonly allowed: readonly string[];
+  readonly below: readonly string[];
+  readonly editable: boolean;
+  readonly onChange: (names: readonly string[]) => void;
+}): ReactElement {
+  const others = below.filter((name) => !allowed.includes(name));
+
+  return (
+    <details className="text-label text-fg-dim">
+      <summary className="cursor-pointer hover:text-fg">
+        {allowed.length + others.length === 0
+          ? "Install scripts are off"
+          : `Install scripts run for ${[...others, ...allowed].join(", ")}`}
+      </summary>
+      <div className="mt-2 flex flex-col gap-2">
+        <p>
+          An install script can run any code on the machine. Allow one only for
+          an npm package you trust that doesn’t work without it.
+          {others.length > 0 &&
+            ` A layer below already allows ${others.join(", ")}.`}
+        </p>
+        {editable && (
+          <ListInput
+            label="Packages whose install scripts run"
+            values={allowed}
+            placeholder="better-sqlite3, then Enter"
+            onChange={onChange}
+          />
+        )}
+      </div>
+    </details>
   );
 }
 

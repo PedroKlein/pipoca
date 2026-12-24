@@ -381,6 +381,11 @@ export const profileContent = Type.Object({
   off: Type.Array(Type.String(), {
     description: "Inherited items turned off",
   }),
+  // Install scripts of npm packages don't run, except those of the ones
+  // named here (ADR 0091).
+  allowedScripts: Type.Array(Type.String(), {
+    description: "npm packages whose install scripts run",
+  }),
 });
 
 export type ProfileContent = Wire<typeof profileContent>;
@@ -393,6 +398,7 @@ export const emptyProfile: ProfileContent = {
   mcpServers: {},
   settings: {},
   off: [],
+  allowedScripts: [],
 };
 
 // A Pi agent folder in the server's config folder, named by its id

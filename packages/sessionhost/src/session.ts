@@ -41,6 +41,7 @@ import {
 } from "@pipoca/protocol";
 import chalk from "chalk";
 import { childTools } from "./children";
+import { skippedScriptsHint } from "./install-scripts";
 import { modelsFile, profileProviders } from "./models-file";
 import type { Surfaces } from "./surfaces";
 import type { RemoteUI } from "./ui";
@@ -319,7 +320,7 @@ export async function startChild(
   const { errors } = resourceLoader.getExtensions();
   if (errors.length > 0) {
     throw new Error(
-      `extensions failed to load: ${errors.map((e) => `${e.path}: ${e.error}`).join("; ")}`,
+      `extensions failed to load: ${errors.map((e) => `${e.path}: ${e.error}`).join("; ")}.${await skippedScriptsHint(agentDir)}`,
     );
   }
 
@@ -489,7 +490,10 @@ async function loadServices(
   if (errors.length > 0) {
     await shutDown(services);
     const details = errors.map((e) => `${e.path}: ${e.error}`).join("; ");
-    throw new Error(`extensions failed to load: ${details}`);
+
+    throw new Error(
+      `extensions failed to load: ${details}.${await skippedScriptsHint(options.agentDir)}`,
+    );
   }
 
   return services;

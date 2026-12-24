@@ -75,6 +75,8 @@ interface Meta {
   readonly createdAt: string;
   // What the Profile turned off of the layers below it (ADR 0074).
   readonly off?: readonly string[];
+  // The npm packages whose install scripts run (ADR 0091).
+  readonly allowedScripts?: readonly string[];
 }
 
 // The Profiles in the server's config folder, one Pi agent folder each
@@ -153,6 +155,7 @@ export class ProfileFolders {
             mcpServers: {},
             settings: {},
             off: [],
+            allowedScripts: [],
           }
         : undefined;
     }
@@ -182,7 +185,8 @@ export class ProfileFolders {
       appendSystemMd: text(join(dir, "APPEND_SYSTEM.md")),
       mcpServers: isRecord(mcpServers) ? mcpServers : {},
       settings,
-      off: offOf(meta["off"]),
+      off: listOf(meta["off"]),
+      allowedScripts: listOf(meta["allowedScripts"]),
     };
   }
 
@@ -335,7 +339,7 @@ export class ProfileFolders {
     const dir = join(this.#root, id);
 
     return statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true
-      ? folderFiles(dir, profile.name)
+      ? folderFiles(dir, profile.name, dir, profile.allowedScripts)
       : contentFiles(profile);
   }
 
@@ -491,7 +495,9 @@ export class ProfileFolders {
     mkdirSync(dir, { recursive: true });
     this.#checkEdits(dir, [metaFile, ...edited(content)]);
 
-    const off = offOf(this.#json(join(dir, metaFile))["off"]);
+    const kept = this.#json(join(dir, metaFile));
+    const off = listOf(kept["off"]);
+    const allowedScripts = listOf(kept["allowedScripts"]);
 
     replace(
       join(dir, metaFile),
@@ -503,6 +509,7 @@ export class ProfileFolders {
         ...(meta.source && { source: meta.source }),
         createdAt: meta.createdAt,
         ...(off.length > 0 && { off }),
+        ...(allowedScripts.length > 0 && { allowedScripts }),
       } satisfies Meta),
     );
 
@@ -554,12 +561,23 @@ export class ProfileFolders {
       );
     }
 
-    if (content.off !== undefined) {
-      const { off: _, ...meta } = this.#json(join(dir, metaFile));
+    if (content.off !== undefined || content.allowedScripts !== undefined) {
+      const {
+        off = [],
+        allowedScripts = [],
+        ...meta
+      } = {
+        ...this.#json(join(dir, metaFile)),
+        ...(content.off && { off: content.off }),
+        ...(content.allowedScripts && {
+          allowedScripts: content.allowedScripts,
+        }),
+      };
 
       const next = {
         ...meta,
-        ...(content.off.length > 0 && { off: content.off }),
+        ...(listOf(off).length > 0 && { off }),
+        ...(listOf(allowedScripts).length > 0 && { allowedScripts }),
       };
 
       replace(
@@ -641,6 +659,7 @@ export class ProfileLayer {
       mcpServers,
       settings,
       off,
+      allowedScripts,
     } = this.#folder.read(this.#id) ?? emptyProfile;
 
     return {
@@ -651,6 +670,7 @@ export class ProfileLayer {
       mcpServers,
       settings,
       off,
+      allowedScripts,
     };
   }
 
@@ -696,13 +716,13 @@ export class ProfileLayer {
 export const baseLayer = ":base";
 export const defaultsLayer = ":defaults";
 
-const maxOff = 500;
+const maxListed = 500;
 
-function offOf(value: unknown): readonly string[] {
+function listOf(value: unknown): readonly string[] {
   return Array.isArray(value)
     ? value
         .filter((entry): entry is string => typeof entry === "string")
-        .slice(0, maxOff)
+        .slice(0, maxListed)
     : [];
 }
 
@@ -760,6 +780,8 @@ function edited(content: Partial<ProfileContent>): readonly string[] {
       ? ["settings.json"]
       : []),
     ...(content.mcpServers === undefined ? [] : ["mcp.json"]),
-    ...(content.off === undefined ? [] : [metaFile]),
+    ...(content.off === undefined && content.allowedScripts === undefined
+      ? []
+      : [metaFile]),
   ];
 }

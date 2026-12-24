@@ -18,6 +18,7 @@ import type {
   ProfileFiles,
 } from "@pipoca/protocol";
 import { runInstall } from "./install";
+import { runAllowedScripts, withoutScripts } from "./install-scripts";
 import { type ListedModels, modelLister } from "./session";
 
 // The package sources installed so far, so a start installs only new ones.
@@ -45,6 +46,7 @@ export async function syncProfile(
   log: Log,
   install: InstallPackage = installPackage,
   installOwn: InstallDependencies = installDependencies,
+  runScripts: RunScripts = runAllowedScripts,
 ): Promise<void> {
   await syncFolder(dir, hash, download, log, {
     earlier: earlierFiles,
@@ -61,6 +63,8 @@ export async function syncProfile(
           );
         });
       }
+
+      await runScripts(dir, profile.allowedScripts ?? [], log);
     },
   });
 }
@@ -166,6 +170,7 @@ async function removeEmptyFolders(dir: string, folder: string): Promise<void> {
 
 type InstallPackage = (dir: string, source: string) => Promise<void>;
 type InstallDependencies = (dir: string) => Promise<void>;
+type RunScripts = typeof runAllowedScripts;
 
 // As Pi installs those of a package from git: Pi itself provides the peers.
 export async function installDependencies(
@@ -181,7 +186,7 @@ export async function installDependencies(
 
   await runInstall(
     [npm, "install", "--omit=dev", "--legacy-peer-deps", "--no-save"],
-    { cwd: dir, env },
+    { cwd: dir, env: { ...env, ...withoutScripts } },
     timeoutMs,
   );
 }
@@ -198,7 +203,21 @@ export async function installPackage(
     settingsManager: SettingsManager.create(dir, dir),
   });
 
-  await packageManager.install(source);
+  // Pi starts npm with this process's environment.
+  const before = { ...process.env };
+  Object.assign(process.env, withoutScripts);
+
+  try {
+    await packageManager.install(source);
+  } finally {
+    for (const name of Object.keys(withoutScripts)) {
+      if (before[name] === undefined) {
+        Reflect.deleteProperty(process.env, name);
+      } else {
+        process.env[name] = before[name];
+      }
+    }
+  }
 }
 
 // The model providers a Profile's packages and extensions register, listed
@@ -209,6 +228,7 @@ export async function listProviders(
   profile: ProfileFiles,
   log: Log,
   install: InstallPackage = installPackage,
+  runScripts: RunScripts = runAllowedScripts,
 ): Promise<ListedProviders> {
   const agentDir = join(dir, "agent");
   const failed: { source: string; error: string }[] = [];
@@ -234,6 +254,12 @@ export async function listProviders(
     profile.hash,
     async () => Promise.resolve(profile),
     log,
+  );
+
+  await runScripts(agentDir, profile.allowedScripts ?? [], log).catch(
+    (error: unknown) => {
+      log("install scripts failed", { error: String(error) });
+    },
   );
 
   const listed = async (
