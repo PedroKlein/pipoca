@@ -22,6 +22,7 @@ export function folderFiles(
   name: string,
   // Where a link may lead, the folder itself unless it is given.
   within = dir,
+  allowedScripts: readonly string[] = [],
 ): ProfileFiles {
   const files = new Map<string, Buffer>();
   let bytes = 0;
@@ -35,7 +36,7 @@ export function folderFiles(
     files.set(path, readFileSync(join(dir, path)));
   }
 
-  return encoded(files);
+  return encoded(files, allowedScripts);
 }
 
 interface Entry {
@@ -101,7 +102,7 @@ export function tooBig(name: string): ProfileTooBig {
 
 // The files a Profile given as content stands for, such as a plugin's.
 export function contentFiles(
-  content: Omit<ProfileContent, "off">,
+  content: Omit<ProfileContent, "off" | "allowedScripts">,
 ): ProfileFiles {
   const settings = {
     ...content.settings,
@@ -157,7 +158,7 @@ export function overBaseExtensions(
     kept.set("settings.json", Buffer.from(JSON.stringify({ packages })));
   }
 
-  return layered(encoded(kept), own);
+  return layered(encoded(kept, base.allowedScripts), own);
 }
 
 // A Profile's files over the admin's base Profile, layered as Pi layers its
@@ -221,7 +222,10 @@ export function stacked(layers: readonly Layer[]): ProfileFiles {
     }
   }
 
-  return encoded(files);
+  return encoded(
+    files,
+    layers.flatMap((layer) => layer.files.allowedScripts ?? []),
+  );
 }
 
 const merges: Readonly<
@@ -379,7 +383,11 @@ function identityOf(pkg: unknown): unknown {
 }
 
 // Files by path with the hash runners compare their copy with.
-export function encoded(files: ReadonlyMap<string, Buffer>): ProfileFiles {
+export function encoded(
+  files: ReadonlyMap<string, Buffer>,
+  scripts: readonly string[] = [],
+): ProfileFiles {
+  const allowedScripts = [...new Set(scripts)].sort();
   const paths = [...files.keys()].sort((a, b) => (a < b ? -1 : 1));
   const hash = createHash("sha256");
 
@@ -387,6 +395,10 @@ export function encoded(files: ReadonlyMap<string, Buffer>): ProfileFiles {
     const content = files.get(path) ?? Buffer.alloc(0);
     hash.update(`${path}\0${String(content.length)}\0`);
     hash.update(content);
+  }
+
+  if (allowedScripts.length > 0) {
+    hash.update(JSON.stringify({ allowedScripts }));
   }
 
   return {
@@ -397,5 +409,6 @@ export function encoded(files: ReadonlyMap<string, Buffer>): ProfileFiles {
         (files.get(path) ?? Buffer.alloc(0)).toString("base64"),
       ]),
     ),
+    ...(allowedScripts.length > 0 && { allowedScripts }),
   };
 }

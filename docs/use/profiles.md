@@ -31,6 +31,8 @@ Then edit it on its page. Each tab is a part of the folder:
 
 An extension or skill folder with npm dependencies in its `package.json` gets them installed on each machine, so its `node_modules` stays out of the Profile. A script needs a `#!` line to be run by its path.
 
+npm install scripts don't run, since a package or one of its dependencies can put any code in one. When an extension needs a package that builds itself that way, such as `better-sqlite3`, allow that package by name on **Overview**, under **Packages**. Its script then runs after the install, and again for each new version. If an extension doesn't load, the Session's error names the packages whose scripts were left out. Two limits: this works with npm, not with a `npmCommand` of another package manager, and a package can't depend on another one from git, since npm runs that one's scripts whatever the setting. An import never brings names it allows: allow them yourself ([ADR 0091](../adr/0091-setup-repositories.md)).
+
 Overview also lists the subagents in `agents/` and the workflows in `workflows/` ([Subagents](subagents.md)).
 
 Settings a Session changes from inside Pi, such as with `/settings`, last until its next start: the Profile on the server is what every start uses.

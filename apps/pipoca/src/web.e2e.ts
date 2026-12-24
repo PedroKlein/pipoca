@@ -4398,6 +4398,18 @@ test("shows a Profile's own version of a package in place of the inherited one",
     .getByRole("switch", { name: "package:npm:pi-subagents in Default" })
     .waitFor();
 
+  await page.getByText("Install scripts are off").click();
+
+  await page
+    .getByLabel("Add to Packages whose install scripts run")
+    .fill("better-sqlite3");
+
+  await page.keyboard.press("Enter");
+  await page.getByText("Install scripts run for better-sqlite3").waitFor();
+
+  await page.getByRole("button", { name: "Remove better-sqlite3" }).click();
+  await page.getByText("Install scripts are off").waitFor();
+
   await rm(join(base, "settings.json"), { force: true });
 });
 

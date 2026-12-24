@@ -91,6 +91,10 @@ async function sessionWith(content: Partial<ProfileContent>): Promise<Session> {
     }),
   );
 
+  return sessionOn(profile.id);
+}
+
+async function sessionOn(profileId: string): Promise<Session> {
   let environment: Environment | undefined;
   while (environment === undefined) {
     environment = (
@@ -102,7 +106,7 @@ async function sessionWith(content: Partial<ProfileContent>): Promise<Session> {
     server.api("/api/sessions", {
       body: {
         environment: environment.id,
-        profile: profile.id,
+        profile: profileId,
         workspace: { kind: "folder", path: root },
       },
     }),
@@ -216,6 +220,78 @@ test("a package that can't be installed stops the Session, naming it", async () 
   );
 
   expect(failed.error).toContain(`package ${missing} failed to install`);
+});
+
+test("a package's install script runs once its Profile allows it", async () => {
+  const native = join(root, "native");
+  await mkdir(native);
+
+  await writeFile(
+    join(native, "package.json"),
+    JSON.stringify({
+      name: "native",
+      version: "1.0.0",
+      main: "built.js",
+      scripts: { postinstall: "cp source.js built.js" },
+    }),
+  );
+
+  await writeFile(join(native, "source.js"), "module.exports = 1;");
+
+  const packed = Bun.spawnSync(["npm", "pack", "--ignore-scripts"], {
+    cwd: native,
+  });
+
+  const profile = await json<Profile>(
+    server.api("/api/profiles", { body: { name: "Work" } }),
+  );
+
+  const files = {
+    "extensions/own/index.ts":
+      'import native from "native"; export default () => native;',
+    "extensions/own/package.json": JSON.stringify({
+      dependencies: {
+        native: `file:${join(native, packed.stdout.toString().trim())}`,
+      },
+    }),
+  };
+
+  const uploaded = await server.api(`/api/profiles/${profile.id}/files`, {
+    body: {
+      files: Object.fromEntries(
+        Object.entries(files).map(([path, text]) => [
+          path,
+          Buffer.from(text).toString("base64"),
+        ]),
+      ),
+    },
+  });
+
+  expect(uploaded.ok).toBe(true);
+
+  const session = await sessionOn(profile.id);
+
+  const failed = await sessionUntil(
+    session.id,
+    ({ status }) => status === "failed",
+  );
+
+  expect(failed.error).toContain(
+    "These packages have an install script that didn't run: native.",
+  );
+
+  await json<Profile>(
+    server.api(`/api/profiles/${profile.id}`, {
+      method: "PATCH",
+      body: { allowedScripts: ["native"] },
+    }),
+  );
+
+  await json<Session>(
+    server.api(`/api/sessions/${session.id}/restart`, { method: "POST" }),
+  );
+
+  await sessionUntil(session.id, ({ status }) => status === "idle");
 });
 
 test("a Session that failed to start starts again on restart", async () => {

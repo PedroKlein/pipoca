@@ -123,6 +123,7 @@ test("starts with one empty default Profile, shared by everyone", async () => {
       mcpServers: {},
       settings: {},
       off: [],
+      allowedScripts: [],
     },
   ]);
 });
@@ -488,6 +489,44 @@ test("still imports a Profile file exported before Profiles were folders", async
   });
 
   expect(notAProfile.status).toBe(400);
+});
+
+test("keeps which install scripts a Profile allows, but takes none from an import", async () => {
+  const work = await json<Profile>(
+    server.api("/api/profiles", {
+      body: { name: "Work", allowedScripts: ["better-sqlite3"] },
+    }),
+  );
+
+  const renamed = await json<Profile>(
+    server.api(`/api/profiles/${work.id}`, {
+      method: "PATCH",
+      body: { name: "Play", off: ["skills/review"] },
+    }),
+  );
+
+  expect(renamed).toMatchObject({
+    off: ["skills/review"],
+    allowedScripts: ["better-sqlite3"],
+  });
+
+  const copied = await json<Profile>(
+    server.api("/api/profiles", { body: { from: work.id } }),
+  );
+
+  expect(copied.allowedScripts).toEqual(["better-sqlite3"]);
+
+  const imported = await json<Profile>(
+    server.api("/api/profiles", {
+      body: {
+        pipocaProfile: 1,
+        name: "Theirs",
+        allowedScripts: ["better-sqlite3"],
+      },
+    }),
+  );
+
+  expect(imported.allowedScripts).toEqual([]);
 });
 
 test("reads, writes, uploads and deletes a Profile's files", async () => {

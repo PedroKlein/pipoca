@@ -383,6 +383,13 @@ export function ProfileOverview({
         onSave={(next) => {
           save({ packages: next });
         }}
+        allowedScripts={content.allowedScripts}
+        allowedBelow={[
+          ...new Set(stack.flatMap((layer) => layer.content.allowedScripts)),
+        ]}
+        onAllowScripts={(allowedScripts) => {
+          save({ allowedScripts });
+        }}
       >
         {packages.map((entry) => {
           const source = sourceOf(entry.item);

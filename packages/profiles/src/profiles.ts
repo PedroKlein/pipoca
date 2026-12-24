@@ -578,7 +578,13 @@ export class Profiles {
       throw new InvalidProfile("not a Pipoca Profile file");
     }
 
-    const { shared: _ignored, ...owned } = fields;
+    const {
+      shared: _ignored,
+      // Whoever made the file doesn't decide which install scripts run here.
+      allowedScripts: __ignored,
+      ...owned
+    } = fields;
+
     const created = this.create(userId, owned, false);
     if (!created.ok) {
       throw new InvalidProfile(created.reason);
@@ -727,7 +733,14 @@ export class Profiles {
 
     this.#folders.copyModelKeys(id, made.id);
 
-    return { ok: true, value: made };
+    this.#folders.writeContent(made.id, {
+      allowedScripts: profile.allowedScripts,
+    });
+
+    return {
+      ok: true,
+      value: this.#view(userId, this.#folders.read(made.id) ?? made),
+    };
   }
 
   #createWith(
@@ -955,27 +968,28 @@ function contentOf(fields: Record<string, unknown>): ProfileContent {
     appendSystemMd: textOf("appendSystemMd", fields["appendSystemMd"]),
     mcpServers: objectOf("mcpServers", fields["mcpServers"]),
     settings,
-    off: offOf(fields["off"]),
+    off: namesOf("off", fields["off"]),
+    allowedScripts: namesOf("allowedScripts", fields["allowedScripts"]),
   };
 }
 
-const maxOff = 500;
+const maxListed = 500;
 
-function offOf(value: unknown): readonly string[] {
+function namesOf(key: string, value: unknown): readonly string[] {
   if (value === undefined || value === null) {
     return [];
   }
 
   if (
     !Array.isArray(value) ||
-    value.length > maxOff ||
+    value.length > maxListed ||
     !value.every(
       (entry) =>
         typeof entry === "string" && entry !== "" && entry.length <= 512,
     )
   ) {
     throw new InvalidProfile(
-      `off must be a list of at most ${String(maxOff)} item names`,
+      `${key} must be a list of at most ${String(maxListed)} item names`,
     );
   }
 
