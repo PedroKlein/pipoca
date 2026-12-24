@@ -6,7 +6,6 @@ import type {
   ActionCall,
   Applied,
   Delivery,
-  Network,
   Person,
   PluginActions,
   PluginChecks,
@@ -28,7 +27,9 @@ import {
   configOf,
   envSecrets,
   type EventBus,
+  fetchPublic,
   type ModelOffer,
+  type NetworkRoutes,
   pluginConfig,
   pluginEvents,
   type PluginEnvironments,
@@ -211,7 +212,7 @@ export interface PluginHost {
 }
 
 // A server that lists no private hosts calls everything straight out.
-const directNetwork: Network = {
+const directNetwork: NetworkRoutes = {
   fetch: async (url, init) => fetch(url, init),
   env: async () => Promise.resolve({ env: {}, done: () => undefined }),
   privateHost: () => undefined,
@@ -257,7 +258,7 @@ export function startPlugins(
     readonly sessions: Sessions;
     readonly environments: Environments;
     // A plugin's calls out; straight out when unset.
-    readonly network?: (plugin: string) => Network;
+    readonly network?: (plugin: string) => NetworkRoutes;
     readonly runners: {
       readonly token: (environment: string, runner: string) => string;
       readonly revoke: (environment: string, runner: string) => void;
@@ -782,6 +783,8 @@ export function startPlugins(
   const load = (definition: PluginDefinition): void => {
     const { id } = definition;
 
+    const network = deps.network?.(id) ?? directNetwork;
+
     const log: Log = (message, fields) => {
       deps.log(message, { plugin: id, ...fields });
     };
@@ -1075,7 +1078,11 @@ export function startPlugins(
               deps.changes("environments");
             },
           },
-          network: deps.network?.(id) ?? directNetwork,
+          network: {
+            ...network,
+            fetchPublic: async (url, init, refusal) =>
+              fetchPublic(network, url, init, refusal),
+          },
           profiles: {
             mcpServers: deps.mcpServers ?? (() => []),
             buildsOn: deps.buildsOn ?? (() => []),
