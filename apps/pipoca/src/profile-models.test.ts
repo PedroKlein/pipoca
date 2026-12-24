@@ -156,6 +156,7 @@ test("keeps a key written in models.json sealed, and gives it only to a Session'
 
 test("saving models.json again keeps its keys, replaces one that is written anew and forgets those it dropped", async () => {
   const folder = await profile("Work");
+
   const variables = async (): Promise<unknown> =>
     (await started(folder))?.environment.variables;
 
@@ -183,6 +184,7 @@ test("saving models.json again keeps its keys, replaces one that is written anew
 
 test("leaves keys that name a variable or run a command as they are", async () => {
   const folder = await profile("Work");
+
   const text = modelsJson({
     apiKey: "$PROXY_KEY",
     headers: { Token: "!pass" },
@@ -190,7 +192,7 @@ test("leaves keys that name a variable or run a command as they are", async () =
 
   await put(folder, text);
 
-  expect(await saved(folder)).toEqual(JSON.parse(text));
+  expect(JSON.stringify(await saved(folder))).toBe(text);
   expect((await started(folder))?.environment.variables).toEqual({});
 });
 

@@ -4386,6 +4386,54 @@ test("imports a Profile from a picked folder with its files", async () => {
     .waitFor();
 });
 
+test("keeps a key typed in a Profile's models.json out of the page, and offers its models", async () => {
+  const profile = (await (
+    await page.request.post(new URL("/api/profiles", server.url).href, {
+      headers: { [versionHeader]: String(protocolVersion) },
+      data: { name: "Local models" },
+    })
+  ).json()) as Profile;
+
+  await page.goto(`${server.url.href}#settings/profiles/${profile.id}/models`);
+
+  const file = page.getByLabel("models.json");
+
+  await file.fill(
+    JSON.stringify({
+      providers: {
+        workshop: {
+          baseUrl: "http://localhost:11434/v1",
+          api: "openai-completions",
+          apiKey: "sk-typed",
+          models: [{ id: "bench-7b", name: "Bench 7B" }],
+        },
+      },
+    }),
+  );
+
+  await page.getByRole("button", { name: "Save" }).click();
+
+  await until(async () =>
+    (await file.inputValue()).includes("$MODEL_KEY_WORKSHOP"),
+  );
+
+  expect(await file.inputValue()).not.toContain("sk-typed");
+
+  await page.goto(server.url.href);
+  await page
+    .getByRole("button", { name: /^Model: / })
+    .first()
+    .click();
+  await page.getByRole("combobox", { name: "Model" }).fill("bench");
+  await page.getByRole("option", { name: "Bench 7B" }).waitFor();
+  await page.keyboard.press("Escape");
+
+  await page.request.delete(
+    new URL(`/api/profiles/${profile.id}`, server.url).href,
+    { headers: { [versionHeader]: String(protocolVersion) } },
+  );
+}, 30_000);
+
 test("makes a Profile and starts a session that follows its instructions", async () => {
   let request = "";
 

@@ -17,23 +17,29 @@ A Profile is a Pi agent folder, like your `~/.pi/agent`: packages, instructions,
 
 Then edit it on its page. Each tab is a part of the folder:
 
-| Tab              | What it holds                                                                                                                                |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Overview**     | What the Profile is for and its Pi packages, from npm, git or a folder.                                                                      |
-| **Instructions** | `AGENTS.md`, added to Pi's prompt, and `APPEND_SYSTEM.md` or `SYSTEM.md` for Pi's system prompt.                                             |
-| **Skills**       | Folders with a `SKILL.md`. `/skill:name` runs one.                                                                                           |
-| **Prompts**      | Prompt templates. `prompts/review.md` becomes `/review`.                                                                                     |
-| **Extensions**   | TypeScript files or folders that add tools, commands or model providers.                                                                     |
-| **MCP**          | MCP servers in `mcp.json`. `${NAME}` in a value reads an Environment secret, and OAuth sign-ins are [logins](../admin/models-and-logins.md). |
-| **Models**       | Pi's `models.json`: endpoints that speak an API Pi knows, such as Ollama or a proxy. Keys can name an Environment secret as `$NAME`.         |
-| **Settings**     | Pi's `settings.json`, such as `defaultModel` and `defaultThinkingLevel`.                                                                     |
-| **Files**        | Every file in the folder, as Pi reads them from `~/.pi/agent`, such as `themes/`.                                                            |
+| Tab              | What it holds                                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Overview**     | What the Profile is for and its Pi packages, from npm, git or a folder.                                                                          |
+| **Instructions** | `AGENTS.md`, added to Pi's prompt, and `APPEND_SYSTEM.md` or `SYSTEM.md` for Pi's system prompt.                                                 |
+| **Skills**       | Folders with a `SKILL.md`. `/skill:name` runs one.                                                                                               |
+| **Prompts**      | Prompt templates. `prompts/review.md` becomes `/review`.                                                                                         |
+| **Extensions**   | TypeScript files or folders that add tools, commands or model providers.                                                                         |
+| **MCP**          | MCP servers in `mcp.json`. `${NAME}` in a value reads an Environment secret, and OAuth sign-ins are [logins](../admin/models-and-logins.md).     |
+| **Models**       | Pi's `models.json`: endpoints that speak an API Pi knows, such as Ollama or a proxy. A key you write is [stored encrypted](#keys-in-modelsjson). |
+| **Settings**     | Pi's `settings.json`, such as `defaultModel` and `defaultThinkingLevel`.                                                                         |
+| **Files**        | Every file in the folder, as Pi reads them from `~/.pi/agent`, such as `themes/`.                                                                |
 
 An extension or skill folder with npm dependencies in its `package.json` gets them installed on each machine, so its `node_modules` stays out of the Profile. A script needs a `#!` line to be run by its path.
 
 Overview also lists the subagents in `agents/` and the workflows in `workflows/` ([Subagents](subagents.md)).
 
 Settings a Session changes from inside Pi, such as with `/settings`, last until its next start: the Profile on the server is what every start uses.
+
+### Keys in models.json
+
+When you save or import a `models.json`, Pipoca stores each key written in it encrypted and leaves a name in the file, such as `$MODEL_KEY_OLLAMA`. A machine gets the key only when it starts a Session on the Profile. To replace a key, write the new one over its name. A key can also name an Environment secret as `$NAME`, and an Environment secret called `MODEL_KEY_OLLAMA` is used there instead of the Profile's ([ADR 0090](../adr/0090-a-profiles-models-json.md)).
+
+Anyone who runs a Session on the Profile can read its keys in that Session. A key the team should use but not see belongs in [team keys](../admin/models-and-logins.md#team-keys-usage-and-budgets), which stay on the server. An exported Profile has the names and not the keys.
 
 ## Layers
 
@@ -51,6 +57,7 @@ Items from every layer add up, and the nearer layer wins when two have the same 
 | Skills, prompts, extensions | All load               | The nearer one replaces it                     |
 | Packages                    | All install            | The nearer entry replaces it, filters included |
 | MCP servers                 | All connect            | The nearer entry's fields win, as in Pi        |
+| Providers in `models.json`  | All load               | The nearer entry's fields win                  |
 | `AGENTS.md`                 | Joined, the base first | —                                              |
 | `APPEND_SYSTEM.md`          | Joined, the base first | —                                              |
 | `SYSTEM.md`                 | Only the nearest one   | The nearer one wins                            |
