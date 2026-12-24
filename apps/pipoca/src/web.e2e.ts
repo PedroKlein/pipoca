@@ -3714,160 +3714,159 @@ test("someone who joins brings their Pi setup into My defaults, adding to it and
   ).toEqual(sharedBefore);
 }, 30_000);
 
-test("starts a person's default Profile from a Profile a repository's pipoca.json lists, or says what to add", async () => {
-  const url = "https://git.example.com/me/dotfiles.git";
-  let made: unknown;
-
-  await page.route("**/api/repositories/manifest?*", async (route) =>
-    route.fulfill({
-      json:
-        new URL(route.request().url()).searchParams
-          .get("url")
-          ?.endsWith("bare.git") === true
-          ? {
-              found: false,
-              commit: "0".repeat(40),
-              profiles: [],
-              templates: [],
-            }
-          : {
-              found: true,
-              commit: "3f9c2e1".padEnd(40, "0"),
-              profiles: [
-                {
-                  name: "My Pi",
-                  path: ".pi/agent",
-                  holds: { skills: 6, packages: 2, agentsMd: true },
-                },
-                {
-                  name: "Minimal",
-                  path: ".pi/minimal",
-                  holds: { skills: 0, packages: 0, agentsMd: true },
-                },
-              ],
-              templates: [],
-            },
-    }),
-  );
-
-  await page.route("**/api/profiles", async (route) => {
-    if (route.request().method() !== "POST") {
-      return route.fallback();
-    }
-
-    made = route.request().postDataJSON();
-
-    return route.fulfill({
-      json: { id: "minimal", name: "Minimal", isDefault: false },
-    });
+async function chooseSetup(
+  files: Readonly<Record<string, string>>,
+): Promise<void> {
+  await page.getByLabel("Choose a file").setInputFiles({
+    name: "setup.tar.gz",
+    mimeType: "application/gzip",
+    buffer: Buffer.from(
+      await new Bun.Archive(files, { compress: "gzip" }).bytes(),
+    ),
   });
+}
 
-  await page.route("**/api/profiles/minimal", async (route) =>
-    route.fulfill({
-      json: { id: "minimal", name: "Minimal", isDefault: true },
-    }),
-  );
-
-  try {
-    await page.goto(`${server.url.href}#get-started/profile`);
-    await page.getByRole("heading", { name: "Make Pi yours" }).waitFor();
-
-    await page
-      .getByRole("radio", { name: /^Start from a git repository/ })
-      .check();
-
-    await page
-      .getByLabel("Repository address")
-      .fill(url.replace("dotfiles", "bare"));
-
-    await page.getByRole("button", { name: "Look" }).click();
-
-    const nothing = page.getByRole("group", { name: "Nothing listed" });
-
-    await nothing
-      .getByText("No pipoca.json at the root of this repository")
-      .waitFor();
-
-    await nothing
-      .getByRole("link", { name: "How pipoca.json works" })
-      .waitFor();
-
-    await page.getByLabel("Repository address").fill(url);
-    await page.getByRole("button", { name: "Look" }).click();
-
-    const listed = page.getByRole("group", {
-      name: "Profiles in the repository",
-    });
-
-    await listed.getByText("pipoca.json lists 2 Profiles").waitFor();
-    await listed.getByText("dotfiles @ 3f9c2e1").waitFor();
-
-    await listed
-      .getByText(".pi/agent · 6 skills, 2 packages, AGENTS.md")
-      .waitFor();
-
-    expect(await nothing.count()).toBe(0);
-
-    await listed.getByRole("radio", { name: /^Minimal/ }).check();
-
-    await listed
-      .getByRole("button", { name: "Make “Minimal” my default Profile" })
-      .click();
-
-    await page
-      .getByRole("status")
-      .getByText("Made Minimal your default Profile.")
-      .waitFor();
-
-    expect(made).toEqual({ source: { url, path: ".pi/minimal" } });
-  } finally {
-    await page.unrouteAll({ behavior: "wait" });
-  }
-});
-
-test("imports a Profile in Settings only from a repository's pipoca.json, as setup does", async () => {
-  const made: unknown[] = [];
-
-  await page.route("**/api/repositories/manifest?*", async (route) =>
-    route.fulfill({
-      json: {
-        found: false,
-        commit: "0".repeat(40),
-        profiles: [],
-        templates: [],
+const sharedSetup = {
+  "README.md": "# House setup\n\nHow we review and write docs.",
+  "pipoca.json": JSON.stringify({
+    profiles: [
+      {
+        name: "Shared reviewer",
+        path: "profiles/reviewer",
+        buildsOn: "profiles/house-rules",
       },
+      { name: "Shared docs", path: "profiles/docs" },
+      { name: "House rules", path: "profiles/house-rules" },
+    ],
+  }),
+  "profiles/house-rules/AGENTS.md": "Keep changes small.",
+  "profiles/docs/AGENTS.md": "Write plainly.",
+  "profiles/docs/skills/tone/SKILL.md": "Short sentences.",
+  "profiles/reviewer/AGENTS.md": "Review carefully.",
+  "profiles/reviewer/skills/deploy/SKILL.md": "Run the script.",
+  "profiles/reviewer/skills/deploy/run.sh": "echo deployed",
+  "profiles/reviewer/settings.json": JSON.stringify({
+    packages: ["npm:pi-linear@1.4.2"],
+  }),
+  "profiles/reviewer/mcp.json": JSON.stringify({
+    mcpServers: {
+      "docs-search": { command: "npx", args: ["docs-search-mcp"] },
+    },
+  }),
+};
+
+test("starts a person's default Profile from a setup, or says what to add", async () => {
+  await page.goto(`${server.url.href}#get-started/profile`);
+  await page.getByRole("heading", { name: "Make Pi yours" }).waitFor();
+
+  await page
+    .getByRole("radio", { name: /^Start from a git repository/ })
+    .check();
+
+  await chooseSetup({ "README.md": "Nothing yet." });
+
+  const nothing = page.getByRole("group", { name: "Nothing listed" });
+
+  await nothing
+    .getByText("No pipoca.json at the root of this repository")
+    .waitFor();
+
+  await nothing.getByRole("link", { name: "How pipoca.json works" }).waitFor();
+
+  await chooseSetup({
+    "pipoca.json": JSON.stringify({
+      profiles: [{ name: "Minimal", path: ".pi/minimal" }],
+    }),
+    ".pi/minimal/AGENTS.md": "Be brief.",
+  });
+
+  await page.getByRole("checkbox", { name: "Minimal" }).check();
+  expect(await nothing.count()).toBe(0);
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+
+  await page
+    .getByRole("status")
+    .getByText("Made Minimal your default Profile.")
+    .waitFor();
+}, 30_000);
+
+test("shows what a setup holds and what in it runs code, then brings only what is picked", async () => {
+  await page.route("**/api/packages/versions?*", async (route) =>
+    route.fulfill({
+      json: { exact: "npm:docs-search-mcp@3.1.0", newer: null },
     }),
   );
-
-  await page.route("**/api/profiles", async (route) => {
-    if (route.request().method() === "POST") {
-      made.push(route.request().postDataJSON());
-    }
-
-    return route.fallback();
-  });
 
   try {
     await page.goto(server.url.href);
-    await openSettings("Profiles");
+    await openSettings("Import");
+    await chooseSetup(sharedSetup);
 
-    await page
-      .getByLabel("From a git repository whose pipoca.json lists Profiles")
-      .fill("https://git.example.com/me/bare.git");
+    const listed = page.getByRole("list", { name: "Profiles in the setup" });
 
-    await page.getByRole("button", { name: "Import", exact: true }).click();
+    const reviewer = listed
+      .getByRole("listitem")
+      .filter({ hasText: "Shared reviewer" });
 
-    await page
-      .getByRole("group", { name: "Nothing listed" })
-      .getByText("No pipoca.json at the root of this repository")
+    await reviewer.getByText("Runs code in Sessions").waitFor();
+
+    await reviewer
+      .getByText(
+        "Instructions, 1 package, 1 skill, 1 MCP server. Builds on House rules, which comes with it",
+      )
       .waitFor();
 
-    expect(made).toEqual([]);
+    await reviewer
+      .getByRole("button", { name: "See files of Shared reviewer" })
+      .click();
+
+    const dialog = page.getByRole("dialog", { name: "Shared reviewer" });
+
+    await dialog.getByText("AGENTS.md", { exact: true }).click();
+    await dialog.getByText("Review carefully.").waitFor();
+    await dialog.getByRole("button", { name: "Close" }).click();
+
+    await page.getByRole("button", { name: "Read the README" }).click();
+
+    await page
+      .getByRole("dialog", { name: "README.md" })
+      .getByRole("heading", { name: "House setup" })
+      .waitFor();
+
+    await page.keyboard.press("Escape");
+    await reviewer.getByRole("checkbox").check();
+
+    const runs = page.getByRole("list", { name: "What would run" });
+
+    await runs.getByText("pi-linear 1.4.2").waitFor();
+    await runs.getByRole("link", { name: "Open on npm" }).waitFor();
+
+    await runs
+      .getByRole("button", { name: "Read skills/deploy/run.sh" })
+      .waitFor();
+
+    await runs.getByText("No version").waitFor();
+    await runs.getByRole("button", { name: "Set a version" }).click();
+    await runs.getByText("docs-search 3.1.0").waitFor();
+    expect(await runs.getByText("No version").count()).toBe(0);
+
+    const bar = page.getByRole("group", { name: "Import what is picked" });
+
+    await bar.getByText("1 picked, and 1 they build on").waitFor();
+    await bar.getByRole("button", { name: "Import", exact: true }).click();
+
+    const profiles = page.getByRole("navigation", { name: "Profiles" });
+
+    await profiles
+      .locator('a[aria-current="page"]', { hasText: "Shared reviewer" })
+      .waitFor();
+
+    await profiles.getByRole("link", { name: "House rules" }).waitFor();
+    expect(await profiles.getByText("Shared docs").count()).toBe(0);
   } finally {
-    await page.unroute("**/api/repositories/manifest?*");
-    await page.unroute("**/api/profiles");
+    await page.unroute("**/api/packages/versions?*");
   }
-});
+}, 30_000);
 
 test("shows why an Environment's last runner pod failed", async () => {
   await page.route("**/api/ext/kubernetes/environments/*", async (route) =>

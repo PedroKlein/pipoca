@@ -1,13 +1,6 @@
 import { basename } from "node:path";
+import { hasExactVersion, type RunsCode } from "@pipoca/protocol";
 import { isRecord } from "./record";
-
-// Something in a Profile's files that runs on the machine of a Session.
-export interface RunsCode {
-  readonly kind: "package" | "extension" | "script" | "server" | "command";
-  readonly path: string;
-  // The package, command or MCP server. A file has only its path.
-  readonly what?: string;
-}
 
 type Files = ReadonlyMap<string, Buffer>;
 
@@ -86,7 +79,7 @@ function fromSettings(path: string, settings: unknown): readonly RunsCode[] {
       const source = isRecord(pkg) ? pkg["source"] : pkg;
 
       return typeof source === "string"
-        ? [{ kind: "package" as const, path, what: source }]
+        ? [{ kind: "package" as const, path, what: source, ...loose(source) }]
         : [];
     }),
     ...loaded.map((each) => ({
@@ -121,12 +114,35 @@ function fromServers(path: string, value: unknown): readonly RunsCode[] {
               kind: "server" as const,
               path,
               what: `${name}: ${commandLine(server)}`,
+              ...loose(fetchedBy(server)),
             },
           ]
         : [],
     ),
     ...commandsIn(path, value),
   ];
+}
+
+function loose(source: string | undefined): { readonly unpinned?: string } {
+  return source === undefined || hasExactVersion(source)
+    ? {}
+    : { unpinned: source };
+}
+
+// The npm package a server's command fetches each time it starts.
+export function fetchedBy(
+  server: Readonly<Record<string, unknown>>,
+): string | undefined {
+  const [program, ...args] = [server["command"], server["args"] ?? []]
+    .flat()
+    .filter((each) => typeof each === "string");
+
+  const name =
+    program !== undefined && ["npx", "bunx", "pnpx"].includes(basename(program))
+      ? args.find((each) => !each.startsWith("-"))
+      : undefined;
+
+  return name === undefined ? undefined : `npm:${name}`;
 }
 
 function commandLine(server: Readonly<Record<string, unknown>>): string {

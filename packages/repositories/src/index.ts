@@ -19,4 +19,5 @@ export {
   readAt,
   readNewer,
   RepositoryChanged,
+  shownText,
 } from "./newer";

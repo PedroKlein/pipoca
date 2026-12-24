@@ -252,12 +252,10 @@ test("imports the Profiles a repository's pipoca.json lists, and takes a newer v
     {
       name: "Team review",
       path: "profiles/review",
-      holds: { skills: 1, packages: 0, agentsMd: true },
     },
     {
       name: "Team docs",
       path: "profiles/docs",
-      holds: { skills: 0, packages: 0, agentsMd: true },
     },
   ]);
 

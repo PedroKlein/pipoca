@@ -38,6 +38,7 @@ import { newcomerSetup } from "./newcomers";
 import { networkRouter } from "./network";
 import { privateHostList } from "./private-hosts";
 import { type RelayData, relayBroker } from "./relays";
+import { setups } from "./setups";
 import { serverConfig, useServerFor } from "./server-config";
 import { teamSettings } from "./team";
 import {
@@ -601,6 +602,7 @@ export function serve(options: ServeOptions): {
     environments,
     profiles: userProfiles,
     plugins: pluginHost,
+    setups: setups(clock.now),
     changes,
     clock,
     checkStore: store.check,

@@ -2,7 +2,7 @@ import { lstat, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import {
   ArchiveTooBig,
-  type ListedProfile,
+  type ManifestEntry,
   type ModelInfo,
   type PiPackage,
   type Profile,
@@ -10,6 +10,7 @@ import {
   type ProfileFiles,
   type NewerVersion,
   type RepositorySource,
+  type SetupProfile,
   emptyProfile,
   profilePath,
   unzipped,
@@ -25,15 +26,18 @@ import {
 import { InvalidProfile } from "./invalid";
 import { modelsListed, withoutKeys } from "./model-keys";
 import { isRecord } from "./record";
-import { runsNewCode } from "./runs-code";
+import { runsCode, runsNewCode } from "./runs-code";
+import { withVersions } from "./versions";
 import {
   changedFiles,
+  type Clone,
   type CloneOptions,
   filesHash,
   listedIn,
   manifestFound,
   picked,
   repositoryFolder,
+  shownText,
   readAt,
   readNewer,
   withClone,
@@ -613,28 +617,127 @@ export class Profiles {
     );
   }
 
-  // The Profiles a repository's pipoca.json lists (ADR 0063), with what
-  // each folder holds, at the commit read.
+  // The Profiles a repository's pipoca.json lists (ADR 0063), at the
+  // commit read.
   async listed(
     url: string,
     clone: CloneOptions = {},
   ): Promise<{
     readonly found: boolean;
     readonly commit: string;
-    readonly profiles: readonly ListedProfile[];
+    readonly profiles: readonly ManifestEntry[];
   }> {
     return withClone(
       url,
       ({ dir, commit }) => ({
         found: manifestFound(dir),
         commit,
-        profiles: listedIn(dir, "profiles").map((entry) => {
-          const holds = holdings(dir, entry.path);
-
-          return holds === undefined ? entry : { ...entry, holds };
-        }),
+        profiles: listedIn(dir, "profiles"),
       }),
       clone,
+    );
+  }
+
+  // The Profiles a clone's pipoca.json lists, with every file and what in
+  // them runs code (ADR 0091).
+  reviewed(dir: string): readonly SetupProfile[] {
+    return listedIn(dir, "profiles").map(({ name, path, buildsOn }) => {
+      const files = folderFiles(dir, path);
+
+      return {
+        name,
+        path,
+        buildsOn: buildsOn ?? null,
+        files: [...files].map(([file, content]) => ({
+          path: file,
+          text: shownText(content),
+        })),
+        runs: [...runsCode(files)],
+      };
+    });
+  }
+
+  // The picked folders of a clone, and those they build on, as Profiles of the
+  // person's or the team's, the picked ones first. Without a url they don't keep where they came
+  // from. Takes all of them or none.
+  importFrom(
+    userId: string,
+    clone: Clone,
+    paths: readonly string[],
+    {
+      url,
+      team = false,
+      versions = {},
+    }: {
+      readonly url?: string | undefined;
+      readonly team?: boolean | undefined;
+      readonly versions?: Readonly<Record<string, string>> | undefined;
+    },
+  ): readonly Profile[] {
+    const { dir, commit } = clone;
+    const listed = listedIn(dir, "profiles");
+    const made = new Map<string, Profile>();
+
+    const make = (path: string, above: readonly string[]): Profile => {
+      const before = made.get(path);
+
+      if (before) {
+        return before;
+      }
+
+      if (above.includes(path)) {
+        throw new InvalidProfile(`${path} builds on itself`);
+      }
+
+      const [entry] = picked(listed, [path]);
+
+      const under =
+        entry?.buildsOn === undefined
+          ? undefined
+          : make(entry.buildsOn, [...above, path]);
+
+      const files = folderFiles(dir, path);
+
+      const profile = this.#createWith(
+        userId,
+        entry?.name ?? path,
+        Object.keys(versions).length === 0
+          ? files
+          : withVersions(files, versions),
+        url === undefined ? undefined : { url, path, commit, takenAt: now() },
+        team,
+        files,
+      );
+
+      made.set(path, profile);
+
+      if (under) {
+        const buildsOn = this.#buildsOn(profile.id, profile.ownerId, under.id);
+        this.#folders.write(profile.id, { ...profile, buildsOn }, {});
+      }
+
+      return profile;
+    };
+
+    try {
+      for (const path of paths) {
+        make(path, []);
+      }
+    } catch (error) {
+      for (const { id } of made.values()) {
+        this.#folders.remove(id);
+      }
+
+      throw error;
+    }
+
+    const pickedFirst = new Set([
+      ...paths.flatMap((path) => made.get(path) ?? []),
+      ...made.values(),
+    ]);
+
+    return [...pickedFirst].map(({ id }) =>
+      this.#view(userId, this.#folders.read(id) ?? never(id)),
     );
   }
 
@@ -774,7 +877,7 @@ export class Profiles {
     );
   }
 
-  #cameFrom(id: string, source: RepositorySource): void {
+  #cameFrom(id: string, source: RepositorySource, hash?: string): void {
     const profile = this.#folders.read(id);
 
     if (profile) {
@@ -784,7 +887,7 @@ export class Profiles {
           ...profile,
           source: {
             ...source,
-            hash: filesHash(this.#contents(id)),
+            hash: hash ?? filesHash(this.#contents(id)),
           },
         },
         {},
@@ -832,6 +935,8 @@ export class Profiles {
     files: ReadonlyMap<string, Buffer>,
     source?: RepositorySource,
     team = false,
+    // As they came, when what is written differs.
+    came = files,
   ): Profile {
     const created = this.create(userId, { name, team }, team);
     if (!created.ok) {
@@ -842,7 +947,11 @@ export class Profiles {
       this.#folders.writeFiles(created.value.id, files);
 
       if (source) {
-        this.#cameFrom(created.value.id, source);
+        this.#cameFrom(
+          created.value.id,
+          source,
+          came === files ? undefined : filesHash(came),
+        );
       }
     } catch (error) {
       this.#folders.remove(created.value.id);
@@ -956,6 +1065,10 @@ export class Profiles {
 }
 
 const teamOwner = "team";
+
+function never(id: string): never {
+  throw new Error(`Profile ${id} is gone`);
+}
 
 function now(): string {
   return new Date().toISOString();
@@ -1167,42 +1280,4 @@ function folderFiles(dir: string, path: string): ReadonlyMap<string, Buffer> {
       readFileSync(join(folder, file)),
     ]),
   );
-}
-
-// A listed folder's skills, packages and AGENTS.md, or nothing when the
-// folder isn't there.
-function holdings(dir: string, path: string): ListedProfile["holds"] {
-  let files: ReadonlyMap<string, Buffer>;
-  try {
-    files = folderFiles(dir, path);
-  } catch {
-    return undefined;
-  }
-
-  const skills = new Set(
-    [...files.keys()].flatMap((file) => {
-      const [top, name, leaf] = file.split("/");
-
-      return top === "skills" && leaf === "SKILL.md" && name !== undefined
-        ? [name]
-        : [];
-    }),
-  );
-
-  return {
-    skills: skills.size,
-    packages: packageCount(files.get("settings.json")),
-    agentsMd: files.has("AGENTS.md"),
-  };
-}
-
-function packageCount(settings: Buffer | undefined): number {
-  try {
-    const parsed: unknown = JSON.parse(settings?.toString("utf8") ?? "{}");
-    const listed = isRecord(parsed) ? parsed["packages"] : undefined;
-
-    return Array.isArray(listed) ? listed.length : 0;
-  } catch {
-    return 0;
-  }
 }

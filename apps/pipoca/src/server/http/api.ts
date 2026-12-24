@@ -10,6 +10,7 @@ import { environmentRoutes, templateRoutes } from "./routes/environments";
 import { meRoutes, peopleRoutes } from "./routes/people";
 import { pluginRoutes } from "./routes/plugins";
 import { profileRoutes } from "./routes/profiles";
+import { setupRoutes } from "./routes/setups";
 import { runnerRoutes } from "./routes/runner";
 import { serverRoutes } from "./routes/server";
 import { sessionRoutes } from "./routes/sessions";
@@ -87,6 +88,7 @@ export function createApi(deps: Omit<ApiDeps, "callers">): Router {
     ...peopleRoutes(all),
     ...settingsRoutes(all),
     ...profileRoutes(all),
+    ...setupRoutes(all),
     ...sessionRoutes(all),
     ...runnerRoutes(all),
   };

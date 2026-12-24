@@ -30,6 +30,7 @@ import { People, SignIn } from "@pipoca/people";
 import { type Changes, changeFeed } from "./changes";
 import { createApi } from "./server/http/api";
 import type { Auth } from "./server/http/deps";
+import { setups } from "./setups";
 import { readSse } from "@pipoca/protocol";
 import { openStore, type Store } from "./sqlite/store";
 import { firstUserCookie } from "./testdata/sign-in";
@@ -97,6 +98,7 @@ function createHandler(
     environments,
     profiles,
     plugins,
+    setups: setups(systemClock.now),
     changes,
     clock: systemClock,
     checkStore,

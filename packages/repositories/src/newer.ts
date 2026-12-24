@@ -25,14 +25,14 @@ export async function readNewer<T>(
 
 // Reads the repository only at the commit the person looked at.
 export async function readAt<T>(
-  source: RepositorySource,
+  source: Pick<RepositorySource, "url">,
   commit: string,
-  read: (clone: Clone) => T,
+  read: (clone: Clone) => Promise<T> | T,
   options: CloneOptions = {},
 ): Promise<T> {
   return withClone(
     source.url,
-    (clone) => {
+    async (clone) => {
       if (clone.commit !== commit) {
         throw new RepositoryChanged();
       }
@@ -65,17 +65,20 @@ export function changedFiles(
 
       return was !== undefined && is?.equals(was) === true
         ? []
-        : [{ path, before: textOf(was), after: textOf(is) }];
+        : [
+            {
+              path,
+              before: was === undefined ? null : shownText(was),
+              after: is === undefined ? null : shownText(is),
+            },
+          ];
     });
 }
 
 const maxText = 200_000;
 
-function textOf(content: Buffer | undefined): string | null {
-  if (content === undefined) {
-    return null;
-  }
-
+// A file as a page shows it before someone takes it.
+export function shownText(content: Buffer): string {
   return content.length > maxText || content.includes(0)
     ? `Not shown: ${String(content.length)} bytes, SHA-256 ${filesHash(new Map([["", content]]))}`
     : content.toString("utf8");

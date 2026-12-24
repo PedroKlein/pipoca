@@ -56,7 +56,7 @@ spec:
     # The route table's other paths and plugins' under ext, which
     # `bun run apirule` in this chart's folder writes. Team Sessions' model calls
     # stream through the logins proxy under ext.
-    {{- range list "environment-templates" "environments" "ext" "invites" "join-keys" "me" "packages" "people" "plugins" "profiles" "repositories" "server" "settings" }}
+    {{- range list "environment-templates" "environments" "ext" "invites" "join-keys" "me" "packages" "people" "plugins" "profiles" "repositories" "server" "settings" "setups" }}
     - path: /api/{{ . }}
       methods: {{ toJson $methods }}
       noAuth: true

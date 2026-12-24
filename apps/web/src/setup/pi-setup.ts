@@ -39,11 +39,13 @@ const counted = [
 ] as const;
 
 export function holds({ items }: Picked): string {
+  const instructions = items.some(({ group }) => group === "Instructions");
+
   const parts = counted.flatMap(([group, noun]) => {
     const count = items.filter((item) => item.group === group).length;
 
     return count === 0 ? [] : [plural(count, noun)];
   });
 
-  return parts.length === 0 ? "instructions" : parts.join(", ");
+  return [...(instructions ? ["Instructions"] : []), ...parts].join(", ");
 }
