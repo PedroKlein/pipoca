@@ -47,7 +47,7 @@ export const defaultProfileId = "default";
 // Pipoca's own fields, next to Pi's files (ADR 0041).
 const metaFile = "profile.json";
 
-const modelsFile = "models.json";
+export const modelsFile = "models.json";
 
 // The keys written in models.json, sealed, by the names it has instead
 // (ADR 0090).
@@ -217,6 +217,10 @@ export class ProfileFolders {
         this.#box.open(sealed, modelsFile),
       ]),
     );
+  }
+
+  copyModelKeys(from: string, to: string): void {
+    this.#keepModelKeys(to, [], this.ownModelKeys(from));
   }
 
   #sealedKeys(id: string): Readonly<Record<string, string>> {

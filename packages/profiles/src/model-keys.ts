@@ -1,3 +1,4 @@
+import type { ModelInfo } from "@pipoca/protocol";
 import { InvalidProfile } from "./invalid";
 import { isRecord } from "./record";
 
@@ -127,6 +128,36 @@ export function modelsIn(content: Buffer): Record<string, unknown> | undefined {
   } catch {
     return undefined;
   }
+}
+
+export function modelsListed(content: Buffer): readonly ModelInfo[] {
+  const { providers } = modelsIn(content) ?? {};
+
+  return Object.entries(isRecord(providers) ? providers : {}).flatMap(
+    ([provider, value]) => {
+      const models = isRecord(value) ? value["models"] : undefined;
+
+      return (Array.isArray(models) ? (models as unknown[]) : []).flatMap(
+        (model) => {
+          if (!isRecord(model) || typeof model["id"] !== "string") {
+            return [];
+          }
+
+          const { id, name, contextWindow, reasoning } = model;
+
+          return [
+            {
+              provider,
+              id,
+              ...(typeof name === "string" && { name }),
+              ...(typeof contextWindow === "number" && { contextWindow }),
+              ...(typeof reasoning === "boolean" && { reasoning }),
+            },
+          ];
+        },
+      );
+    },
+  );
 }
 
 function mapped(
