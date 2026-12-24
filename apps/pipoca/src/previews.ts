@@ -284,7 +284,11 @@ export function previewBroker(options: {
         visit === undefined ||
         visit.expiresAt <= Date.now() ||
         !same(visit, target) ||
-        auth.signIn.userOfSession(visit.browserSession)?.id !== visit.userId
+        auth.signIn.userOfSession(visit.browserSession)?.id !== visit.userId ||
+        !canSteer(
+          { id: visit.userId, admin: false },
+          sessions.owned(target.sessionId),
+        )
       ) {
         return refused();
       }

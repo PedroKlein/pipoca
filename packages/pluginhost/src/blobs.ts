@@ -25,6 +25,8 @@ import {
 } from "@pipoca/plugins";
 import { blobHash, blobRoutes, uploadId } from "@pipoca/protocol";
 
+const abandonedMs = 24 * 60 * 60_000;
+
 // A plugin's bytes in a folder of their own, each file named by its SHA-256
 // (ADR 0078). The plugin keeps which hashes it uses and removes the rest.
 export function pluginBlobs(dir: string, routes: Routes): Blobs {
@@ -65,6 +67,18 @@ export function pluginBlobs(dir: string, routes: Routes): Blobs {
       () => 0,
     );
 
+  // Uploads nobody has added to for a day.
+  const dropAbandoned = async (): Promise<void> => {
+    for (const name of await readdir(uploads)) {
+      const file = join(uploads, name);
+      const found = await stat(file).catch(() => undefined);
+
+      if (found !== undefined && Date.now() - found.mtimeMs > abandonedMs) {
+        await rm(file, { force: true });
+      }
+    }
+  };
+
   const append = async (
     file: string,
     offset: number,
@@ -94,6 +108,11 @@ export function pluginBlobs(dir: string, routes: Routes): Blobs {
     }
 
     await mkdir(uploads, { recursive: true });
+
+    if (offset === 0) {
+      await dropAbandoned();
+    }
+
     await appendFile(file, chunk);
 
     return { received: have + chunk.length };
