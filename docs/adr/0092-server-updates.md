@@ -35,6 +35,8 @@ Homebrew and Helm each keep track of what they installed, and a server that repl
 
 A step that fails before the restart changes nothing.
 
+The assistant can say that a release is out and what it changes, and open this page. A person presses the button.
+
 Going back is a command on the machine, `pipoca service rollback`, which puts back the old binary and the backup. What happened since the update is lost, and the command says so. It isn't automatic: a binary that doesn't start can't undo its own update, and a second program to watch it is more to go wrong.
 
 ### Breaking changes
