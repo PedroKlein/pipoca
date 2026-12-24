@@ -21,6 +21,7 @@ import { claimed } from "./tool-card";
 import { turnItems } from "./turn";
 import { voiced } from "./voices";
 import { WakeRow } from "./wake-row";
+import { WorkNote } from "./work-block";
 
 // A long chat opens on its latest turns and draws older ones as you scroll
 // up, as in Claude Code, so a big Session opens at once and at its end.
@@ -220,6 +221,14 @@ export function ChatView({
               resumes={feed.items.some((item) => item.role === "assistant")}
             />
           )}
+          {!live && cutOff(feed) && (
+            <li data-role="note">
+              <WorkNote
+                kind="note"
+                text="A restart cut Pi off while it was working."
+              />
+            </li>
+          )}
           {feed.thinking !== undefined && (
             <li
               data-role="thinking"
@@ -251,6 +260,19 @@ export function ChatView({
         </Button>
       )}
     </div>
+  );
+}
+
+// Whether the chat ends in the turn a restart cut off, with no answer and
+// nothing asked since.
+function cutOff({ session, items }: Feed): boolean {
+  const at = session?.interruptedAt ?? null;
+  const last = items.at(-1)?.role;
+
+  return (
+    at !== null &&
+    (last === "user" || last === "tool" || last === "result") &&
+    !items.some((item) => item.role === "user" && (item.at ?? at) > at)
   );
 }
 

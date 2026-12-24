@@ -10784,6 +10784,90 @@ test("shows what is sent while Pi starts, and how far the start got, until it is
   expect(await page.getByText("Waiting for PiSecond").count()).toBe(1);
 });
 
+test("says when a restart cut Pi off, until something is asked again", async () => {
+  const post = async (
+    path: string,
+    body: unknown,
+    token?: string,
+  ): Promise<unknown> =>
+    (
+      await fetch(new URL(path, server.url), {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(token === undefined
+            ? { cookie }
+            : {
+                [versionHeader]: String(protocolVersion),
+                authorization: `Bearer ${token}`,
+              }),
+        },
+        body: JSON.stringify(body),
+      })
+    )
+      .json()
+      .catch(() => undefined);
+
+  const { key, ...environment } = (await post("/api/environments", {
+    name: "cut-pods",
+  })) as Environment & { key: string };
+
+  const { token } = (await post("/runner/join", { name: "cut-1" }, key)) as {
+    token: string;
+  };
+
+  const session = (await post("/api/sessions", {
+    environment: environment.id,
+    workspace: { kind: "folder", path: root },
+  })) as Session;
+
+  const work = { running: [], folders: [root], models: [] };
+
+  const says = async (generation: number, status: string) =>
+    post(
+      `/runner/sessions/${session.id}/events`,
+      { generation, events: [{ type: "status", status }] },
+      token,
+    );
+
+  const asks = async (generation: number, start: number, text: string) =>
+    post(
+      `/runner/sessions/${session.id}/transcript`,
+      {
+        generation,
+        start,
+        lines: [
+          JSON.stringify({
+            type: "message",
+            id: text,
+            timestamp: new Date().toISOString(),
+            message: { role: "user", content: text },
+          }),
+        ],
+      },
+      token,
+    );
+
+  await post("/runner/work", work, token);
+  await asks(1, 0, "Fix the build");
+  await says(1, "running");
+  await page.goto(new URL(`/#${session.id}`, server.url).href);
+  await page.locator("#status", { hasText: "running" }).waitFor();
+
+  const note = page.getByText("A restart cut Pi off while it was working.");
+
+  expect(await note.count()).toBe(0);
+
+  // The runner came back without the Session, so it starts it again.
+  await post("/runner/work", work, token);
+  await says(2, "idle");
+  await note.waitFor();
+
+  await asks(2, 1, "Go on");
+  await page.locator("#chat").getByText("Go on").waitFor();
+  expect(await note.count()).toBe(0);
+});
+
 test("names a teammate with @ in team work, who finds it on Activity", async () => {
   await page.goto(server.url.href);
 

@@ -477,9 +477,17 @@ export class Sessions {
     }
   }
 
-  #interrupt(session: StoredSession, now: string): void {
+  #interrupt(session: StoredSession, now: string): StoredSession {
+    const interrupted: StoredSession = {
+      ...session,
+      status: "interrupted",
+      ...(session.status === "running" && { interruptedAt: now }),
+    };
+
     this.#hosts.get(session.id)?.end();
-    this.#update({ ...session, status: "interrupted", interruptedAt: now });
+    this.#update(interrupted);
+
+    return interrupted;
   }
 
   #runs(ownerId: string): boolean {
@@ -2395,17 +2403,7 @@ export class Sessions {
       return session;
     }
 
-    this.#hosts.get(session.id)?.end();
-
-    const interrupted: StoredSession = {
-      ...session,
-      status: "interrupted",
-      interruptedAt: new Date(this.#clock.now()).toISOString(),
-    };
-
-    this.#update(interrupted);
-
-    return interrupted;
+    return this.#interrupt(session, new Date(this.#clock.now()).toISOString());
   }
 
   // A command stream whose tunnel died can stay open for minutes, so an
