@@ -56,7 +56,7 @@ jobs:
   # The one check a merge waits on, green once the jobs above are.
   check:
     runs-on: ubuntu-latest
-    needs: [static, unit, e2e]
+    needs: [static, unit, e2e, kind]
     steps:
       - run: "true"
 
