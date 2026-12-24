@@ -11,6 +11,7 @@ import { Button } from "./button";
 import { useAnchored } from "./anchored";
 import { cn } from "./cn";
 import { Icon } from "./icon";
+import { PickerFrame, rowKeys } from "./picker-frame";
 
 export interface RepoOption {
   // What is picked: a repository URL or a folder's path.
@@ -66,7 +67,6 @@ export function RepoPicker({
   readonly onChange: (values: readonly string[]) => void;
 }): ReactElement {
   const listId = useId();
-  const wrapper = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -201,25 +201,17 @@ export function RepoPicker({
   };
 
   const keys = (event: KeyboardEvent): void => {
-    switch (event.key) {
-      case "ArrowDown":
-        event.preventDefault();
-        setActive((index) => Math.min(index + 1, rows.length - 1));
-        break;
-      case "ArrowUp":
-        event.preventDefault();
-        setActive((index) => Math.max(index - 1, 0));
-        break;
-      case "Enter": {
-        event.preventDefault();
+    rowKeys(event, {
+      rows: rows.length,
+      move: setActive,
+      pick: () => {
         const row = rows[active];
+
         if (row !== undefined) {
           toggle(row.value);
         }
-
-        break;
-      }
-    }
+      },
+    });
   };
 
   const filterButton = (
@@ -251,44 +243,16 @@ export function RepoPicker({
   let index = -1;
 
   return (
-    <div
-      ref={wrapper}
-      className="relative inline-flex"
-      onKeyDown={(event) => {
-        if (open && event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          close();
-          trigger.current?.focus();
-        }
+    <PickerFrame
+      trigger={trigger}
+      open={open}
+      label={label}
+      onOpen={() => {
+        setOpen(true);
       }}
-      onBlur={(event) => {
-        if (!(wrapper.current?.contains(event.relatedTarget) ?? false)) {
-          close();
-        }
-      }}
-    >
-      <button
-        ref={trigger}
-        type="button"
-        aria-label={label}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => {
-          if (open) {
-            close();
-
-            return;
-          }
-
-          setOpen(true);
-        }}
-        className="inline-flex h-8 max-w-80 cursor-pointer items-center gap-1.5 rounded-full border border-line bg-elevated px-3 text-label text-fg shadow-xs transition-colors duration-150 hover:border-line-strong hover:bg-hover aria-expanded:border-line-focus aria-expanded:bg-hover"
-      >
-        <span className="truncate">{children}</span>
-        <Icon name="chevron-down" className="size-3 shrink-0 text-fg-dim" />
-      </button>
-      {open && (
+      onClose={close}
+      className="inline-flex h-8 max-w-80 cursor-pointer items-center gap-1.5 rounded-full border border-line bg-elevated px-3 text-label text-fg shadow-xs transition-colors duration-150 hover:border-line-strong hover:bg-hover aria-expanded:border-line-focus aria-expanded:bg-hover"
+      panel={
         <div
           ref={panel}
           role="dialog"
@@ -483,7 +447,9 @@ export function RepoPicker({
             </Button>
           </div>
         </div>
-      )}
-    </div>
+      }
+    >
+      {children}
+    </PickerFrame>
   );
 }
