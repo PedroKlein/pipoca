@@ -341,6 +341,7 @@ async function setUpServerAndPerson(): Promise<void> {
   await setup.getByText("Step 2 of 3").waitFor();
   await page.getByRole("button", { name: "Back" }).click();
   await page.getByRole("radio", { name: /^A team/ }).check();
+  await page.getByLabel("Team name").fill("Acme");
   await continueButton().click();
   await plugins.waitFor();
   await setup.getByText("Step 2 of 10").waitFor();
@@ -359,6 +360,8 @@ async function setUpServerAndPerson(): Promise<void> {
   await page.reload();
   await left.getByRole("link", { name: "Set up" }).click();
   await setup.getByText("Step 1 of 10").waitFor();
+  expect(await page.getByLabel("Team name").inputValue()).toBe("Acme");
+  await page.getByLabel("Team name").fill("");
   await continueButton().click();
 
   await page.getByRole("list", { name: "Adds a setup step" }).waitFor();

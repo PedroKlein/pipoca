@@ -1,5 +1,5 @@
 import type { ServerUse } from "@pipoca/protocol";
-import { ChoiceCard, Notice } from "@pipoca/ui";
+import { ChoiceCard, Field, Notice, TextInput } from "@pipoca/ui";
 import { type ReactElement, useState } from "react";
 import { request } from "../../data/client";
 import { seed, useQuery } from "../../data/hooks";
@@ -30,6 +30,8 @@ export function WhoStep(): ReactElement {
   const saved = useQuery("settings.serverSetup").data?.usedBy ?? null;
   const [picked, setPicked] = useState<ServerUse>();
   const usedBy = picked ?? saved ?? "team";
+  const team = useQuery("settings.team").data?.name ?? "";
+  const [draft, setDraft] = useState<string>();
 
   return (
     <>
@@ -49,7 +51,20 @@ export function WhoStep(): ReactElement {
             onChange={() => {
               setPicked(value);
             }}
-          />
+          >
+            {value === "team" && (
+              <Field label="Team name" hint="Left empty, it shows as Team.">
+                <TextInput
+                  value={draft ?? team}
+                  maxLength={60}
+                  placeholder="Team"
+                  onChange={(event) => {
+                    setDraft(event.target.value);
+                  }}
+                />
+              </Field>
+            )}
+          </ChoiceCard>
         ))}
       </ul>
       <Notice>
@@ -58,6 +73,10 @@ export function WhoStep(): ReactElement {
       </Notice>
       <StepFooter
         answer={async () => {
+          if (usedBy === "team" && draft !== undefined) {
+            await request("settings.team.update", { body: { name: draft } });
+          }
+
           seed(
             "settings.serverSetup",
             await request("settings.serverSetup.update", { body: { usedBy } }),
