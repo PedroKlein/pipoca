@@ -5,7 +5,7 @@
 
 ## Context
 
-[concepts.md](../concepts.md) names Session, Project, Profile, Environment, Runtime Provider, Runtime and Workspace, but doesn't say how they relate or which of them a Session points at. Projects are next, and a Project needs a default place for its Sessions to run.
+`concepts.md` names Session, Project, Profile, Environment, Runtime Provider, Runtime and Workspace, but doesn't say how they relate or which of them a Session points at. Projects are next, and a Project needs a default place for its Sessions to run.
 
 Today a Session names a provider directly. No Environment exists in the code. If Projects also point at a provider, v2 has to move every Project and Session from providers to Environments when Environments gain setup, variables, network policy and provider pools.
 
@@ -39,7 +39,7 @@ The Session is where the other concepts meet. Each one answers a single question
 - Existing Sessions are migrated to the Environment of their provider.
 - The API and UI take an Environment where they took a provider. The provider still shows next to it, along with its online state.
 - Running a Session somewhere else means starting a new Session in another Environment. [ADR 0006](0006-provider-protocol.md) still pins a Session to its provider.
-- Picking an Environment follows the order in [concepts.md](../concepts.md#environment-selection): an explicit choice on the Session, then the Project's default, then the first Environment.
+- Picking an Environment follows the order in `concepts.md`: an explicit choice on the Session, then the Project's default, then the first Environment.
 
 ## Consequences
 

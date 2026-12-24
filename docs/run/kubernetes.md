@@ -32,6 +32,9 @@ Put HTTPS in front with your gateway, and set `url` to where people open it. On 
 | `config`                      | The first `pipoca.json`, written only when the data volume has none yet.                                        | `{}`                |
 | `lockedConfig`                | Keys the chart owns, mounted read-only. Settings shows them without letting anyone change them.                 | `{}`                |
 | `extraEnv`, `extraEnvFrom`    | More environment for the server, such as a client secret from a Kubernetes Secret.                              | `[]`                |
+| `resources`                   | What the server's pod asks for, `100m` CPU and `512Mi` memory, with no limit.                                   | see left            |
+| `nodeSelector`, `tolerations` | Which nodes the server's pod may run on.                                                                        | none                |
+| `imagePullSecrets`            | Secrets for a private registry.                                                                                 | `[]`                |
 | `podLabels`, `podAnnotations` | More labels and annotations on the server's pod.                                                                | `{}`                |
 
 Every push to main publishes the image as `ghcr.io/pedroklein/pipoca:main` and `:sha-<commit>`. The image runs the server with `--supervise`, so a restart that a plugin asks for happens inside its container and the kubelet doesn't count it as a crash.

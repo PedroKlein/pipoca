@@ -67,8 +67,10 @@ Sessions in your laptop's Environment run only while `connect` is running. A Ses
 The install script moves the new binary into place, so it's safe to run while the server is running. Point it at the folder `connect` installed into, then restart the service:
 
 ```sh
-ssh me@my-vm 'curl -fsSL https://pipoca.dev/install.sh | PIPOCA_VERSION=<version> PIPOCA_BIN_DIR=~/.pipoca/bin sh \
-  && systemctl --user restart pipoca'
+ssh me@my-vm 'curl -fsSL https://pipoca.dev/install.sh | PIPOCA_BIN_DIR=~/.pipoca/bin sh \
+  && systemctl --user restart pipoca-up'
 ```
+
+It gets the latest release. A service that 0.1.6 or older installed is called `pipoca`, not `pipoca-up`.
 
 Update `pipoca` on your laptop to the same version. Running Sessions are interrupted and reload from their transcript; a tool that was running is recorded as interrupted by a restart. See [Upgrading](../admin/upgrading.md).

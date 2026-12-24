@@ -14,7 +14,7 @@ Pipoca is young, and versions can still break things. Read the [release notes](h
 - **Homebrew**: `brew upgrade pipoca`, then start `pipoca up` again, or restart the service.
 - **The desktop app** offers each new release itself. See [The desktop app](../run/desktop-and-phone.md#updates-and-logs).
 - **A VM**: put the new binary next to the old one and move it into place, then restart the service. See [On a VM](../run/vm.md#update-it).
-- **Kubernetes**: `helm upgrade` with a new `image.tag`. The server replaces runner pods that run an older binary by itself ([Runner pods](environments.md#runner-pods)).
+- **Kubernetes**: `helm upgrade` with a new `image.tag`. For the Kyma chart, run `helm dependency build deploy/helm/pipoca-kyma` first, or Helm uses the copy of the base chart it packed last time. The server replaces runner pods that run an older binary by itself ([Runner pods](environments.md#runner-pods)).
 
 Update `pipoca` on the machines that run agents too. Running Sessions are interrupted by the restart and reload from their transcript; a tool that was running is recorded as interrupted by a restart.
 

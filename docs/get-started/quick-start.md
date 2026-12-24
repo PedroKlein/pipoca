@@ -15,7 +15,7 @@ On macOS or Linux, such as Ubuntu:
 curl -fsSL https://pipoca.dev/install.sh | sh
 ```
 
-The script downloads the latest [release](https://github.com/PedroKlein/pipoca/releases) for your system, checks it against the release's `SHA256SUMS` and puts it in `~/.local/bin`. It needs `curl`. Set `PIPOCA_VERSION` for another release, `PIPOCA_BIN_DIR` for another folder, or `PIPOCA_RELEASES` to download from a mirror. Run it again to update.
+The script downloads the latest [release](https://github.com/PedroKlein/pipoca/releases) for your system, checks it against the release's `SHA256SUMS` and puts it in `~/.local/bin`. It needs `curl`. Set `PIPOCA_VERSION` for another release, which goes in `~/.pipoca/versions` when a `pipoca` of another version is there already, `PIPOCA_BIN_DIR` for another folder, or `PIPOCA_RELEASES` to download from a mirror. Run it again to update.
 
 Or with [Homebrew](https://brew.sh):
 
@@ -39,7 +39,7 @@ Builds aren't signed with an Apple Developer ID yet, so on a Mac clear the quara
 xattr -dr com.apple.quarantine /Applications/Pipoca.app
 ```
 
-Open it, choose **This Mac** (This computer on Linux), and the window opens signed in. Go on with step 3. [The desktop app](../run/desktop-and-phone.md) also covers SSH machines, team servers and updates.
+Open it, and the window opens signed in to Pipoca on this machine. Go on with step 3. [The desktop app](../run/desktop-and-phone.md) also covers SSH machines, team servers and updates.
 
 `pipoca --help` lists the commands, and `pipoca <command> --help` explains one.
 
