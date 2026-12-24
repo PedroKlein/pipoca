@@ -3,7 +3,19 @@ import { HttpError } from "./http";
 
 // How a plugin calls out (ADR 0080). A call to a private host goes through
 // an Environment of its owner that reaches it; any other goes straight out.
-export interface Network {
+export interface Network extends NetworkRoutes {
+  // Fetches from a host on no private, loopback or link-local address, such
+  // as a cluster's own Services, and connects only to the address it checked.
+  // It follows no redirect, for the caller to check each. Refusal ends the
+  // error for a private address, such as "which an admin allows in ...".
+  readonly fetchPublic: (
+    url: URL,
+    init: RequestInit,
+    refusal: string,
+  ) => Promise<Response>;
+}
+
+export interface NetworkRoutes {
   readonly fetch: (
     url: string | URL,
     init?: RequestInit,

@@ -1,6 +1,4 @@
 import { createHash } from "node:crypto";
-import { lookup } from "node:dns/promises";
-import { BlockList, isIP } from "node:net";
 import type { Network, Owner } from "@pipoca/plugins";
 import type { Watch } from "./routine";
 
@@ -108,31 +106,9 @@ function valueAt(value: unknown, path: string): unknown {
   return found;
 }
 
-const privateRanges = new BlockList();
-
-for (const [network, prefix] of [
-  ["0.0.0.0", 8],
-  ["10.0.0.0", 8],
-  ["100.64.0.0", 10],
-  ["127.0.0.0", 8],
-  ["169.254.0.0", 16],
-  ["172.16.0.0", 12],
-  ["192.168.0.0", 16],
-] as const) {
-  privateRanges.addSubnet(network, prefix, "ipv4");
-}
-
-for (const [network, prefix] of [
-  ["::", 127],
-  ["fc00::", 7],
-  ["fe80::", 10],
-] as const) {
-  privateRanges.addSubnet(network, prefix, "ipv6");
-}
-
 // A fetch that keeps away from private, loopback and link-local addresses,
 // such as the server's own, on every redirect too, and connects only to the
-// address it checked, as the logins plugin's does. Only the first address
+// address it checked. Only the first address
 // may be a private host, and only its own redirects stay on it.
 async function publicFetch(
   input: string,
@@ -160,7 +136,7 @@ async function publicFetch(
 
     const response =
       listed === undefined
-        ? await pinnedFetch(url, network, init)
+        ? await network.fetchPublic(url, init, "which a watch doesn't fetch")
         : await network.fetch(
             url,
             { ...init, redirect: "manual" },
@@ -177,45 +153,4 @@ async function publicFetch(
   }
 
   throw new Error(`${url.host} redirected too many times`);
-}
-
-async function pinnedFetch(
-  url: URL,
-  network: Network,
-  init: RequestInit,
-): Promise<Response> {
-  const bare = url.hostname.replace(/^\[(.*)\]$/, "$1");
-
-  const addresses =
-    isIP(bare) === 0
-      ? await lookup(bare, { all: true }).catch(() => [])
-      : [{ address: bare, family: isIP(bare) }];
-
-  const [first] = addresses;
-
-  if (
-    first === undefined ||
-    addresses.some(({ address, family }) =>
-      privateRanges.check(address, family === 6 ? "ipv6" : "ipv4"),
-    )
-  ) {
-    throw new Error(
-      first === undefined
-        ? `${url.host} has no address`
-        : `${url.host} is on a private address, which a watch doesn't fetch`,
-    );
-  }
-
-  const pinned = new URL(url);
-  pinned.hostname = first.family === 6 ? `[${first.address}]` : first.address;
-
-  const headers = new Headers(init.headers);
-  headers.set("host", url.host);
-
-  return network.fetch(pinned, {
-    ...init,
-    headers,
-    redirect: "manual",
-    ...(isIP(bare) === 0 && { tls: { serverName: bare } }),
-  });
 }

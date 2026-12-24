@@ -6,19 +6,15 @@ import { createServer, type Server, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { connect as tlsConnect } from "node:tls";
 import type { Environments } from "@pipoca/environments";
-import {
-  type Network,
-  type NetworkEnv,
-  type OnBehalf,
-  Unreachable,
-} from "@pipoca/plugins";
+import { type NetworkEnv, type OnBehalf, Unreachable } from "@pipoca/plugins";
+import type { NetworkRoutes } from "@pipoca/plugins/host";
 import type { HostPort, Log, Owner } from "@pipoca/protocol";
 import type { PrivateHostList } from "./private-hosts";
 import type { RelayedBy, RelayRunner, Relays } from "./relays";
 
 export interface NetworkRouter {
   // The network calls of one plugin.
-  readonly of: (plugin: string) => Network;
+  readonly of: (plugin: string) => NetworkRoutes;
   // The runners and hosts the server confirmed with a handshake of its own.
   readonly confirmed: (runner: RelayRunner) => readonly HostPort[];
   readonly recent: Relays["recent"];
