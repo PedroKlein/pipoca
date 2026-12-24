@@ -8,10 +8,10 @@ if (!GlobalRegistrator.isRegistered) {
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const { act } = await import("react");
+const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 
-const { seed, useAction, useMe, usePersonName, useQuery } =
+const { seed, useAction, useLoad, useMe, usePersonName, useQuery } =
   await import("./hooks");
 
 const { request } = await import("./client");
@@ -162,6 +162,45 @@ test("a change event for the route's topic reads it again", async () => {
   await settle(300);
 
   expect(text(page, "one")).toBe("Cy");
+});
+
+function Loaded({ of }: { readonly of: string }): ReactElement {
+  const { data } = useLoad(of, async () => Promise.resolve(`from ${of}`), {
+    everyMs: 20,
+  });
+
+  return <p className="loaded">{data}</p>;
+}
+
+test("what is read stays right after someone else who read it moves on to another key", async () => {
+  function Both(): ReactElement {
+    const [other, setOther] = useState("model");
+
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setOther("machine");
+        }}
+      >
+        <Loaded of="model" />
+        <Loaded of={other} />
+      </button>
+    );
+  }
+
+  const page = render(<Both />);
+  await settle();
+
+  act(() => {
+    page.querySelector("button")?.click();
+  });
+
+  await settle(100);
+
+  expect(
+    [...page.querySelectorAll(".loaded")].map(({ textContent }) => textContent),
+  ).toEqual(["from model", "from machine"]);
 });
 
 test("a failed read shows the server's message", async () => {
