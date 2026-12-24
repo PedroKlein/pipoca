@@ -17,7 +17,7 @@ import {
   type ExtensionAPI,
   ModelRuntime,
 } from "@earendil-works/pi-coding-agent";
-import { Type } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import { definePlugin, defineSession } from "@pipoca/plugins";
 import type { SessionPart } from "@pipoca/plugins/host";
 import type { Command, LiveEvent, ModelRef, ToolSpec } from "@pipoca/protocol";
@@ -32,6 +32,10 @@ import {
 import { fetchingProviderExtension } from "./testdata/fetching-provider";
 import { fauxModels } from "./testdata/models";
 import { sessionOptions } from "./testdata/options";
+
+// A one-pixel PNG, since Pi drops an image it can't read.
+const pixel =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
 
 let root: string;
 
@@ -1754,7 +1758,7 @@ test("takes a queued message back and keeps the rest queued with their images", 
     actor: "user:local",
     type: "message",
     text: "third",
-    images: [{ mimeType: "image/png", data: "iVBORw0KGgo=" }],
+    images: [{ mimeType: "image/png", data: pixel }],
     delivery: "followUp",
   });
 
@@ -1786,7 +1790,7 @@ test("takes a queued message back and keeps the rest queued with their images", 
   });
 
   expect(lastContext).toContain("third");
-  expect(lastContext).toContain("iVBORw0KGgo=");
+  expect(lastContext).toContain(pixel);
   expect(lastContext).not.toContain("second");
 });
 
@@ -2003,7 +2007,7 @@ test("gives a message taken back its images and the id it was asked with", async
     },
   ]);
 
-  const image = { mimeType: "image/png", data: "iVBORw0KGgo=" } as const;
+  const image = { mimeType: "image/png", data: pixel } as const;
   const fake = fakeStream();
 
   const hosted = await hostSession(
@@ -2216,7 +2220,7 @@ test.each(["steer", "followUp"] as const)(
   },
 );
 
-const image = { mimeType: "image/png", data: "iVBORw0KGgo=" } as const;
+const image = { mimeType: "image/png", data: pixel } as const;
 
 test.each([
   [

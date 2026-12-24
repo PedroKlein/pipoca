@@ -7,13 +7,14 @@
     "./codemode-worker": "./src/extensions/codemode/worker.ts"
   },
   "dependencies": {
-    "@earendil-works/pi-ai": "1.3.0",
-    "@earendil-works/pi-coding-agent": "1.3.0",
-    "@earendil-works/pi-tui": "1.3.0",
+    "@earendil-works/pi-ai": "1.11.0",
+    "@earendil-works/pi-coding-agent": "1.11.0",
+    "@earendil-works/pi-tui": "1.11.0",
     "@pipoca/plugins": "workspace:*",
     "@pipoca/protocol": "workspace:*",
     "chalk": "6.0.0",
-    "quickjs-wasi": "3.6.2"
+    "quickjs-wasi": "3.6.2",
+    "typebox": "1.3.27"
   },
   "devDependencies": {
     "@pipoca/ask": "workspace:*",
