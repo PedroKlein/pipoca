@@ -100,6 +100,7 @@ export function ImportSetup({
         ? from
         : (
             await request("setups.uploads.create", {
+              query: { name: from.name.replace(/\.(tar\.gz|tgz)$/, "") },
               headers: { "content-type": "application/gzip" },
               body: from,
             })
@@ -466,9 +467,9 @@ function ProfileRow({
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
               {name}
               {brought !== undefined && <Badge state="done">Imported</Badge>}
-              {runs.some(({ kind }) => kind !== "unseen") && (
-                <Badge state="waiting">Runs code in Sessions</Badge>
-              )}
+              {runs.some(
+                ({ kind }) => kind !== "unseen" && kind !== "remote",
+              ) && <Badge state="waiting">Runs code in Sessions</Badge>}
             </span>
           }
         />
@@ -524,7 +525,9 @@ function WhatRuns({
       description="From what is picked"
     >
       {rows.length === 0 ? (
-        <EmptyState>Nothing here runs code by itself.</EmptyState>
+        <EmptyState>
+          Nothing here runs code or connects anywhere by itself.
+        </EmptyState>
       ) : (
         <Rows label="What would run">
           {rows.map(({ profile, run }) => (
@@ -624,7 +627,7 @@ function RunRow({
 const npm = "https://www.npmjs.com/package/";
 
 function shownRun(
-  { kind, path, name = "", what = "", unpinned }: RunsCode,
+  { kind, path, name = "", what = "", sent, unpinned }: RunsCode,
   profile: string,
   exact: string | undefined,
 ): {
@@ -673,6 +676,27 @@ function shownRun(
           <>
             Setting in {profile}. Runs{" "}
             <code className="font-mono text-mono-sm break-words">{what}</code>
+          </>
+        ),
+      };
+    case "remote":
+      return {
+        title: name,
+        description: (
+          <>
+            {path === "models.json" ? "Model provider" : "MCP server"} in{" "}
+            {profile}. Sends to{" "}
+            <code className="font-mono text-mono-sm break-words">{what}</code>
+            {sent !== undefined && (
+              <>
+                {" "}
+                with{" "}
+                <code className="font-mono text-mono-sm break-words">
+                  {sent.join(", ")}
+                </code>{" "}
+                from the Environment
+              </>
+            )}
           </>
         ),
       };

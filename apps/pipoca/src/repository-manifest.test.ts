@@ -305,9 +305,13 @@ test("imports the Profiles a repository's pipoca.json lists, and takes a newer v
     "skills/lint/run.sh",
   ]);
 
+  const under = await json<Profile>(
+    server.api("/api/profiles", { body: { name: "House rules" } }),
+  );
+
   const edited = await server.api(path, {
     method: "PATCH",
-    body: { agentsMd: "Mine now." },
+    body: { agentsMd: "Mine now.", buildsOn: under.id },
   });
 
   expect(edited.status).toBe(200);
@@ -324,6 +328,7 @@ test("imports the Profiles a repository's pipoca.json lists, and takes a newer v
   ]);
 
   expect(second.id).not.toBe(id);
+  expect(second.buildsOn).toBe(under.id);
   expect((await json<Profile>(server.api(path))).agentsMd).toBe("Mine now.");
 
   const copy = await json<Profile>(
@@ -337,7 +342,7 @@ test("imports the Profiles a repository's pipoca.json lists, and takes a newer v
   ]);
 });
 
-test("keeps the versions set on import when it takes a newer version", async () => {
+test("keeps the versions set on import when it takes a newer version, and sets those of new packages", async () => {
   const url = await repository({
     "pipoca.json": JSON.stringify({ profiles: [{ name: "One", path: "one" }] }),
     "one/AGENTS.md": "One.",
@@ -369,6 +374,22 @@ test("keeps the versions set on import when it takes a newer version", async () 
   expect(taken.agentsMd).toBe("One, better.");
   expect(taken.packages).toEqual(["npm:pi-lint@2.0.0"]);
   expect(await newer()).toMatchObject({ edited: false, files: [] });
+
+  const kit = `git:${url.replace(/\.git$/, "")}`;
+
+  await change(url, {
+    "one/settings.json": JSON.stringify({ packages: ["npm:pi-lint", kit] }),
+  });
+
+  const added = await newer();
+  const pinned = `${kit}@${added.commit}`;
+  expect(added.files[0]?.after).toContain(pinned);
+
+  const more = await json<Profile>(
+    server.api(`/api/profiles/${id}/newer`, { body: { commit: added.commit } }),
+  );
+
+  expect(more.packages).toEqual(["npm:pi-lint@2.0.0", pinned]);
 });
 
 test("a Profile and a template that followed a repository are as they came, until someone edits them", async () => {

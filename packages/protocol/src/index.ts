@@ -70,6 +70,7 @@ export { setupPicksCode, setupPicksOf, type SetupPicks } from "./setup-tools";
 export { type DiffLine, diffSteps, lineDiff } from "./line-diff";
 export {
   hasExactVersion,
+  isFixed,
   packageIdentity,
   packageRepository,
   packageVersion,

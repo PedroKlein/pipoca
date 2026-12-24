@@ -23,6 +23,7 @@ The server asks GitHub for the newest release once a day, and admins see its ver
 | A service `pipoca service install` set up, on a VM or a computer | An **Update** button       |
 | Homebrew, as a service too                                       | The `brew upgrade` command |
 | Kubernetes or another container                                  | The version to deploy      |
+| `pipoca up` by hand                                              | The install command        |
 
 Homebrew and Helm each keep track of what they installed, and a server that replaced itself would leave them wrong. In a cluster it would also need permission to change its own deployment.
 
@@ -41,7 +42,7 @@ Going back is a command on the machine, `pipoca service rollback`, which puts ba
 
 ### Breaking changes
 
-A patch release, such as 0.1.8 after 0.1.7, never needs an admin to do anything besides update. A release that does raises the minor version, and its notes say what to do. The button then shows those notes as steps to confirm first.
+A patch release, such as 0.1.8 after 0.1.7, never needs an admin to do anything besides update. A release that does raises the minor version, and its notes say what to do. The page shows those notes, and the button asks the admin to confirm they did what the notes ask.
 
 ### Signed releases
 

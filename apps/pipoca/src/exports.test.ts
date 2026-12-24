@@ -310,6 +310,29 @@ test("exports to an empty repository, then only what changed, and leaves the res
   expect(nothing.repository?.changes).toEqual([]);
 });
 
+test("the team's Profile and a person's of one name stay apart in a repository", async () => {
+  const url = await bare("setup", closed);
+  const mine = await profile("Reviewer", { "AGENTS.md": "Mine." });
+
+  const ours = await json<Profile>(
+    server.api("/api/profiles", { body: { name: "Reviewer", team: true } }),
+  );
+
+  await upload(ours.id, { "AGENTS.md": "Ours." });
+
+  for (const [key, team] of [
+    [`profiles/${mine.id}`, false],
+    [`profiles/${ours.id}`, true],
+  ] as const) {
+    await send([key], url, await review([key], url, team), team);
+  }
+
+  expect((await listedIn("setup")).map(({ path }) => path)).toEqual([
+    "profiles/reviewer",
+    "profiles/reviewer-2",
+  ]);
+});
+
 test("exporting one Profile again keeps its link, its folder under a new name, and what someone added", async () => {
   const url = await bare("mine", open);
   const base = await profile("Base", { "AGENTS.md": "Base." });
@@ -593,9 +616,10 @@ async function exportables(team = false): Promise<readonly Exportable[]> {
 async function review(
   picks: readonly string[],
   url?: string,
+  team = false,
 ): Promise<ExportReview> {
   return json(
-    server.api("/api/setups/exports/reviews", { body: { picks, url } }),
+    server.api("/api/setups/exports/reviews", { body: { picks, url, team } }),
   );
 }
 
@@ -603,11 +627,13 @@ async function sent(
   picks: readonly string[],
   url: string,
   { digest, repository }: ExportReview,
+  team = false,
 ): Promise<Response> {
   return server.api("/api/setups/exports", {
     body: {
       picks,
       url,
+      team,
       digest,
       commit: repository?.commit ?? null,
       notKeys: [],
@@ -619,8 +645,9 @@ async function send(
   picks: readonly string[],
   url: string,
   reviewed: ExportReview,
+  team = false,
 ): Promise<void> {
-  const answer = await sent(picks, url, reviewed);
+  const answer = await sent(picks, url, reviewed, team);
 
   expect([answer.status, await answer.text()]).toEqual([
     201,

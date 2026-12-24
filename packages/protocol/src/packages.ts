@@ -39,6 +39,14 @@ export function hasExactVersion(source: string): boolean {
   );
 }
 
+// Whether nothing can move what a source installs. A branch or tag can look
+// like a short commit, such as 20240101.
+export function isFixed(source: string): boolean {
+  const { kind, version = "" } = packageVersion(source);
+
+  return hasExactVersion(source) && (kind !== "git" || version.length === 40);
+}
+
 // Where to read a git package over https, whichever way its source is
 // written.
 export function packageRepository(source: string): string | undefined {

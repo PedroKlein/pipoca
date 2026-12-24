@@ -19,6 +19,7 @@ import {
   type Profile,
   type ProfileFiles,
   type Session,
+  type Setup,
   type WorkPoll,
 } from "@pipoca/protocol";
 import { protocolVersion, versionHeader } from "@pipoca/protocol";
@@ -76,7 +77,10 @@ async function vmEnvironment(): Promise<string> {
 }
 
 const content = {
-  packages: ["npm:pi-goal-x", { source: "git:github.com/me/kit", skills: [] }],
+  packages: [
+    "npm:pi-goal-x@1.0.0",
+    { source: `git:github.com/me/kit@${"a".repeat(40)}`, skills: [] },
+  ],
   agentsMd: "Be brief.",
   systemMd: "",
   appendSystemMd: "Answer in English.",
@@ -338,16 +342,7 @@ test("exports a Profile's folder and imports it as a copy", async () => {
 
   const archive = new Uint8Array(await response.arrayBuffer());
 
-  const imported = await json<Profile>(
-    fetch(new URL("/api/profiles/archives?name=Work", server.url), {
-      method: "POST",
-      headers: {
-        cookie: await server.signedIn(),
-        "content-type": "application/gzip",
-      },
-      body: archive,
-    }),
-  );
+  const imported = await importedFile("Work", archive);
 
   expect(imported).toMatchObject({
     id: "work-2",
@@ -407,16 +402,7 @@ test("imports someone's own Pi folder without their logins or history", async ()
     { compress: "gzip" },
   ).bytes();
 
-  const imported = await json<Profile>(
-    fetch(new URL("/api/profiles/archives?name=Mine", server.url), {
-      method: "POST",
-      headers: {
-        cookie: await server.signedIn(),
-        "content-type": "application/gzip",
-      },
-      body: archive,
-    }),
-  );
+  const imported = await importedFile("Mine", archive);
 
   const files = await json<{ path: string }[]>(
     server.api(`/api/profiles/${imported.id}/files`),
@@ -434,17 +420,7 @@ test("refuses an archive that unpacks to more than the server takes", async () =
     { compress: "gzip" },
   ).bytes();
 
-  const response = await fetch(
-    new URL("/api/profiles/archives?name=Big", server.url),
-    {
-      method: "POST",
-      headers: {
-        cookie: await server.signedIn(),
-        "content-type": "application/gzip",
-      },
-      body: archive,
-    },
-  );
+  const response = await upload("Big", archive);
 
   expect(archive.length).toBeLessThan(1e6);
   expect(response.status).toBe(400);
@@ -452,22 +428,6 @@ test("refuses an archive that unpacks to more than the server takes", async () =
   expect(await response.text()).toContain(
     "the archive unpacks to more than 100 MB",
   );
-});
-
-test("still imports a Profile file exported before Profiles were folders", async () => {
-  const imported = await json<Profile>(
-    server.api("/api/profiles", {
-      body: { pipocaProfile: 1, name: "Work", ...content },
-    }),
-  );
-
-  expect(imported).toMatchObject({ name: "Work", ...content });
-
-  const notAProfile = await server.api("/api/profiles", {
-    body: { pipocaProfile: 1 },
-  });
-
-  expect(notAProfile.status).toBe(400);
 });
 
 test("keeps which install scripts a Profile allows, but takes none from an import", async () => {
@@ -495,15 +455,15 @@ test("keeps which install scripts a Profile allows, but takes none from an impor
 
   expect(copied.allowedScripts).toEqual(["better-sqlite3"]);
 
-  const imported = await json<Profile>(
-    server.api("/api/profiles", {
-      body: {
-        pipocaProfile: 1,
-        name: "Theirs",
-        allowedScripts: ["better-sqlite3"],
-      },
-    }),
-  );
+  const theirs = await new Bun.Archive(
+    {
+      "AGENTS.md": "Hi.",
+      "profile.json": '{"allowedScripts":["better-sqlite3"]}',
+    },
+    { compress: "gzip" },
+  ).bytes();
+
+  const imported = await importedFile("Theirs", theirs);
 
   expect(imported.allowedScripts).toEqual([]);
 });
@@ -1780,3 +1740,40 @@ test("a Profile's version of an inherited package replaces it, as Pi tells packa
     ],
   });
 });
+
+async function upload(
+  name: string,
+  archive: Uint8Array<ArrayBuffer>,
+): Promise<Response> {
+  return fetch(new URL(`/api/setups/uploads?name=${name}`, server.url), {
+    method: "POST",
+    headers: {
+      cookie: await server.signedIn(),
+      "content-type": "application/gzip",
+    },
+    body: archive,
+  });
+}
+
+async function importedFile(
+  name: string,
+  archive: Uint8Array<ArrayBuffer>,
+): Promise<Profile> {
+  const { url } = await json<{ url: string }>(upload(name, archive));
+
+  const { commit, profiles } = await json<Setup>(
+    server.api(`/api/setups?url=${encodeURIComponent(url)}`),
+  );
+
+  const [made] = await json<readonly { readonly profile: Profile }[]>(
+    server.api("/api/setups", {
+      body: { url, commit, profiles: profiles.map(({ path }) => path) },
+    }),
+  );
+
+  if (made === undefined) {
+    throw new Error("nothing was imported");
+  }
+
+  return made.profile;
+}

@@ -6,6 +6,7 @@ import {
   type Clone,
   type CloneOptions,
   InvalidRepository,
+  manifestFile,
   readAt,
   withClone,
 } from "@pipoca/repositories";
@@ -18,8 +19,13 @@ export const maxSetupBytes = 20 * 1024 * 1024;
 
 export interface Setups {
   // Keeps the last export a person chose for an hour, for them alone, and
-  // gives the address to read it by.
-  readonly keep: (person: string, archive: Uint8Array) => Promise<string>;
+  // gives the address to read it by. The name is for a downloaded Profile,
+  // which doesn't hold its own.
+  readonly keep: (
+    person: string,
+    archive: Uint8Array,
+    name?: string,
+  ) => Promise<string>;
   // Works on what is at the address, only at the commit when one is given.
   readonly open: <T>(
     source: {
@@ -49,6 +55,7 @@ export function setups(
     {
       readonly url: string;
       readonly archive: Uint8Array;
+      readonly name: string;
       readonly until: number;
     }
   >();
@@ -62,7 +69,7 @@ export function setups(
   };
 
   return {
-    keep: async (person, archive) => {
+    keep: async (person, archive, name = "Imported") => {
       if (archive.byteLength > maxSetupBytes) {
         throw new InvalidRepository("A setup can't be over 20 MB.");
       }
@@ -73,7 +80,7 @@ export function setups(
       const url = `${scheme}${hash}`;
 
       tidy();
-      kept.set(person, { url, archive, until: now() + keptMs });
+      kept.set(person, { url, archive, name, until: now() + keptMs });
 
       return url;
     },
@@ -95,7 +102,7 @@ export function setups(
         );
       }
 
-      return unpacked(found.archive, async (dir) =>
+      return unpacked(found, async (dir) =>
         work({ dir, commit: url.slice(scheme.length) }),
       );
     },
@@ -106,15 +113,34 @@ export function setups(
   };
 }
 
+// What Pi reads in its own folder, so a file with one of these at its top is
+// a single Profile.
+function isPiPath(path: string): boolean {
+  return /^(?:(?:AGENTS|SYSTEM|APPEND_SYSTEM)\.md$|(?:settings|mcp|models)\.json$|(?:skills|prompts|extensions|agents|themes)\/)/.test(
+    path,
+  );
+}
+
 async function unpacked<T>(
-  archive: Uint8Array,
+  { archive, name }: { readonly archive: Uint8Array; readonly name: string },
   work: (dir: string) => Promise<T>,
 ): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), "pipoca-setup-"));
 
   try {
-    for (const [path, file] of await filesOf(archive)) {
-      const to = join(dir, path);
+    const files = await filesOf(archive);
+    const paths = [...files.keys()].map((path) => normalize(path));
+    const profile = !paths.includes(manifestFile) && paths.some(isPiPath);
+
+    if (profile) {
+      await writeFile(
+        join(dir, manifestFile),
+        JSON.stringify({ profiles: [{ name, path: "profile" }] }),
+      );
+    }
+
+    for (const [path, file] of files) {
+      const to = join(dir, profile ? "profile" : ".", path);
 
       await mkdir(dirname(to), { recursive: true });
       await writeFile(to, await file.bytes());

@@ -932,7 +932,7 @@ export const routes = {
         name: "setups_read",
         namespace: setupTools,
         description:
-          "Read a setup in a git repository: its README, Profiles, plugins and items such as routines, and what in them runs code. Runs nothing. With file, the text of one file of its Profiles and items. The import page shows the files of its plugins.",
+          "Read a setup in a git repository: its README, Profiles, plugins and other items, and what in them runs code. Runs nothing. With file, the text of one file of its Profiles and items. The import page shows the files of its plugins.",
         params: toolParams({
           url: Type.String({
             description:
@@ -1084,6 +1084,7 @@ export const routes = {
     method: "POST",
     path: "/api/setups/uploads",
     auth: "person",
+    query: Type.Object({ name: Type.Optional(Type.String()) }),
     body: "bytes",
     response: Type.Object({ url: Type.String() }),
     status: 201,
@@ -1139,17 +1140,6 @@ export const routes = {
       annotations: { destructiveHint: false, openWorldHint: true },
       result: (body) => profileView(body as Profile),
     },
-  },
-  // An exported archive, as GET /api/profiles/:id/archive gives it.
-  "profiles.archives.create": {
-    method: "POST",
-    path: "/api/profiles/archives",
-    auth: "person",
-    query: Type.Object({ name: Type.Optional(Type.String()) }),
-    body: "bytes",
-    response: profile,
-    status: 201,
-    changes: ["profiles"],
   },
   "profiles.get": {
     method: "GET",

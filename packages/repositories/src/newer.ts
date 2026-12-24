@@ -15,7 +15,7 @@ export class RepositoryChanged extends Error {}
 // something came from, which asks the host without a clone.
 export async function readNewer<T>(
   source: RepositorySource,
-  read: (clone: Clone) => T,
+  read: (clone: Clone) => Promise<T> | T,
   options: CloneOptions = {},
 ): Promise<T | undefined> {
   return (await latestCommit(source.url, options)) === source.commit
@@ -75,7 +75,7 @@ export function changedFiles(
     });
 }
 
-const maxText = 200_000;
+const maxText = 1_000_000;
 
 // Characters that take no space or turn text around, so what a person reads
 // isn't what Pi reads.
@@ -93,18 +93,25 @@ export function shownText(content: Buffer): string {
 // The text of a file with what is invisible spelled out, or undefined for one
 // that isn't text or is too long to read.
 export function readable(content: Buffer): string | undefined {
-  if (content.length > maxText) {
-    return undefined;
-  }
-
-  try {
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
-      .decode(content)
-      .replace(
+  return content.length > maxText
+    ? undefined
+    : textIn(content)?.replace(
         invisible,
         (char) =>
           `[U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}]`,
       );
+}
+
+// Text that could tell Pi what to do without anyone having read it.
+export function tooLongToRead(content: Buffer): boolean {
+  return content.length > maxText && textIn(content) !== undefined;
+}
+
+function textIn(content: Buffer): string | undefined {
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+      content,
+    );
   } catch {
     return undefined;
   }

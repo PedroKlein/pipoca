@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import type { PluginHost } from "@pipoca/pluginhost";
 import {
   hasExactVersion,
+  isFixed,
   packageRepository,
   packageVersion,
   type Log,
@@ -15,6 +16,7 @@ import { latestCommit } from "@pipoca/repositories";
 import { checkFetchable } from "./private-address";
 
 const timeoutMs = 20_000;
+const settingsFile = "settings.json";
 
 // Each is a process of its own, and a Profile can have dozens of packages.
 const maxAtOnce = 4;
@@ -32,6 +34,11 @@ export interface PackageVersions {
   // Session gets the one that was there when it was added (ADR 0091). One
   // that can't be found now stays as written.
   readonly pinned: (body: unknown, owner: Owner) => Promise<unknown>;
+  // The same for a Profile's files.
+  readonly pinnedFiles: (
+    files: ReadonlyMap<string, Buffer>,
+    owner: Owner,
+  ) => Promise<ReadonlyMap<string, Buffer>>;
 }
 
 export function packageVersions(
@@ -80,20 +87,33 @@ export function packageVersions(
     }
   };
 
-  // A tag can look like a short commit, such as 20240101.
-  const exact = async (
-    source: string,
-    owner: Owner,
-  ): Promise<string | null> => {
-    const { kind, version = "" } = packageVersion(source);
+  // A short commit no ref goes by is exact already.
+  const exact = async (source: string, owner: Owner): Promise<string | null> =>
+    isFixed(source)
+      ? source
+      : ((await at(source, packageVersion(source).version ?? "", owner)) ??
+        (hasExactVersion(source) ? source : null));
 
-    if (!hasExactVersion(source)) {
-      return at(source, version, owner);
+  const pinned = async (body: unknown, owner: Owner): Promise<unknown> => {
+    if (!isRecord(body) || !Array.isArray(body["packages"])) {
+      return body;
     }
 
-    return kind === "git" && version.length < 40
-      ? ((await at(source, version, owner)) ?? source)
-      : source;
+    const packages = await Promise.all(
+      body["packages"].map(async (pkg: unknown) => {
+        const source = isRecord(pkg) ? pkg["source"] : pkg;
+
+        if (typeof source !== "string") {
+          return pkg;
+        }
+
+        const found = (await exact(source, owner)) ?? source;
+
+        return isRecord(pkg) ? { ...pkg, source: found } : found;
+      }),
+    );
+
+    return { ...body, packages };
   };
 
   return {
@@ -115,28 +135,31 @@ export function packageVersions(
             : null,
       };
     },
-    pinned: async (body, owner) => {
-      if (!isRecord(body) || !Array.isArray(body["packages"])) {
-        return body;
-      }
+    pinned,
+    pinnedFiles: async (files, owner) => {
+      const settings = settingsIn(files);
+      const next = await pinned(settings, owner);
 
-      const packages = await Promise.all(
-        body["packages"].map(async (pkg: unknown) => {
-          const source = isRecord(pkg) ? pkg["source"] : pkg;
-
-          if (typeof source !== "string") {
-            return pkg;
-          }
-
-          const found = (await exact(source, owner)) ?? source;
-
-          return isRecord(pkg) ? { ...pkg, source: found } : found;
-        }),
-      );
-
-      return { ...body, packages };
+      return JSON.stringify(next) === JSON.stringify(settings)
+        ? files
+        : new Map([
+            ...files,
+            [
+              settingsFile,
+              Buffer.from(`${JSON.stringify(next, null, 2)}\n`),
+            ] as const,
+          ]);
     },
   };
+}
+
+// Undefined for what isn't JSON, which stays as written.
+function settingsIn(files: ReadonlyMap<string, Buffer>): unknown {
+  try {
+    return JSON.parse(files.get(settingsFile)?.toString("utf8") ?? "");
+  } catch {
+    return undefined;
+  }
 }
 
 // npm itself answers, so a private registry works as it does for installs.

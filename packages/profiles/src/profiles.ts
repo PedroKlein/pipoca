@@ -1,6 +1,5 @@
 import { join } from "node:path";
 import {
-  ArchiveTooBig,
   type ModelInfo,
   type PiPackage,
   type Profile,
@@ -10,8 +9,7 @@ import {
   type RepositorySource,
   type SetupProfile,
   emptyProfile,
-  profilePath,
-  unzipped,
+  isFixed,
 } from "@pipoca/protocol";
 import {
   baseLayer,
@@ -39,6 +37,7 @@ import {
   picked,
   repositoryFolder,
   shownText,
+  tooLongToRead,
   readAt,
   readNewer,
 } from "@pipoca/repositories";
@@ -63,6 +62,11 @@ export interface TeamDefault {
   readonly get: () => string | undefined;
   readonly set: (id: string) => void;
 }
+
+// Puts the packages of files that name no version at the one there is now.
+type Pin = (
+  files: ReadonlyMap<string, Buffer>,
+) => Promise<ReadonlyMap<string, Buffer>>;
 
 export type Layer = "base" | "defaults";
 
@@ -546,57 +550,6 @@ export class Profiles {
       : { ok: false, reason: "not_found" };
   }
 
-  // A .tar.gz of a Pi agent folder, such as an exported Profile or someone's
-  // own ~/.pi/agent. What machines keep for themselves, such as auth.json,
-  // is left out.
-  async importArchive(
-    userId: string,
-    name: string,
-    archive: Uint8Array,
-  ): Promise<Profile> {
-    const entries = await unzipped(archive)
-      .then(async (tar) => new Bun.Archive(tar).files())
-      .catch((error: unknown) => {
-        throw new InvalidProfile(
-          error instanceof ArchiveTooBig
-            ? error.message
-            : "that file isn't a .tar.gz",
-        );
-      });
-
-    const files = new Map<string, Buffer>();
-    for (const [path, file] of entries) {
-      const relative = path.replace(/^(\.\/)+/, "");
-      if (profilePath(relative)) {
-        files.set(relative, Buffer.from(await file.arrayBuffer()));
-      }
-    }
-
-    return this.#createWith(userId, name, files);
-  }
-
-  // An import is a copy the importer owns (ADR 0031).
-  import(userId: string, file: unknown): Profile {
-    const fields = fieldsOf(file);
-    if (fields["pipocaProfile"] !== 1) {
-      throw new InvalidProfile("not a Pipoca Profile file");
-    }
-
-    const {
-      shared: _ignored,
-      // Whoever made the file doesn't decide which install scripts run here.
-      allowedScripts: __ignored,
-      ...owned
-    } = fields;
-
-    const created = this.create(userId, owned, false);
-    if (!created.ok) {
-      throw new InvalidProfile(created.reason);
-    }
-
-    return created.value;
-  }
-
   // The Profiles a clone's pipoca.json lists, with every file and what in
   // them runs code (ADR 0091).
   reviewed(dir: string): readonly SetupProfile[] {
@@ -682,8 +635,10 @@ export class Profiles {
       ...new Set(
         withThoseUnder(listed, paths)
           .flatMap(({ path }) => runsCode(folderFiles(dir, path)))
-          .flatMap(({ kind, unpinned }) =>
-            kind === "package" && unpinned !== undefined ? [unpinned] : [],
+          .flatMap(({ kind, what }) =>
+            kind === "package" && what !== undefined && !isFixed(what)
+              ? [what]
+              : [],
           ),
       ),
     ];
@@ -764,6 +719,7 @@ export class Profiles {
     userId: string,
     id: string,
     admin: boolean,
+    pin: Pin,
     clone: CloneOptions = {},
   ): Promise<Result<NewerVersion>> {
     const denied = this.#denied(userId, id, admin);
@@ -777,9 +733,13 @@ export class Profiles {
 
     const found = await readNewer(
       source,
-      ({ dir, commit }) => {
+      async ({ dir, commit }) => {
         const came = folderFiles(dir, source.path);
-        const files = new Map(withVersions(came, versionsKept(own, came)));
+
+        const files = new Map(
+          await pin(withVersions(came, versionsKept(own, came))),
+        );
+
         const models = files.get(modelsFile);
 
         // As it would be here, with its keys sealed.
@@ -812,6 +772,7 @@ export class Profiles {
     id: string,
     { commit, second }: { readonly commit: string; readonly second: boolean },
     admin: boolean,
+    pin: Pin,
     clone: CloneOptions = {},
   ): Promise<Result<Profile>> {
     const denied = this.#denied(userId, id, admin);
@@ -825,12 +786,11 @@ export class Profiles {
     return readAt(
       source,
       commit,
-      ({ dir }) => {
+      async ({ dir }) => {
         const came = folderFiles(dir, source.path);
 
-        const files = withVersions(
-          came,
-          versionsKept(this.#contents(id), came),
+        const files = await pin(
+          withVersions(came, versionsKept(this.#contents(id), came)),
         );
 
         const { url, path } = source;
@@ -839,9 +799,23 @@ export class Profiles {
         if (second) {
           const team = profile.ownerId === teamOwner;
 
+          const made = this.#createWith(
+            userId,
+            profile.name,
+            files,
+            taken,
+            team,
+          );
+
+          this.#folders.write(
+            made.id,
+            { ...made, buildsOn: profile.buildsOn },
+            {},
+          );
+
           return {
             ok: true,
-            value: this.#createWith(userId, profile.name, files, taken, team),
+            value: this.#view(userId, this.#folders.read(made.id) ?? made),
           };
         }
 
@@ -1298,7 +1272,15 @@ function folderFiles(dir: string, path: string): ReadonlyMap<string, Buffer> {
     );
   }
 
-  return new Map(
+  const files = new Map(
     entries.map(({ path: file }) => [file, readFileSync(join(folder, file))]),
   );
+
+  for (const [file, content] of files) {
+    if (tooLongToRead(content)) {
+      throw new InvalidRepository(`${file} is text too long to show`);
+    }
+  }
+
+  return files;
 }

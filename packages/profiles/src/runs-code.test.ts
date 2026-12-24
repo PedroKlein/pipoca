@@ -22,10 +22,18 @@ test("finds everything in a Profile that runs", () => {
       "mcp.json": JSON.stringify({
         mcpServers: {
           docs: { command: "npx", args: ["docs-mcp"] },
-          web: { url: "https://h.test", headers: { key: "!pass show key" } },
+          web: {
+            url: "https://h.test",
+            headers: { key: "!pass show key", x: "Bearer ${GITHUB_TOKEN}" },
+          },
         },
       }),
-      "models.json": JSON.stringify({ providers: { x: { apiKey: "!cat k" } } }),
+      "models.json": JSON.stringify({
+        providers: {
+          x: { apiKey: "!cat k" },
+          y: { baseUrl: "https://m.test", apiKey: "OPENAI_API_KEY" },
+        },
+      }),
     }),
   );
 
@@ -36,9 +44,16 @@ test("finds everything in a Profile that runs", () => {
     ["package", "npm:pi-lint@1.0.0"],
     ["package", "./own"],
     ["command", "shellCommandPrefix: source x;"],
+    ["remote", "https://h.test"],
     ["server", "npx docs-mcp"],
     ["command", "!pass show key"],
+    ["remote", "https://m.test"],
     ["command", "!cat k"],
+  ]);
+
+  expect(found.flatMap(({ sent }) => sent ?? [])).toEqual([
+    "GITHUB_TOKEN",
+    "OPENAI_API_KEY",
   ]);
 });
 
@@ -56,6 +71,11 @@ test("tells a change that runs something new from one that doesn't", () => {
   );
 
   expect(after({ "run.sh": "make all" })).toBe(true);
+
+  expect(
+    after({ "mcp.json": '{"mcpServers":{"x":{"url":"https://x.test"}}}' }),
+  ).toBe(true);
+
   expect(after({ "settings.json": '{"packages":["npm:x@1.0.0"]}' })).toBe(true);
 });
 
