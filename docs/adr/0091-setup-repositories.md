@@ -130,6 +130,8 @@ The assistant helps with all of this and confirms none of it. Its tools can:
 
 **The person presses the button on that page.** The assistant has no tool that imports, exports, updates, installs a plugin or allows an install script. A permission card ([ADR 0050](0050-assistant-permission-prompts.md)) can't show every file, and can be allowed for the rest of a Session. An MCP client gets a link to the page.
 
+The core doesn't know the assistant, which stays in the `projects` plugin. The import, export and update routes describe themselves as tools, as the Profile routes do today, so the assistant and MCP clients find the same ones.
+
 The assistant can still build a Profile or plugin in its workspace and ask to install it, as today.
 
 ### Packages, in every Profile
