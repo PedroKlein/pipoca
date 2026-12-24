@@ -56,6 +56,7 @@ export type {
   RunsCode,
   Setup,
   SetupFile,
+  SetupPlugin,
   SetupProfile,
 } from "./setups";
 export { type DiffLine, diffSteps, lineDiff } from "./line-diff";

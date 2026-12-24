@@ -1,6 +1,6 @@
 import { type TObject, type TProperties, Type } from "typebox";
 import { environmentRelays, privateHosts } from "./reach";
-import { importSetup, setup } from "./setups";
+import { importSetup, pluginAt, pluginContents, setup } from "./setups";
 import {
   newerVersion,
   takeNewer,
@@ -850,6 +850,29 @@ export const routes = {
     response: Type.Array(profile),
     status: 201,
     changes: ["profiles"],
+    long: true,
+  },
+  // A plugin's files, to look at before an admin installs it.
+  "setups.plugin": {
+    method: "GET",
+    path: "/api/setups/plugins",
+    auth: "person",
+    query: Type.Object({
+      url: Type.String(),
+      path: Type.Optional(Type.String()),
+      commit: Type.Optional(Type.String()),
+    }),
+    response: pluginContents,
+    long: true,
+  },
+  "setups.plugin.install": {
+    method: "POST",
+    path: "/api/setups/plugins",
+    auth: "admin",
+    body: pluginAt,
+    response: pluginInfo,
+    status: 201,
+    changes: ["plugins"],
     long: true,
   },
   // An export someone downloaded, which the server keeps for a while under

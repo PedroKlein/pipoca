@@ -56,7 +56,7 @@ export const declaredCheck = Type.Object({
 
 export type DeclaredCheck = Wire<typeof declaredCheck>;
 
-const pluginPart = Type.Enum(["server", "session", "web"]);
+export const pluginPart = Type.Enum(["server", "session", "web"]);
 
 // A plugin as its definition, or before an installed one runs, its folder
 // says (ADR 0069).
@@ -103,10 +103,14 @@ export const pluginInfo = Type.Object({
   provides: Type.Optional(strings),
   // Where the shell loads an installed plugin's web part from.
   webPart: Type.Optional(Type.String()),
-  // The git repository or tarball it was installed from, and the commit or
-  // SHA-256 of the version fetched.
+  // The git repository or tarball it was installed from, its folder there when
+  // not at the top, and the commit or SHA-256 of the version fetched.
   installedFrom: Type.Optional(
-    Type.Object({ url: Type.String(), pinned: Type.String() }),
+    Type.Object({
+      url: Type.String(),
+      path: Type.Optional(Type.String()),
+      pinned: Type.String(),
+    }),
   ),
   // A newer version was fetched, which runs when the server restarts.
   updated: Type.Optional(Type.Boolean()),

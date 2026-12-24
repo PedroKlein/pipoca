@@ -151,7 +151,7 @@ export function PluginCard({
         <p className="break-all font-mono text-mono-sm text-fg-dim">
           {plugin.installedFrom === undefined
             ? "written in place"
-            : `${plugin.installedFrom.url} at ${shortPin(plugin.installedFrom.pinned)}`}
+            : `${plugin.installedFrom.url}${plugin.installedFrom.path === undefined ? "" : `, ${plugin.installedFrom.path},`} at ${shortPin(plugin.installedFrom.pinned)}`}
         </p>
       )}
       <div className="mt-auto flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-fg-dim">

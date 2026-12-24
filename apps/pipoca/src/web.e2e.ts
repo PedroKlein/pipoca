@@ -3868,6 +3868,74 @@ test("shows what a setup holds and what in it runs code, then brings only what i
   }
 }, 30_000);
 
+test("an admin installs a plugin a setup uses, and others get a note to send", async () => {
+  await page.goto(server.url.href);
+  await openSettings("Import");
+
+  await chooseSetup({
+    "pipoca.json": JSON.stringify({
+      plugins: [{ path: "plugins/review-board" }],
+    }),
+    "plugins/review-board/package.json": JSON.stringify({
+      description: "A page that shows open reviews.",
+      pipoca: { id: "review-board", entry: "src/plugin.ts" },
+    }),
+    "plugins/review-board/src/plugin.ts": "export const plugin = 1;",
+    "plugins/review-board/web/index.tsx": "export const web = 1;",
+  });
+
+  const row = page
+    .getByRole("list", { name: "Pipoca plugins in the setup" })
+    .getByRole("listitem");
+
+  await row
+    .getByText(
+      "A page that shows open reviews. In this repository, plugins/review-board. Has a web part.",
+    )
+    .waitFor();
+
+  await row.getByText("Runs with full server access").waitFor();
+  await row.getByRole("button", { name: "See files of review-board" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "review-board" });
+
+  await dialog.getByText("src/plugin.ts", { exact: true }).click();
+  await dialog.getByText("export const plugin = 1;").waitFor();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await row.getByRole("button", { name: "Install review-board" }).click();
+  await row.getByText("Installed", { exact: true }).waitFor();
+
+  await page.route("**/api/auth", async (route) => {
+    const status = (await (await route.fetch()).json()) as {
+      readonly user: object;
+    };
+
+    await route.fulfill({
+      json: { ...status, user: { ...status.user, admin: false } },
+    });
+  });
+
+  try {
+    await page.reload();
+
+    await chooseSetup({
+      "pipoca.json": JSON.stringify({
+        plugins: [{ url: "https://git.example.com/acme/digest.git" }],
+      }),
+    });
+
+    await row.getByText("Needs an admin").waitFor();
+
+    await row
+      .getByRole("button", { name: "Copy a note for an admin" })
+      .waitFor();
+
+    expect(await row.getByRole("button", { name: /^Install/ }).count()).toBe(0);
+  } finally {
+    await page.unroute("**/api/auth");
+  }
+}, 30_000);
+
 test("shows why an Environment's last runner pod failed", async () => {
   await page.route("**/api/ext/kubernetes/environments/*", async (route) =>
     route.fulfill({

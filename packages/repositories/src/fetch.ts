@@ -99,6 +99,7 @@ export async function withClone<T>(
 export async function fetchSnapshot(
   url: string,
   into: string,
+  options: CloneOptions = {},
 ): Promise<string> {
   const parsed = trusted(url, true);
 
@@ -108,7 +109,7 @@ export async function fetchSnapshot(
     pinned = await fromTarball(parsed, into);
   } else {
     await mkdir(into);
-    pinned = await fetchGit(parsed, into);
+    pinned = await fetchGit(parsed, into, options);
     await rm(join(into, ".git"), { recursive: true, force: true });
   }
 
@@ -234,7 +235,7 @@ async function asked<T>(
 
 // A link could point the server's own writes and reads at any file it can
 // reach.
-async function refuseLinks(folder: string): Promise<void> {
+export async function refuseLinks(folder: string): Promise<void> {
   const entries = await readdir(folder, {
     recursive: true,
     withFileTypes: true,

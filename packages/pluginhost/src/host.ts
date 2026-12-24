@@ -148,10 +148,17 @@ export interface PluginHost {
     on: boolean,
     digest?: string,
   ) => Promise<PluginInfo | string | undefined>;
-  // Installs a plugin from a git repository or a tarball, turned off.
-  readonly install: (url: string) => Promise<PluginInfo | string>;
-  // Fetches an installed plugin's newest version for the next start.
-  readonly update: (name: string) => Promise<PluginInfo | string | undefined>;
+  // Installs a plugin, turned off: from a git repository or a tarball by its
+  // URL, or from a folder already fetched.
+  readonly install: (
+    from: string | FetchedPlugin,
+  ) => Promise<PluginInfo | string>;
+  // Fetches an installed plugin's newest version for the next start, with
+  // what git signs in with when the person has a login there.
+  readonly update: (
+    name: string,
+    credentials?: Readonly<Record<string, string>>,
+  ) => Promise<PluginInfo | string | undefined>;
   // Removes an installed plugin that isn't running.
   readonly remove: (name: string) => Promise<boolean | string>;
   // The files of an in-place plugin, which a meta-session writes and builds
@@ -1373,7 +1380,7 @@ export function startPlugins(
 
         return turned(found, on);
       }),
-    install: async (url) => {
+    install: async (from) => {
       if (deps.installed === undefined) {
         return "this server has no plugins folder";
       }
@@ -1384,7 +1391,7 @@ export function startPlugins(
           source,
           digest,
         } = await deps.installed.install(
-          url,
+          from,
           (id) => manifest(id) !== undefined,
         );
 
@@ -1406,7 +1413,7 @@ export function startPlugins(
         return messageOf(error);
       }
     },
-    update: async (name) => {
+    update: async (name, credentials) => {
       const found = manifest(name);
       if (found === undefined) {
         return undefined;
@@ -1417,7 +1424,7 @@ export function startPlugins(
       }
 
       try {
-        const fetched = await deps.installed.update(name);
+        const fetched = await deps.installed.update(name, credentials);
 
         if (fetched === undefined) {
           return info(found);
@@ -1802,6 +1809,22 @@ export function startPlugins(
   };
 }
 
+// Where an installed plugin came from: its URL, its folder there when not at
+// the top, and the exact version, a git commit or a tarball's SHA-256
+// (ADRs 0022 and 0091).
+export interface PluginSource {
+  readonly url: string;
+  readonly path?: string;
+  readonly pinned: string;
+}
+
+// A plugin's files in a folder the caller removes. One with no source counts
+// as put there by hand.
+export interface FetchedPlugin {
+  readonly folder: string;
+  readonly source?: PluginSource;
+}
+
 interface InstalledPlugins {
   readonly plugins: readonly {
     readonly manifest: PluginManifest;
@@ -1809,15 +1832,16 @@ interface InstalledPlugins {
     readonly web?: string;
     readonly session?: { readonly path: string; readonly hash: string };
     readonly error?: string;
-    readonly source?: { readonly url: string; readonly pinned: string };
+    readonly source?: PluginSource;
     readonly digest?: string;
   }[];
   readonly install: (
-    url: string,
+    from: string | FetchedPlugin,
     taken: (id: string) => boolean,
   ) => Promise<InstalledPlugins["plugins"][number]>;
   readonly update: (
     id: string,
+    credentials?: Readonly<Record<string, string>>,
   ) => Promise<InstalledPlugins["plugins"][number] | undefined>;
   // The version a plugin's URL points at now, when it can tell.
   readonly latest: (url: string) => Promise<string | undefined>;

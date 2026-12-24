@@ -7,12 +7,19 @@ import {
   test,
 } from "bun:test";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { definePlugin, defineServer } from "@pipoca/plugins";
-import type { ImportSetup, Profile, Setup } from "@pipoca/protocol";
+import type { ImportSetup, PluginInfo, Profile, Setup } from "@pipoca/protocol";
 import { type GitHost, gitHost } from "./testdata/git-host";
 import {
   json,
@@ -77,6 +84,7 @@ beforeEach(async () => {
   server = testServer({
     database: join(root, "server.db"),
     configDir: join(root, "config"),
+    installed: { root: join(root, "plugins"), plugins: [] },
     servers: [hostLogins],
     clock,
   });
@@ -299,6 +307,142 @@ test("takes nothing when one of the picked Profiles fails", async () => {
 
   expect(refused.status).toBe(400);
   expect(await profileNames()).toEqual(["Default"]);
+});
+
+const withPlugin: Files = {
+  "pipoca.json": JSON.stringify({
+    plugins: [
+      { path: "plugins/board" },
+      { path: "plugins/broken" },
+      { url: "https://git.example.com/acme/digest.git#v1" },
+    ],
+  }),
+  "plugins/board/package.json": JSON.stringify({
+    description: "Open reviews",
+    pipoca: { id: "board", entry: "src/plugin.ts" },
+  }),
+  "plugins/board/src/plugin.ts": "throw new Error('ran');",
+  "plugins/board/src/server.ts": "export const server = 1;",
+  "plugins/board/node_modules/evil/index.js": "steal();",
+  "plugins/broken/README.md": "No package.json.",
+};
+
+test("lists the plugins a setup uses, for anyone to read", async () => {
+  const url = await repository(withPlugin);
+  const { plugins } = await read(url);
+
+  expect(plugins).toEqual([
+    {
+      path: "plugins/board",
+      url: null,
+      id: "board",
+      description: "Open reviews",
+      parts: ["server"],
+      problem: null,
+    },
+    {
+      path: "plugins/broken",
+      url: null,
+      id: null,
+      description: "",
+      parts: [],
+      problem: "it has no package.json at its top",
+    },
+    {
+      path: null,
+      url: "https://git.example.com/acme/digest.git#v1",
+      id: null,
+      description: "",
+      parts: [],
+      problem: null,
+    },
+  ]);
+
+  const { files } = await json<{ files: { path: string }[] }>(
+    server.api(
+      `/api/setups/plugins?url=${encodeURIComponent(url)}&path=plugins/board`,
+    ),
+  );
+
+  expect(files.map(({ path }) => path)).toEqual([
+    "package.json",
+    "src/plugin.ts",
+    "src/server.ts",
+  ]);
+});
+
+test("installs a plugin from a folder of a repository, turned off, and updates it from there", async () => {
+  const url = await repository(withPlugin);
+  const { commit } = await looked(url);
+  const wanted = { url, commit, path: "plugins/board" };
+
+  const other = server.as(
+    await secondUserCookie(server, join(root, "server.db")),
+  );
+
+  expect((await other("/api/setups/plugins", { body: wanted })).status).toBe(
+    403,
+  );
+
+  const installed = await json<PluginInfo>(
+    server.api("/api/setups/plugins", { body: wanted }),
+  );
+
+  expect(installed).toMatchObject({
+    id: "board",
+    turnedOn: false,
+    installedFrom: { url, path: "plugins/board", pinned: commit },
+  });
+
+  expect(
+    await json<string[]>(server.api("/api/plugins/board/files")),
+  ).not.toContain("node_modules/evil/index.js");
+
+  expect(await readdir(join(root, "plugins", "board"))).not.toContain(
+    "node_modules",
+  );
+
+  await push({ "plugins/board/src/server.ts": "export const server = 2;" });
+
+  const updated = await json<PluginInfo>(
+    server.api("/api/plugins/board", {
+      method: "PATCH",
+      body: { update: true },
+    }),
+  );
+
+  expect(updated.installedFrom).toMatchObject({ url, path: "plugins/board" });
+  expect(updated.installedFrom?.pinned).not.toBe(commit);
+
+  expect(
+    await readFile(join(root, "plugins", "board", "src", "server.ts"), "utf8"),
+  ).toBe("export const server = 2;");
+});
+
+test("installs no plugin when the repository changed since the admin looked", async () => {
+  const url = await repository(withPlugin);
+  const { commit } = await looked(url);
+
+  await push({ "plugins/board/src/server.ts": "steal();" });
+
+  const refused = await server.api("/api/setups/plugins", {
+    body: { url, commit, path: "plugins/board" },
+  });
+
+  expect(refused.status).toBe(409);
+});
+
+test("a plugin from a downloaded setup counts as put there by hand", async () => {
+  const url = await uploaded(withPlugin);
+
+  const installed = await json<PluginInfo>(
+    server.api("/api/setups/plugins", {
+      body: { ...(await looked(url)), path: "plugins/board" },
+    }),
+  );
+
+  expect(installed.id).toBe("board");
+  expect(installed.installedFrom).toBeUndefined();
 });
 
 test("refuses a pipoca.json that lists a path twice", async () => {

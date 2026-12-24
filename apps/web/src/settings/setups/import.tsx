@@ -37,6 +37,7 @@ import { href, navigate, scopedHref } from "../../router";
 import { renderMarkdown } from "../../session/chat/render-markdown";
 import { holds } from "../../setup/pi-setup";
 import { pickedOf } from "../../setup/profile-import";
+import { repositoryName, SetupPlugins } from "./plugins";
 import { NothingListed } from "../profiles/nothing-listed";
 import { nameOf } from "../profiles/packages";
 
@@ -214,7 +215,7 @@ function Review({
 
   const [reading, setReading] = useState<Reading>();
 
-  const { profiles, commit, readme } = setup;
+  const { profiles, plugins, commit, readme } = setup;
   const coming = withThoseUnder(profiles, picked);
   const intro = introOf(readme ?? "");
 
@@ -266,11 +267,12 @@ function Review({
           </Button>
         )}
       </Card>
-      {profiles.length === 0 ? (
+      {profiles.length + plugins.length === 0 && (
         <div className="mt-6">
           <NothingListed found={setup.found} />
         </div>
-      ) : (
+      )}
+      {profiles.length > 0 && (
         <Section
           title={team ? "Team Profiles" : "Profiles"}
           description={
@@ -346,6 +348,16 @@ function Review({
             </Button>
           </div>
         </>
+      )}
+      {plugins.length > 0 && (
+        <SetupPlugins
+          plugins={plugins}
+          url={url}
+          commit={commit}
+          onRead={(title, files) => {
+            setReading({ title, files });
+          }}
+        />
       )}
       <Dialog
         open={reading !== undefined}
@@ -680,16 +692,6 @@ async function summariesOf({
       ),
     ),
   );
-}
-
-function repositoryName(url: string): string {
-  return url
-    .replace(/#.*$/, "")
-    .replace(/\/+$/, "")
-    .replace(/\.git$/, "")
-    .split(/[/:]/)
-    .slice(-2)
-    .join("/");
 }
 
 function versionRead(url: string, commit: string): string {
