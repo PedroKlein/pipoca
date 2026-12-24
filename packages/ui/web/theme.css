@@ -111,14 +111,14 @@
   --accent-tint: rgb(26 23 18 / 0.08);
   --focus-ring: rgb(26 23 18 / 0.1);
   --border-focus: #8a8273;
-  --status-working: #086a78;
-  --status-waiting: #9a5800;
-  --status-done: #17784b;
-  --status-failed: #c42f2b;
-  --status-working-tint: rgb(8 106 120 / 0.1);
-  --status-waiting-tint: rgb(154 88 0 / 0.1);
-  --status-done-tint: rgb(23 120 75 / 0.1);
-  --status-failed-tint: rgb(196 47 43 / 0.08);
+  --status-working: #07626f;
+  --status-waiting: #8a4f00;
+  --status-done: #14683f;
+  --status-failed: #b02823;
+  --status-working-tint: rgb(7 98 111 / 0.1);
+  --status-waiting-tint: rgb(138 79 0 / 0.1);
+  --status-done-tint: rgb(20 104 63 / 0.1);
+  --status-failed-tint: rgb(176 40 35 / 0.08);
   --term-bg: #fdfbf6;
   --term-fg: #1a1712;
   --card-shadow:

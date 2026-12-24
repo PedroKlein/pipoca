@@ -145,7 +145,7 @@ export function AreaLayout({
           top={menuTop}
         />
       )}
-      <div
+      <main
         className={cn(
           "min-h-0 min-w-0 flex-1",
           fill ? "flex flex-col" : "overflow-y-auto",
@@ -162,7 +162,7 @@ export function AreaLayout({
           </a>
         )}
         {children}
-      </div>
+      </main>
     </div>
   );
 }

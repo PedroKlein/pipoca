@@ -1,5 +1,12 @@
 import { execFile } from "node:child_process";
-import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
+import {
+  copyFile,
+  mkdtemp,
+  readFile,
+  rm,
+  stat as fileStat,
+  utimes,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -193,7 +200,7 @@ async function snapshot(cwd: string): Promise<string | undefined> {
   const copy = join(folder, "index");
 
   try {
-    await copyFile(resolve(cwd, index.trim()), copy).catch(() => undefined);
+    await copyIndex(resolve(cwd, index.trim()), copy).catch(() => undefined);
 
     const env = { GIT_INDEX_FILE: copy };
     if ((await git(cwd, ["add", "--all"], env)) === undefined) {
@@ -204,6 +211,15 @@ async function snapshot(cwd: string): Promise<string | undefined> {
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
+}
+
+// Git rereads a file that changed as late as its index did, so the copy keeps
+// the index's time. Otherwise a quick edit of the same size is missed.
+async function copyIndex(from: string, to: string): Promise<void> {
+  const { atime, mtime } = await fileStat(from);
+
+  await copyFile(from, to);
+  await utimes(to, atime, mtime);
 }
 
 async function changes(

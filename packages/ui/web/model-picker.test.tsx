@@ -64,7 +64,7 @@ function names(page: HTMLElement): readonly string[] {
 test("lists one provider at a time beside a rail of providers with their counts", () => {
   const page = picker({ selected: "google/gemini-2.5-pro" });
 
-  click(byRole(page, "button", "Model"));
+  click(byRole(page, "button", "Model: Pick"));
 
   expect(names(page)).toEqual(["Gemini 2.5 Pro"]);
   expect(page.textContent).toContain("1M");
@@ -86,7 +86,7 @@ test("lists one provider at a time beside a rail of providers with their counts"
 test("shows a model that failed recently as unavailable, with why", () => {
   const page = picker({ selected: "sap-ai-core/gpt-6.1" });
 
-  click(byRole(page, "button", "Model"));
+  click(byRole(page, "button", "Model: Pick"));
 
   expect(byRole(page, "option", "GPT-6.1").textContent).toContain(
     "gpt-6.1 · last failed: deployment not found",
@@ -101,7 +101,7 @@ test("a search covers every provider, and “reasoning” finds the models that 
   const picked: string[] = [];
   const page = picker({ onPick: (value) => picked.push(value) });
 
-  click(byRole(page, "button", "Model"));
+  click(byRole(page, "button", "Model: Pick"));
 
   const search = byRole(page, "combobox", "Model");
   type(search, "reasoning");
@@ -123,7 +123,7 @@ test("stars a model, and Favorites and Recent list the person's own", () => {
     onStar: (value, star) => starred.push([value, star]),
   });
 
-  click(byRole(page, "button", "Model"));
+  click(byRole(page, "button", "Model: Pick"));
 
   expect(names(page)).toEqual(["Gemini 2.5 Pro"]);
 
@@ -156,7 +156,7 @@ test("hides models from the person's own pickers, except the one in use", () => 
     onHide: (hidden) => hid.push(hidden),
   });
 
-  click(byRole(page, "button", "Model"));
+  click(byRole(page, "button", "Model: Pick"));
 
   expect(names(page)).toEqual(["Claude Sonnet 4.6"]);
 
@@ -184,7 +184,7 @@ test("offers no model and a typed provider/id when asked to", () => {
     onPick: (value) => picked.push(value),
   });
 
-  click(byRole(page, "button", "Model"));
+  click(byRole(page, "button", "Model: Pick"));
 
   expect(names(page)[0]).toBe("Environment default");
 
@@ -209,7 +209,7 @@ test("names the reasoning levels and keeps the login link for those who may log 
     },
   });
 
-  click(byRole(page, "button", "Model"));
+  click(byRole(page, "button", "Model: Pick"));
   click(byRole(page, "button", "high"));
   click(byRole(page, "button", "Log in to a provider…"));
 
@@ -220,7 +220,7 @@ test("names the reasoning levels and keeps the login link for those who may log 
 test("finds a model by its provider/id", () => {
   const page = picker();
 
-  click(byRole(page, "button", "Model"));
+  click(byRole(page, "button", "Model: Pick"));
   type(byRole(page, "combobox", "Model"), "google/gemini");
 
   expect(names(page)).toEqual(["Gemini 2.5 Pro"]);
