@@ -120,7 +120,7 @@ export function SignInPage({
           onSubmit={submit}
           className={cn(raisedCardClass, "flex flex-col gap-4 p-6")}
         >
-          <Field label="Name">
+          <Field label="Username">
             <TextInput name="name" required autoComplete="username" />
           </Field>
           <Field label="Password">

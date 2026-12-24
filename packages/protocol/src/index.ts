@@ -66,7 +66,7 @@ export {
   repositoryHost,
 } from "./reach";
 export { ArchiveTooBig, unzipped } from "./archive";
-export { type ErrorCode, errorText } from "./errors";
+export { type ErrorCode, errorText, unreachableText } from "./errors";
 export {
   type Answer,
   browserCommand,

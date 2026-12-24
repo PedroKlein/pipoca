@@ -1,4 +1,4 @@
-import { errorText, piTerminal } from "@pipoca/protocol";
+import { errorText, piTerminal, unreachableText } from "@pipoca/protocol";
 import {
   type EmbeddedSessionProps,
   hashParts,
@@ -78,7 +78,17 @@ export function SessionView({
       },
     });
 
-    return followEvents(sessionId, reader, (url) => new EventSource(url));
+    // Reached again, so a failure to reach the server is over.
+    const open = (): void => {
+      reader.open();
+      setProblem((now) => (now === unreachableText ? undefined : now));
+    };
+
+    return followEvents(
+      sessionId,
+      { ...reader, open },
+      (url) => new EventSource(url),
+    );
   }, [sessionId, channel]);
 
   const { session } = feed;

@@ -349,7 +349,7 @@ test("the list shows each routine's place, chain, schedule, last run and action,
       (cell) => cell.textContent,
     ),
   ).toEqual([
-    "Triage new issuesacme/shop · feeds 1 routine · acts as pipoca-bot",
+    "Triage new issuesacme/shop · feeds 1 routine · acts as pipoca-botDoneLabelled 9",
     "Every weekday at 08:00 Berlin",
     new Date(view.nextAt).toLocaleString(undefined, {
       weekday: "short",
@@ -361,7 +361,7 @@ test("the list shows each routine's place, chain, schedule, last run and action,
   ]);
 
   expect(rows()[1]?.textContent).toBe(
-    "Deploy smoke testa SessionA signed POST to its webhookon webhookPausedPaused by youResume",
+    "Deploy smoke testa SessionPausedPaused by youA signed POST to its webhookon webhookPausedPaused by youResume",
   );
 
   await act(async () => {

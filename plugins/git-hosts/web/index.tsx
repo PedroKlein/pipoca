@@ -116,7 +116,19 @@ function Accounts(): ReactElement | null {
           {value.hosts.length === 0 && (
             <Row
               title="No hosts yet"
-              description="An admin adds the hosts people can connect."
+              description={
+                value.admin ? (
+                  <>
+                    Add one in{" "}
+                    <a href="#settings/git-hosts" className="text-fg underline">
+                      Git hosts
+                    </a>
+                    .
+                  </>
+                ) : (
+                  "An admin adds the hosts people can connect."
+                )
+              }
             />
           )}
           {value.hosts.map((host) => (
