@@ -75,5 +75,18 @@ export interface SnapshotChange {
   readonly change: "new" | "changed" | "deleted";
 }
 
+// Where a snapshot says the files beside the checkouts are.
+export const looseFiles = "*";
+
+const placeNames: Readonly<Record<string, string>> = {
+  ".": "The repository",
+  [looseFiles]: "The workspace",
+};
+
+// What people call the checkout or place a snapshot is of.
+export function placeName(checkout: string): string {
+  return placeNames[checkout] ?? checkout;
+}
+
 // How many of a snapshot's changed files people see by name.
 export const shownChanges = 50;

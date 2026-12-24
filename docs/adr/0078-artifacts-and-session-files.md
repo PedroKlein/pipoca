@@ -54,6 +54,7 @@ It replaces the Project library. The library's tables and tools go.
 ### Unfinished work on Kubernetes pods
 
 - At the end of each turn and before a pod exits, the runner saves a snapshot of each repository checkout: changed and new files git doesn't have yet, leaving out what `.gitignore` excludes. The latest snapshot per Session is kept as a blob.
+- Amended 2026-12-24: what lies in the workspace beside the checkouts, or everything in it when there are none, is kept too, as an archive without `node_modules` folders.
 - The next pod clones the Session's branch and puts the snapshot back. Ignored folders like `node_modules` are rebuilt.
 - A snapshot over the limit is skipped, and the Session says so. Laptop, VM and Docker workspaces already stay on the host and get no snapshots.
 - `workspace: "pod"` stays the default. `workspace: "claim"` stays for templates that want a disk per Session.

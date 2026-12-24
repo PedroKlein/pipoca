@@ -19,6 +19,8 @@ import {
   shownChanges,
   uploadNotice,
   type UploadNoticeData,
+  looseFiles,
+  placeName,
 } from "./files";
 
 interface Row {
@@ -569,7 +571,7 @@ export const server = defineServer(
 
         for (const { checkout, size } of body.skipped) {
           sessions.send(sessionId, {
-            text: `The unfinished work in ${checkout === "." ? "the repository" : checkout} is ${bytes(size)}, more than the ${bytes(limit)} kept when a pod exits. Commit and push it so the next pod has it.`,
+            text: `${placeName(checkout)} has ${bytes(size)} of unfinished work, more than the ${bytes(limit)} kept when a pod exits. ${checkout === looseFiles ? "Save what matters in outputs/ so it isn't lost." : "Commit and push it so the next pod has it."}`,
             turn: false,
             dedupe: `snapshot:${checkout}`,
           });
