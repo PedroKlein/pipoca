@@ -268,7 +268,7 @@ const repositorySource = Type.Object({
 
 export type RepositorySource = Wire<typeof repositorySource>;
 
-const fileChange = Type.Object({
+export const fileChange = Type.Object({
   path: Type.String(),
   before: nullable(Type.String()),
   after: nullable(Type.String()),

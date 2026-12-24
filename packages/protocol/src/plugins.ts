@@ -1,3 +1,4 @@
+import { fileChange } from "./browser";
 import { Type } from "typebox";
 import { anyMap, strings, type Wire } from "./wire";
 
@@ -173,11 +174,23 @@ export const pluginConfig = Type.Object({
   lockedIn: Type.Optional(Type.String()),
 });
 
+// What an installed plugin's source holds now, next to what is here. No files
+// when nothing changed.
+export const pluginNewer = Type.Object({
+  version: Type.String(),
+  // The parts the newer version adds, which run somewhere new.
+  adds: Type.Array(pluginPart),
+  files: Type.Array(fileChange),
+});
+
+export type PluginNewer = Wire<typeof pluginNewer>;
+
 export const pluginUpdate = Type.Object({
   // Only an installed plugin can be updated here.
   enabled: Type.Optional(Type.Boolean()),
   digest: Type.Optional(Type.String()),
-  update: Type.Optional(Type.Boolean()),
+  // The version to update to, as the person saw it.
+  update: Type.Optional(Type.String()),
   teamWork: Type.Optional(Type.Boolean()),
 });
 

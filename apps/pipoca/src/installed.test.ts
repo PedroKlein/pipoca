@@ -20,7 +20,12 @@ import {
   fauxText,
 } from "@earendil-works/pi-ai";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import type { PluginInfo, Session, SessionEvent } from "@pipoca/protocol";
+import type {
+  PluginInfo,
+  PluginNewer,
+  Session,
+  SessionEvent,
+} from "@pipoca/protocol";
 import { installedTurnedOn } from "./config";
 import { installedPlugins } from "./installed";
 import { latestCommit } from "@pipoca/repositories";
@@ -724,6 +729,19 @@ async function install(url: string): Promise<Response> {
   return server.api("/api/plugins", { body: { url } });
 }
 
+async function newer(): Promise<PluginNewer> {
+  return (
+    await server.api("/api/plugins/hello/newer")
+  ).json() as Promise<PluginNewer>;
+}
+
+async function updateHello(): Promise<Response> {
+  return server.api("/api/plugins/hello", {
+    method: "PATCH",
+    body: { update: (await newer()).version },
+  });
+}
+
 test("installs a plugin from a git repository turned off, pinned to its commit", async () => {
   const url = await gitPlugin("hello");
 
@@ -843,12 +861,7 @@ test("updates a plugin to its repository's newest commit for the next start", as
 
   await start();
 
-  const same = await server.api("/api/plugins/hello", {
-    method: "PATCH",
-    body: { update: true },
-  });
-
-  expect(await same.json()).not.toHaveProperty("updated");
+  expect((await newer()).files).toEqual([]);
 
   await writeServer(
     folder,
@@ -857,10 +870,18 @@ test("updates a plugin to its repository's newest commit for the next start", as
 
   const newest = await commit(folder);
 
-  const updated = await server.api("/api/plugins/hello", {
-    method: "PATCH",
-    body: { update: true },
+  expect(await newer()).toMatchObject({
+    version: newest,
+    adds: [],
+    files: expect.arrayContaining([
+      expect.objectContaining({
+        path: "src/server.ts",
+        after: expect.stringContaining("hi again") as string,
+      }),
+    ]) as unknown,
   });
+
+  const updated = await updateHello();
 
   expect(await updated.json()).toMatchObject({
     state: "on",
@@ -894,12 +915,32 @@ test("offers an update once the plugin's repository moves past it, and stops onc
 
   expect(await listed("hello")).toMatchObject({ updateAvailable: true });
 
-  await server.api("/api/plugins/hello", {
-    method: "PATCH",
-    body: { update: true },
-  });
+  await updateHello();
 
   expect(await listed("hello")).not.toHaveProperty("updateAvailable");
+});
+
+test("updates only to the version the admin looked at", async () => {
+  const url = await gitPlugin("hello");
+  const folder = join(root, "sources", "hello");
+
+  await start();
+  await install(url);
+
+  await writeFile(join(folder, "README.md"), "newer\n");
+  await commit(folder);
+  const { version } = await newer();
+
+  await writeFile(join(folder, "README.md"), "newest\n");
+  await commit(folder);
+
+  const refused = await server.api("/api/plugins/hello", {
+    method: "PATCH",
+    body: { update: version },
+  });
+
+  expect(refused.status).toBe(400);
+  expect(await exists(join(plugins, "hello", "README.md"))).toBe(false);
 });
 
 test("follows a tag to its commit when it checks for an update", async () => {
@@ -939,10 +980,7 @@ test("forgets why a plugin failed once an update replaces it", async () => {
 
   await commit(folder);
 
-  const updated = await server.api("/api/plugins/hello", {
-    method: "PATCH",
-    body: { update: true },
-  });
+  const updated = await updateHello();
 
   expect(await updated.json()).not.toHaveProperty("error");
   expect(await listed("hello")).toMatchObject({ state: "off", updated: true });
@@ -952,10 +990,7 @@ test("won't update a plugin put in the folder by hand", async () => {
   await writePlugin("hello");
   await start();
 
-  const refused = await server.api("/api/plugins/hello", {
-    method: "PATCH",
-    body: { update: true },
-  });
+  const refused = await server.api("/api/plugins/hello/newer");
 
   expect(refused.status).toBe(400);
 });
@@ -1066,10 +1101,9 @@ test("turns off an update that adds a part running somewhere new", async () => {
   await writeSession(folder);
   await commit(folder);
 
-  const updated = await server.api("/api/plugins/hello", {
-    method: "PATCH",
-    body: { update: true },
-  });
+  expect(await newer()).toMatchObject({ adds: ["session"] });
+
+  const updated = await updateHello();
 
   expect(await updated.json()).toMatchObject({ turnedOn: false });
 });

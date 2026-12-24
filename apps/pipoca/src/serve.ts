@@ -50,6 +50,7 @@ import {
 import {
   type InstalledPlugin,
   install,
+  newerThan,
   remove,
   reread,
   update,
@@ -516,7 +517,10 @@ export function serve(options: ServeOptions): {
       installed: {
         plugins: installed,
         install: async (from, taken) => install(folder.root, from, taken),
-        update: async (id, credentials) => update(folder.root, id, credentials),
+        newer: async (id, credentials) =>
+          newerThan(folder.root, id, credentials),
+        update: async (id, version, credentials) =>
+          update(folder.root, id, version, credentials),
         latest: latestCommit,
         remove: async (id) => remove(folder.root, id),
         reread: async (id) => reread(folder.root, id),

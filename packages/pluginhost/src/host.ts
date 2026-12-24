@@ -54,6 +54,7 @@ import type {
   Owner,
   PluginInfo,
   PluginManifest,
+  PluginNewer,
   RegisteredProvider,
   RunnersFrom,
   Session,
@@ -153,10 +154,16 @@ export interface PluginHost {
   readonly install: (
     from: string | FetchedPlugin,
   ) => Promise<PluginInfo | string>;
-  // Fetches an installed plugin's newest version for the next start, with
-  // what git signs in with when the person has a login there.
+  // What an installed plugin's source holds now, with what git signs in with
+  // when the person has a login there.
+  readonly newer: (
+    name: string,
+    credentials?: Readonly<Record<string, string>>,
+  ) => Promise<PluginNewer | string | undefined>;
+  // Puts that version in place for the next start, and no other.
   readonly update: (
     name: string,
+    version: string,
     credentials?: Readonly<Record<string, string>>,
   ) => Promise<PluginInfo | string | undefined>;
   // Removes an installed plugin that isn't running.
@@ -1285,6 +1292,28 @@ export function startPlugins(
       : { ...base, state: "off" };
   };
 
+  // A commit can leave a plugin that is one folder of its repository as it
+  // was, so only its files say whether there is an update.
+  const compared = async (
+    id: string,
+    credentials?: Readonly<Record<string, string>>,
+  ): Promise<PluginNewer | undefined> => {
+    const found = await deps.installed?.newer(id, credentials);
+    const source = sources.get(id);
+
+    if (found?.files.length === 0) {
+      newer.delete(id);
+
+      if (source !== undefined) {
+        sources.set(id, { ...source, pinned: found.version });
+      }
+    } else if (found !== undefined) {
+      newer.add(id);
+    }
+
+    return found;
+  };
+
   return {
     names: running,
     extRoutes: () => extRoutes,
@@ -1300,10 +1329,10 @@ export function startPlugins(
         try {
           const found = await latest(url);
 
-          if (found !== undefined && found !== pinned) {
-            newer.add(id);
-          } else {
+          if (found === undefined || found === pinned) {
             newer.delete(id);
+          } else {
+            await compared(id);
           }
         } catch (error) {
           deps.log("plugin update check failed", {
@@ -1413,7 +1442,22 @@ export function startPlugins(
         return messageOf(error);
       }
     },
-    update: async (name, credentials) => {
+    newer: async (name, credentials) => {
+      if (manifest(name) === undefined) {
+        return undefined;
+      }
+
+      if (deps.installed === undefined || !installedIds.has(name)) {
+        return "only an installed plugin can update";
+      }
+
+      try {
+        return await compared(name, credentials);
+      } catch (error) {
+        return messageOf(error);
+      }
+    },
+    update: async (name, version, credentials) => {
       const found = manifest(name);
       if (found === undefined) {
         return undefined;
@@ -1424,11 +1468,7 @@ export function startPlugins(
       }
 
       try {
-        const fetched = await deps.installed.update(name, credentials);
-
-        if (fetched === undefined) {
-          return info(found);
-        }
+        const fetched = await deps.installed.update(name, version, credentials);
 
         manifests = manifests.map((each) =>
           each.id === name ? fetched.manifest : each,
@@ -1839,10 +1879,15 @@ interface InstalledPlugins {
     from: string | FetchedPlugin,
     taken: (id: string) => boolean,
   ) => Promise<InstalledPlugins["plugins"][number]>;
-  readonly update: (
+  readonly newer: (
     id: string,
     credentials?: Readonly<Record<string, string>>,
-  ) => Promise<InstalledPlugins["plugins"][number] | undefined>;
+  ) => Promise<PluginNewer>;
+  readonly update: (
+    id: string,
+    version: string,
+    credentials?: Readonly<Record<string, string>>,
+  ) => Promise<InstalledPlugins["plugins"][number]>;
   // The version a plugin's URL points at now, when it can tell.
   readonly latest: (url: string) => Promise<string | undefined>;
   readonly remove: (id: string) => Promise<void>;

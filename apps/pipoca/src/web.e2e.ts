@@ -1,3 +1,4 @@
+import { $ } from "bun";
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -3934,6 +3935,65 @@ test("an admin installs a plugin a setup uses, and others get a note to send", a
     expect(await row.getByRole("button", { name: /^Install/ }).count()).toBe(0);
   } finally {
     await page.unroute("**/api/auth");
+  }
+}, 30_000);
+
+test("shows what a plugin's update changes before taking it", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "pipoca-dated-"));
+
+  const commit = async (text: string): Promise<void> => {
+    await Bun.write(join(folder, "plugin.ts"), text);
+    await $`git -C ${folder} add -A`.quiet();
+
+    await $`git -C ${folder} -c user.name=T -c user.email=t@t -c commit.gpgsign=false commit -qm change`.quiet();
+  };
+
+  try {
+    await $`git init -q ${folder}`.quiet();
+
+    await Bun.write(
+      join(folder, "package.json"),
+      JSON.stringify({ pipoca: { id: "dated", entry: "plugin.ts" } }),
+    );
+
+    await commit("export const old = 1;\n");
+    await page.goto(server.url.href);
+    await openSettings("Plugins");
+    await page.getByRole("button", { name: "Install from git" }).click();
+
+    const form = page.getByRole("form", { name: "Install a plugin" });
+
+    await form.getByRole("textbox").fill(`file://${folder}`);
+    await form.getByRole("button", { name: "Install", exact: true }).click();
+
+    const card = page
+      .getByRole("list", { name: "Plugins" })
+      .getByRole("listitem", { name: "dated" });
+
+    await card.getByRole("button", { name: "Update" }).click();
+    await card.getByText("It already has the newest version.").waitFor();
+
+    await commit("export const newer = 2;\n");
+    await card.getByRole("button", { name: "Update" }).click();
+
+    const dialog = page.getByRole("dialog", { name: "Update dated?" });
+
+    await dialog.getByText("export const old = 1;").waitFor();
+    await dialog.getByText("export const newer = 2;").waitFor();
+    await dialog.getByRole("button", { name: "Update" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await card.getByText("Updated", { exact: true }).waitFor();
+
+    await card.getByRole("button", { name: "Remove" }).click();
+
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Remove" })
+      .click();
+
+    await card.waitFor({ state: "detached" });
+  } finally {
+    await rm(folder, { recursive: true, force: true });
   }
 }, 30_000);
 
