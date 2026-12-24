@@ -1992,11 +1992,48 @@ test("home asks for a model when there is none, and keeps what was typed", async
   await page.unroute("**/api/environments");
 }, 20_000);
 
+test("an Environment says how many Sessions are open on it, whether or not Pi works in them", async () => {
+  await page.route("**/api/environments", async (route) => {
+    const real = (await (await route.fetch()).json()) as Environment[];
+
+    await route.fulfill({
+      json: real.map((each) => ({
+        ...each,
+        runners: each.runners.map((runner) => ({ ...runner, running: 2 })),
+      })),
+    });
+  });
+
+  await page.goto(server.url.href);
+  await openSettings("Environments");
+
+  await page
+    .getByRole("list", { name: "Your Environments" })
+    .getByText("2 Sessions open")
+    .waitFor();
+
+  await page.unroute("**/api/environments");
+});
+
 test("makes an Environment and shows its key once", async () => {
   await page.goto(server.url.href);
   await openSettings("Environments");
 
   await page.getByRole("button", { name: "New Environment" }).click();
+
+  await page
+    .getByText("Letters, digits, dots, dashes and underscores, no spaces.")
+    .waitFor();
+
+  await page.getByLabel("New Environment name").fill("Build box");
+  await page.getByRole("button", { name: "Create" }).click();
+
+  await page
+    .getByText(
+      "name takes letters, digits, dots, dashes and underscores, no spaces, up to 64",
+    )
+    .waitFor();
+
   await page.getByLabel("New Environment name").fill("builders");
   await page.getByRole("button", { name: "Create" }).click();
 

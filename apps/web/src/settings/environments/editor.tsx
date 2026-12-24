@@ -177,8 +177,8 @@ export function Editor({
             >
               <span className="text-label text-fg-dim">
                 {runner.capacity === null
-                  ? `${String(runner.running)} running`
-                  : `${String(runner.running)} of ${String(runner.capacity)} running`}
+                  ? `${String(runner.running)} open`
+                  : `${String(runner.running)} of ${String(runner.capacity)} open`}
               </span>
             </Row>
           ))}
