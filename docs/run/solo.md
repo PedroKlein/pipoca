@@ -7,6 +7,8 @@ sidebar:
 
 A solo install is a Pipoca server for one person, on their own machine ([ADR 0053](../adr/0053-ways-to-run-pipoca.md)). It has no other users, no People page, no setup link and no setup wizard: it opens on the home screen, which lists what is left to set up ([ADR 0089](../adr/0089-solo-first-run-and-home.md)).
 
+It is for a machine only you use. A browser keeps your sign-in for the whole machine and not for one port, so on one with other people's accounts, run a [team server](team.md) in a place of its own, where each person signs in.
+
 ## Install
 
 Install it with `curl -fsSL https://pipoca.dev/install.sh | sh`, with Homebrew (`brew install pedroklein/pipoca/pipoca`), or take the binary for your system from a [release](https://github.com/PedroKlein/pipoca/releases). The [desktop app](desktop-and-phone.md) does the same as this page without a terminal. Sessions that work in a folder or repository need `git` on the machine, and Home says so when it is missing.

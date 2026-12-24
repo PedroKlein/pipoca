@@ -65,6 +65,8 @@ With isolation **container**, each Session's Pi process runs in a container from
 
 The setup script then runs once in the image as root, and Sessions run in the image it leaves. Terminals open a shell in the Session's container.
 
+With either isolation, a Session can read the agent's data folder, which holds the agent's token and the workspaces of the other Sessions there. Treat everyone who can start Sessions on such a runner as trusted with all of them. For team work that some teammates shouldn't see, use [Kubernetes](../run/kubernetes.md) with one Session per pod.
+
 ## Runner pools
 
 Several agents can join one Environment's pool with its key.
