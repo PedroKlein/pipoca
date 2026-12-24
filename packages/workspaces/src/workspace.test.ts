@@ -1196,6 +1196,48 @@ test("removes a clean worktree and its branch and brings it back from the pushed
   expect(await git(dir, "branch", "--show-current")).toBe("pipoca/s1");
 });
 
+test("removes a worktree whose commits another local branch has, in a repository with no remote, and brings it back", async () => {
+  const checkout = join(root, "local");
+  await mkdir(checkout);
+  await git(checkout, "init", "--initial-branch=main");
+  await commit(checkout, "first.txt");
+
+  const dir = join(root, "workspaces", "s1");
+  const options = { dir, folders: [checkout] };
+
+  const workspace = {
+    kind: "worktree",
+    path: checkout,
+    branch: "pipoca/s1",
+  } as const;
+
+  await prepareWorkspace(workspace, options, noLog);
+
+  const tip = await git(dir, "rev-parse", "HEAD");
+  const report = await removeWorkspace(workspace, { dir, force: false }, noLog);
+
+  expect(report).toMatchObject({
+    outcome: "removed",
+    restore: { restorePoint: tip },
+  });
+
+  expect(await git(checkout, "branch", "--list", workspace.branch)).toBe("");
+
+  await commit(checkout, "second.txt");
+
+  if (report.outcome === "removed") {
+    await prepareWorkspace(report.restore, options, noLog);
+  }
+
+  expect(await git(dir, "rev-parse", "HEAD")).toBe(tip);
+
+  await commit(dir, "own.txt");
+
+  expect(
+    await removeWorkspace(workspace, { dir, force: false }, noLog),
+  ).toEqual({ outcome: "kept", reason: "unpushed commits" });
+});
+
 test("goes on in a folder that became a checkout after its Session started there", async () => {
   const dir = join(root, "workspaces", "s1");
   const plain = join(root, "plain");

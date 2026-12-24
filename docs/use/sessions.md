@@ -83,7 +83,7 @@ A queued Session that no runner can take says what it waits for, such as a runne
 
 **Archive** hides a Session from the list and stops it on its machine. Its transcript stays readable under **Show archived**, and **Unarchive** picks it up again.
 
-Archiving a worktree or clone Session also deletes its workspace if Git says nothing would be lost: no uncommitted or untracked files, and every commit pushed. Otherwise the workspace is kept and the Session shows **unpushed work** until you delete it yourself; **Delete workspace** says why it was kept. A clean workspace comes back from its pushed branch when you unarchive.
+Archiving a worktree or clone Session also deletes its workspace if Git says nothing would be lost: no uncommitted or untracked files, and every commit pushed or, for a worktree, on another of your local branches. Otherwise the workspace is kept and the Session shows **unpushed work** until you delete it yourself; **Delete workspace** says why it was kept. A clean workspace comes back from its pushed branch when you unarchive.
 
 ## Docs inside every Session
 
