@@ -52,6 +52,7 @@ The repository's `pipoca.json` keeps `profiles` and `templates` and gains more k
   ],
   "aliases": [{ "name": "Fast and careful", "path": "aliases/models.json" }],
   "templates": [{ "name": "Node 22", "path": "templates/node-22.json" }],
+  "server": "server.json",
   "plugins": [
     {
       "id": "slack-digest",
@@ -68,6 +69,7 @@ The repository's `pipoca.json` keeps `profiles` and `templates` and gains more k
 - `routines` name a routine's file or a group's folder ([ADR 0075](0075-routines-groups-coordinators-and-agents.md)). A routine names its Profile by the path in this repository.
 - `asks` are the blanks a routine leaves for whoever imports it. The file writes `{{ask.repository}}` where the answer goes.
 - `aliases` are files in the shape a template's `aliases` have today.
+- `server` is a file with some of the server's own settings, in the shape of its config file ([Server settings](#server-settings)).
 - `plugins` lists the Pipoca plugins the setup uses. A built-in one has only its `id`.
 
 An older server reads the keys it knows and ignores the rest.
@@ -94,6 +96,22 @@ A conflict is shown and the person settles it. Pipoca never picks a version for 
 | An item of My defaults or the base they have      | Theirs stays unless they pick the other                                                             |
 | A plugin already installed at another version     | The installed one stays. The list shows both versions, and updating it is the usual step on Plugins |
 | An edit in Settings and one in the tracked repo   | They pick one ([Tracking](#tracking))                                                               |
+
+### Server settings
+
+A server's config file mixes ways of working with facts about one company. Each setting is one of three kinds, and whoever declares it says which: the kernel for its own keys, and a plugin for its config in `definePlugin`. **A setting that says nothing is tracked and never shared.**
+
+| Kind    | Shared | Tracked in a private repository | Examples                                                                                                                                  |
+| ------- | ------ | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Open    | Yes    | Yes                             | Hub pages, plugin switches, hidden models, model prices, size limits, how long things are kept                                            |
+| Private | No     | Yes                             | Team name, budgets, sign-in providers and their groups, git hosts, mailboxes, bots, private hosts, script hosts, what newcomers must do   |
+| Secret  | No     | Never                           | Client secrets, bot tokens, passwords, App keys. A blank is left, to fill in on the new server. A name of an environment variable is kept |
+
+- People, roles, invites, logins, access tokens, machines, Sessions and usage live in the database, not in the config, and are in neither.
+- A shared setup says what kind of thing it needs instead, such as a git host or a Slack bot, and the page lists that as a step for the admin.
+- Only Team setup offers server settings. Each one shows its value now and the new one, and nothing is picked at first.
+- A setting that decides who gets in or what the server may reach is never taken from a shared setup, even if someone writes it in the file by hand. From the admin's own tracked repository it goes through the review, marked as changing access.
+- A key set by the locked config file stays as it is, and the page says so.
 
 ### Nothing installs by itself
 
@@ -129,6 +147,7 @@ There is no "who is this for" question (decided 2026-12-24). The page opens in t
 | Routines                           | Their own, turned off   | Team routines, turned off                       |
 | Model aliases                      | Not offered             | Copied into an Environment the admin chooses    |
 | Environment templates              | Not offered             | Templates everyone can use                      |
+| Server settings                    | Not offered             | One by one, with nothing picked at first        |
 | Pipoca plugins                     | Not offered             | Not by the import. A list to install one by one |
 
 Three rules keep this simple, here and for features like it:
@@ -187,16 +206,16 @@ Left out: importing for named people or groups, and marking an item as required.
 - Changes made in the repository come in only when the person pulls them. The page shows them first, as for a followed repository.
 - Pipoca remembers the commit each item last matched. An item changed only on one side moves to the other. One changed on both waits until the person picks a version, and the rest carry on. Pipoca never force-pushes.
 - Going back to an earlier commit writes that version to Settings and commits it as a new change.
-- Tracking, like sharing, covers the place it's opened from. In Settings that is the person's Profiles, My defaults and routines. In Team setup it is the Server base, shared and team Profiles, team routines, templates, aliases, and the plugins with their versions and switches, in a repository of its own. On a solo install one repository holds it all.
+- Tracking, like sharing, covers the place it's opened from. In Settings that is the person's Profiles, My defaults and routines. In Team setup it is the Server base, shared and team Profiles, team routines, templates, aliases, server settings, and the plugins with their versions, in a repository of its own. On a solo install one repository holds it all.
 - What the person owns is committed as files. What follows another repository is committed as a reference with its commit, and a plugin as its source and commit, so the tracked repository says exactly what was in use without copying other people's work. Lock files are committed too. If a repository it refers to disappears, the server still has the files it took, and offers to turn the Profile into the person's own copy.
 - A pull goes through the same review, and never installs a plugin or turns one on. So does starting a new server from a tracked setup.
 
-Tracking isn't a backup. Sessions, chats, Project memory and the database stay out.
+Tracking isn't a backup. Starting a new server from a tracked repository brings back how it was set up, with secrets to fill in and people to invite again. Sessions, chats, Project memory and the rest of the database stay out.
 
 ### Order
 
 1. Lock packages, turn install scripts off, and stop followed repositories from updating by themselves. This protects what people already use, so it goes first.
-2. Import: the format, references, the page, private repositories, routines, My defaults, aliases and the plugin list.
+2. Import: the format, references, the page, private repositories, routines, My defaults, aliases, server settings and the plugin list.
 3. Share, with the check for secrets.
 4. Track.
 
