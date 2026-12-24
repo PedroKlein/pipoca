@@ -169,22 +169,13 @@ function added(
       : order[phase === "server" ? 1 : 0]) ?? "";
 
   const shown = parts.flatMap(({ plugin, setup = [] }) => {
-    const ofPhase = (step: SetupStep): boolean =>
-      (step.audience === "server") === (phase === "server");
+    const step = setup.find(
+      ({ audience }) => (audience === "server") === (phase === "server"),
+    );
 
-    const step = setup.find(ofPhase);
-
-    // On a server just for its person, a plugin's personal step sets up
-    // what its server step would have.
-    if (
-      step === undefined ||
-      !showsFor(team)(step) ||
-      (!team && phase === "server" && setup.some((each) => !ofPhase(each)))
-    ) {
-      return [];
-    }
-
-    return [{ id: plugin.id, phase, step }];
+    return step !== undefined && showsFor(team)(step)
+      ? [{ id: plugin.id, phase, step }]
+      : [];
   });
 
   const followed = new Set(

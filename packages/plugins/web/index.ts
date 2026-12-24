@@ -126,8 +126,8 @@ export type SetupStepAnchor<K extends string> =
   K | { readonly plugin: string; readonly or: K };
 
 export interface SetupStepProps {
-  // The server is just for the person setting it up. A plugin with a step
-  // in both setups then shows only its personal one, which sets up both.
+  // The server is just for the person setting it up, so a personal step also
+  // sets up what a server step that is only for a team would have.
   readonly solo: boolean;
 }
 

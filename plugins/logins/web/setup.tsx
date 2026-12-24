@@ -36,6 +36,8 @@ const shortList = 5;
 // answer, since everyone can sign in on their own.
 export const sharedKeysStep: SetupStep = {
   audience: "server",
+  // Just for its person, their own step adds the keys everything runs on.
+  only: "team",
   after: "default-profile",
   title: "Shared model keys",
   summary: "Providers the server pays for",

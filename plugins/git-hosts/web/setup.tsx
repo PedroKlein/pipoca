@@ -58,6 +58,8 @@ import {
 // It follows sign-in, which decides who the people with code are.
 export const codeHostsStep: SetupStep = {
   audience: "server",
+  // Just for its person, their own step adds the hosts too.
+  only: "team",
   after: { plugin: "oidc", or: "plugins" },
   title: "Code hosts",
   summary: "Where the team's code lives",
