@@ -370,6 +370,8 @@ export const session = Type.Object({
   status: sessionStatus,
   generation: Type.Integer(),
   createdAt: Type.String(),
+  // When its last turn started or ended.
+  lastUsedAt: Type.String(),
   interruptedAt: nullable(Type.String()),
   error: nullable(Type.String()),
   archivedAt: nullable(Type.String()),

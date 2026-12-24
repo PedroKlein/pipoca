@@ -301,7 +301,7 @@ export function sessionMeta(
     environment?.name ?? session.provider,
     ...(badge ? [badge.label.toLowerCase()] : []),
     ...(!team && session.model ? [modelName(session.model)] : []),
-    session.archivedAt === null ? ago(session.createdAt, now) : "archived",
+    session.archivedAt === null ? ago(session.lastUsedAt, now) : "archived",
   ].join(" · ");
 }
 
