@@ -1356,6 +1356,50 @@ test("keeps a worktree with work git would lose unless forced", async () => {
   }
 });
 
+test("keeps commits that only two worktrees removed at once have", async () => {
+  const checkout = await checkoutWithRemote();
+  const folders = [checkout];
+
+  const removable = async (
+    name: string,
+    kind: "worktree" | "repositories",
+    startPoint?: string,
+  ) => {
+    const dir = join(root, "workspaces", name);
+    const branch = `pipoca/${name}`;
+    const from = startPoint !== undefined && { startPoint };
+
+    const workspace: Workspace =
+      kind === "worktree"
+        ? { kind, path: checkout, branch, ...from }
+        : { kind, branch, repositories: [{ repository, ...from }] };
+
+    const { cwd } = await prepareWorkspace(workspace, { dir, folders }, noLog);
+
+    return {
+      cwd,
+      remove: async () =>
+        removeWorkspace(workspace, { dir, folders, force: false }, noLog),
+    };
+  };
+
+  for (const kind of ["worktree", "repositories"] as const) {
+    const source = await removable(`${kind}-source`, "worktree");
+    await commit(source.cwd, "work.txt");
+    const tip = await git(source.cwd, "rev-parse", "HEAD");
+    const fork = await removable(`${kind}-fork`, kind, tip);
+
+    const reports = await Promise.all([source.remove(), fork.remove()]);
+
+    expect(reports.map(({ outcome }) => outcome).sort()).toEqual([
+      "kept",
+      "removed",
+    ]);
+
+    expect(await git(checkout, "branch", "--contains", tip)).not.toBe("");
+  }
+});
+
 test("removes a clean clone and keeps one with unpushed commits", async () => {
   await git(repository, "switch", "--detach");
   await commit(repository, "released.txt");
