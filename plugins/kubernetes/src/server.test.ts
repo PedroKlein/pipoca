@@ -1176,6 +1176,52 @@ test("brings an archived Session's pod back to check its workspace when it was g
   expect(work.remove).toMatchObject([{ sessionId: session.id }]);
 });
 
+test("stops the pod of an archived Session once its workspace is checked, so a new Session has room", async () => {
+  const environment = await kubernetesEnvironment({
+    workspace: "claim",
+    maxPods: 1,
+  });
+
+  const session = await startSession(environment);
+  const name = `pi-session-${session.id}`;
+
+  await pass();
+  await json(poll(tokenOf(name), { session: session.id }));
+  endPod(name);
+  await archive(session);
+  await pass(2);
+
+  const next = await startSession(environment);
+  await pass(2);
+
+  expect([...api.pods.keys()]).toEqual([name]);
+
+  const work = await json<Work>(poll(tokenOf(name), { session: session.id }));
+  const [removal] = work.remove;
+
+  const reported = await t
+    .as("ana")
+    .raw(`/runner/sessions/${session.id}/workspace-removal`, {
+      method: "POST",
+      body: JSON.stringify({
+        generation: removal?.generation,
+        outcome: "kept",
+        reason: "uncommitted changes",
+      }),
+      headers: {
+        authorization: `Bearer ${tokenOf(name)}`,
+        [versionHeader]: String(protocolVersion),
+      },
+    });
+
+  expect(reported.status).toBe(204);
+  await pass(2);
+
+  expect([...api.pods.keys()]).toEqual([`pi-session-${next.id}`]);
+  expect(api.claims.has(name)).toBe(true);
+  expect((await shown(environment)).lastFailure).toBeNull();
+});
+
 test("removes the claim of a Session archived before a pod took it", async () => {
   const environment = await kubernetesEnvironment({ workspace: "claim" });
   const session = await startSession(environment);
