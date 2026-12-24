@@ -197,7 +197,7 @@ export const server = defineServer(logins, (ctx) => {
   const returns = callbacks(urls);
   const tokens = proxyTokens(store, clock);
 
-  // Providers a package adds: the server default Profile's, which the server
+  // Providers a package adds: the Server base's, which the server
   // lists itself, and those on the runners of the Environments a person
   // sees. The server can't run their sign-in, so their key is pasted.
   const extensionProviders = ({
@@ -267,7 +267,7 @@ export const server = defineServer(logins, (ctx) => {
     if (owner === baseOwner && !(person.admin && apiKey)) {
       throw new HttpError(
         403,
-        "only admins put a login on the server base, and only an API key",
+        "only admins put a login on the Server base, and only an API key",
         "admin_only",
       );
     }

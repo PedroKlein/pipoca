@@ -11,8 +11,8 @@ Model provider and MCP server logins belong to each person and live on the serve
 
 Settings > Accounts lists your logins, where you can log out of one or connect one of Pi's own model providers without a Session: the server runs Pi's sign-in, the sign-in page opens on your device, and for providers that send you to an address on your own machine you paste the address your browser lands on.
 
-- **Providers that a package adds** take a pasted key there, or `/login` in a Session: those of the base Profile as soon as the server has listed them, which it does by itself each time the base changes, and those of other Profiles once your or the team's runners report them.
-- **MCP servers** of the base Profile and your Profiles that sign in with OAuth are listed too, each with **Sign in**. The sign-in page sends your browser back to Pipoca at `<url>/api/ext/logins/callback`, or, for a client registered with a loopback `callbackUrl`, you paste the address you land on. Servers with a `clientSecret` or `clientRegistration: "cimd"` take `/mcp login` in a Session.
+- **Providers that a package adds** take a pasted key there, or `/login` in a Session: those of the Server base as soon as the server has listed them, which it does by itself each time it changes, and those of other Profiles once your or the team's runners report them.
+- **MCP servers** of the Server base and your Profiles that sign in with OAuth are listed too, each with **Sign in**. The sign-in page sends your browser back to Pipoca at `<url>/api/ext/logins/callback`, or, for a client registered with a loopback `callbackUrl`, you paste the address you land on. Servers with a `clientSecret` or `clientRegistration: "cimd"` take `/mcp login` in a Session.
 - Settings reaches an MCP server on a private, loopback or link-local address, such as a Service in the cluster, only when an admin lists its host in the `logins` plugin's `privateHosts`.
 
 With the `logins` plugin off, each runner keeps its own logins in `logins/` in its data folder.
@@ -21,11 +21,11 @@ With the `logins` plugin off, each runner keeps its own logins in `logins/` in i
 
 Logins belong to a [Profile layer](../use/profiles.md#layers) ([ADR 0063](../adr/0063-settings-and-first-run-setup.md#logins-on-profile-layers)). One you add on Accounts or with `/login` goes in your My defaults, so every Profile of yours inherits it. On a Profile's page, Logins switches each provider and MCP server between **Inherit** and **Own login**, which signs in with another account just for that Profile and the Profiles that build on it, such as a work and a personal account.
 
-A Session uses the nearest layer's login: its Profile's, then the Profiles it builds on, then My defaults, then the server base. A Session that refreshes a login from the base keeps its own copy in your My defaults. Accounts shows the layer each login comes from.
+A Session uses the nearest layer's login: its Profile's, then the Profiles it builds on, then My defaults, then the Server base. A Session that refreshes a login from the Server base keeps its own copy in your My defaults. Accounts shows the layer each login comes from.
 
 ### Shared keys
 
-An admin can add an API key to the server base for everyone, such as a team's service key, but never a subscription sign-in. Server setup's **Shared model keys** step picks them from every provider Pi knows plus the ones the server default Profile adds. To offer a provider Pi doesn't know, add its package to the server default Profile. Each person can still sign in to any provider with their own account or key.
+An admin can add an API key to the Server base for everyone, such as a team's service key, but never a subscription sign-in. Server setup's **Shared model keys** step picks them from every provider Pi knows plus the ones the Server base adds. To offer a provider Pi doesn't know, add its package to the Server base. Each person can still sign in to any provider with their own account or key.
 
 ## Team keys, usage and budgets
 

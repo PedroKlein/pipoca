@@ -388,7 +388,10 @@ async function setUpServerAndPerson(): Promise<void> {
   await page.getByLabel("Go on with no code host for now").check();
   await continueButton().click();
 
-  await page.getByRole("heading", { name: "Server default Profile" }).waitFor();
+  await page
+    .getByRole("heading", { name: "Server base", exact: true })
+    .waitFor();
+
   await skipButton().waitFor();
 
   // What team Sessions run with belongs to the team, not to everyone.
@@ -1869,7 +1872,7 @@ test("keeps a setup step on home until it's done, and opens it from there", asyn
   });
 }, 20_000);
 
-test("a person with no model pastes a key of their own in setup, and adds a provider's package to their default Profile", async () => {
+test("a person with no model pastes a key of their own in setup, and adds a provider's package to My defaults", async () => {
   // The runners report no model logged in, so only a login counts.
   await page.route("**/api/environments", async (route) => {
     const real = (await (await route.fetch()).json()) as Environment[];
@@ -1922,7 +1925,7 @@ test("a person with no model pastes a key of their own in setup, and adds a prov
 
   await page
     .getByRole("status")
-    .getByText("Added npm:pi-provider-example to your default Profile", {
+    .getByText("Added npm:pi-provider-example to My defaults", {
       exact: false,
     })
     .waitFor();
@@ -3464,15 +3467,15 @@ test("chooses what new people get, and someone who joins picks an offered Profil
 
   const form = card.getByRole("form", { name: "Choose what new people get" });
   await form.getByLabel("Backend kit").check();
-  await form.getByLabel("Your default Profile").check();
+  await form.getByLabel("My defaults").check();
   await form.getByRole("button", { name: "Save" }).click();
 
   await card
     .getByRole("list", { name: "New people get" })
-    .getByText("Base Profile + Backend kit")
+    .getByText("Server base + Backend kit")
     .waitFor();
 
-  await card.getByText("Must do: Your default Profile").waitFor();
+  await card.getByText("Must do: My defaults").waitFor();
 
   await page.getByRole("button", { name: "Invite people" }).click();
 
@@ -3516,7 +3519,7 @@ test("chooses what new people get, and someone who joins picks an offered Profil
     await tab
       .getByRole("list", { name: "Your steps" })
       .getByRole("listitem")
-      .filter({ hasText: "Your default Profile" })
+      .filter({ hasText: "My defaults" })
       .getByText("Required")
       .waitFor();
 

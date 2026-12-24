@@ -101,7 +101,7 @@ export function PasteKey({
 // Picks a provider and a way in, and asks the server to sign the person in.
 // With a provider it signs in to that one, and with a layer it keeps the
 // login there, such as one Profile's own (ADR 0063). An admin may instead
-// keep an API key on the server base, for everyone.
+// keep an API key on the Server base, for everyone.
 export function ConnectForm({
   send,
   onClose,
@@ -201,7 +201,7 @@ export function ConnectForm({
             }}
           >
             <option value="defaults">Me, in every Profile</option>
-            <option value="base">Everyone, on the server base</option>
+            <option value="base">Everyone, on the Server base</option>
           </Select>
         </Field>
       )}

@@ -20,5 +20,5 @@ The records most worth reading first:
 | [0064: One team per server](../adr/0064-one-team-per-server.md)                | Admins and users, team work open to the team.           |
 | [0068: Clean rebuild](../adr/0068-clean-rebuild.md)                            | The database, route table and storage as they are now.  |
 | [0069: Plugin SDK v2](../adr/0069-plugin-sdk-v2.md)                            | `definePlugin` and its three parts.                     |
-| [0074: Profile layers](../adr/0074-profile-layers-you-can-see-and-turn-off.md) | How the base, My defaults and Profiles add up.          |
+| [0074: Profile layers](../adr/0074-profile-layers-you-can-see-and-turn-off.md) | How the Server base, My defaults and Profiles add up.   |
 | [0075: Routines](../adr/0075-routines-groups-coordinators-and-agents.md)       | Routines with groups, coordinators and agents.          |

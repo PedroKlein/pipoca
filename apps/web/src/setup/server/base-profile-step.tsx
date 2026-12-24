@@ -26,7 +26,7 @@ export async function baseProfileDone(): Promise<boolean> {
   return base.packages.length > 0 || base.agentsMd !== "";
 }
 
-// The server default Profile, under every Session (ADR 0044), and on a
+// The Server base, under every Session (ADR 0044), and on a
 // team server the team Profiles that team Sessions run with (ADR 0072).
 export function BaseProfileStep({ solo }: SetupStepProps): ReactElement {
   const base = useQuery("settings.baseProfile").data;
@@ -52,7 +52,7 @@ export function BaseProfileStep({ solo }: SetupStepProps): ReactElement {
           save.run({ packages: [...base.packages, source] })
         }
       />
-      <Rows label="Server default Profile">
+      <Rows label="Server base">
         {base.packages.map((pkg, index) => (
           <PackageRow
             key={`${packageText(pkg)}:${String(index)}`}
@@ -218,7 +218,7 @@ function Instructions({
   );
 }
 
-// Concrete Profiles for team Sessions, on the server default and never on
+// Concrete Profiles for team Sessions, on the Server base and never on
 // anyone's own default (ADR 0064).
 function TeamProfiles(): ReactElement {
   const team =
@@ -242,7 +242,7 @@ function TeamProfiles(): ReactElement {
       <h2 className="text-label font-medium text-fg-strong">
         Team Profiles{" "}
         <span className="font-normal text-fg-dim">
-          · what team Sessions run with, on top of this default
+          · what team Sessions run with, on top of the Server base
         </span>
       </h2>
       <Rows label="Team Profiles">

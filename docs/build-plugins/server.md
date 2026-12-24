@@ -59,7 +59,7 @@ Plugins call other servers through `network`, never the global `fetch`, which th
 
 - `sessions` starts, lists, messages and archives Sessions. The ones it starts with a `key` are its own, and show inside its page rather than in the Session list. `sessions.need(id, key, { for })` makes a Session wait for a person, in Needs you and with a notification, for something the plugin keeps itself, until `sessions.need(id, key, null)` clears it.
 - `people`, `transcript`, `environments` and `profiles` read what the kernel keeps.
-  - `profiles.baseProviders()` lists the model providers the base Profile's packages register, as the server last listed them.
+  - `profiles.baseProviders()` lists the model providers the Server base's packages register, as the server last listed them.
   - `profiles.stacked(personId, profileId, team)` reads a Profile the person sees, with every layer under it, as text by path, and `profiles.write(personId, profileId, team, files)` writes files into one they may change. With `team`, only team Profiles count.
   - `environments.templateConfig(schema)` reads and writes the plugin's key in a template's entry, with the schema's defaults filled.
 
