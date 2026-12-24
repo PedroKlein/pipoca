@@ -5,6 +5,7 @@ import {
   RepositoryField,
   useApi,
   useLoaded,
+  useKept,
 } from "@pipoca/plugins/web";
 import {
   Badge,
@@ -117,7 +118,7 @@ export function NewRoutine({
   const team = prefix !== "";
   const [steps, setSteps] = useState(false);
   const [picking, setPicking] = useState(false);
-  const [sentence, setSentence] = useState("");
+  const [sentence, setSentence] = useKept(`routine ${prefix}`, "");
   const [draftId, setDraftId] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const [made, setMade] = useState(() => takeHanded(prefix));

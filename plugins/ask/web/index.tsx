@@ -74,12 +74,20 @@ function AskedCard({ call }: { readonly call: ToolCall }): ReactElement {
           call.status === "failed" ? "text-failed" : "text-fg-dim",
         )}
       >
-        {call.status === "running"
-          ? "Waiting for an answer"
-          : (call.result?.text ?? "")}
+        {call.status === "running" ? "Waiting for an answer" : outcome(call)}
       </p>
     </Card>
   );
+}
+
+// What came of it, for people: a dismissal's text only tells Pi what to do.
+function outcome({ result }: ToolCall): string {
+  const details = result?.details as
+    { readonly answer?: unknown; readonly defaults?: unknown } | undefined;
+
+  return details?.answer === null && details.defaults === undefined
+    ? "Dismissed without an answer"
+    : (result?.text ?? "");
 }
 
 function AboveComposer(props: Props): ReactElement {

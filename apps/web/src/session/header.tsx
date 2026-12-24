@@ -34,6 +34,9 @@ export function Header({
 }): ReactElement {
   const { session } = feed;
 
+  // Beside a page with a title of its own, the page keeps the only h1.
+  const Heading = primary ? "h1" : "h2";
+
   return (
     <header
       className={cn(
@@ -54,7 +57,7 @@ export function Header({
         </span>
       )}
       <div className="flex min-w-16 flex-1 items-center gap-2">
-        <h1 className="flex min-w-0 items-center gap-2 text-ui font-semibold text-fg-strong">
+        <Heading className="flex min-w-0 items-center gap-2 text-ui font-semibold text-fg-strong">
           {crumb}
           <span
             aria-hidden="true"
@@ -64,7 +67,7 @@ export function Header({
             )}
           />
           <span className="truncate">{title}</span>
-        </h1>
+        </Heading>
         <span
           id={primary ? "status" : undefined}
           className="shrink-0 text-caption text-fg-dim max-sm:sr-only @max-lg:sr-only"

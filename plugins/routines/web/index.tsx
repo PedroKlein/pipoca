@@ -8,6 +8,7 @@ import {
 import {
   Button,
   Checkbox,
+  EmptyState,
   ErrorText,
   Field,
   Icon,
@@ -20,7 +21,7 @@ import {
   TextInput,
   useConfirm,
 } from "@pipoca/ui";
-import type { TypedClient } from "@pipoca/plugins";
+import { isHttpError, type TypedClient } from "@pipoca/plugins";
 import {
   type DeclaredAction,
   type DeclaredEvent,
@@ -192,12 +193,22 @@ function RoutinePage({
   const [failure, setFailure] = useState<string>();
   const path = `${scope.prefix}routines/${encodeURIComponent(name)}`;
 
-  const { value: routine, reload } = useLoaded(
-    async () => (creating ? undefined : api.get<RoutineDetail>(path)),
+  const { value: found, reload } = useLoaded(
+    async () =>
+      creating
+        ? undefined
+        : api.get<RoutineDetail>(path).catch((error: unknown) => {
+            if (isHttpError(error) && error.status === 404) {
+              return null;
+            }
+
+            throw error;
+          }),
     `${scope.prefix}${name}`,
     { changes },
   );
 
+  const routine = found ?? undefined;
   const chain = useChain(scope, routine);
   const [runForm, setRunForm] = useState<"run" | "dry" | undefined>();
   const inputs = Object.entries(routine?.routine?.inputs ?? {});
@@ -224,6 +235,23 @@ function RoutinePage({
           setAsJson(true);
         }}
       />
+    );
+  }
+
+  if (found === null) {
+    return (
+      <Page
+        title="Routine not found"
+        description={
+          <a href={pageAt("")} className="hover:underline">
+            All routines
+          </a>
+        }
+      >
+        <EmptyState>
+          There&apos;s no routine named {name}. It may have been deleted.
+        </EmptyState>
+      </Page>
     );
   }
 

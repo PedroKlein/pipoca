@@ -171,6 +171,38 @@ test("shows a failed assistant turn", () => {
   ).toEqual([{ role: "error", text: "rate limited" }]);
 });
 
+test("says a stopped turn was stopped, not that something failed", () => {
+  expect(
+    chatItems(
+      line({
+        role: "assistant",
+        content: [],
+        stopReason: "aborted",
+        errorMessage: "Request was aborted",
+      }),
+    ),
+  ).toEqual([{ role: "note", text: "Stopped" }]);
+});
+
+test("says Pi tried again after an error, and shows only the one that ended the turn as an error", () => {
+  const failed = { role: "error", text: "overloaded" } as const;
+
+  const workOf = (items: readonly ChatItem[]): unknown =>
+    turns(items.map((item, key) => ({ ...item, key }))).map(
+      ({ parts }) => parts,
+    );
+
+  const again = { kind: "note", text: "overloaded\nPi tried again." };
+
+  expect(workOf([failed, failed, failed])).toEqual([
+    [{ kind: "work", work: [again, { kind: "error", text: "overloaded" }] }],
+  ]);
+
+  expect(workOf([failed, { role: "assistant", text: "Done." }])).toEqual([
+    [{ kind: "work", work: [again] }],
+  ]);
+});
+
 test("skips entries that are not chat messages", () => {
   expect(chatItems(JSON.stringify({ type: "session", id: "s" }))).toEqual([]);
   expect(chatItems(line({ role: "system", content: "rules" }))).toEqual([]);
