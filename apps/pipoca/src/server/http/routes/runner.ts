@@ -117,6 +117,7 @@ export function runnerRoutes({
         unload,
         remove,
         profiles: [...profiles.ids(), ...plugins.profileIds()],
+        alone: environments.alone(runner.environment, runner.name),
       } satisfies Work;
     },
     "runner.transcript": ({ params: { id } }) => ({

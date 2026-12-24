@@ -395,3 +395,19 @@ test("an Environment that starts runners on demand still offers its last runner'
   expect(offered(true)).toEqual([model]);
   expect(offered(false)).toEqual([]);
 });
+
+test("a runner isn't known to be alone until the others had a lease's time to poll", () => {
+  const { environments, time } = pool();
+
+  poll(environments, "a");
+
+  expect(environments.alone("vm", "a")).toBe(false);
+
+  time.advance(5_000);
+
+  expect(environments.alone("vm", "a")).toBe(true);
+
+  poll(environments, "b");
+
+  expect(environments.alone("vm", "a")).toBe(false);
+});

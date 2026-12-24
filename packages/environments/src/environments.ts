@@ -427,6 +427,12 @@ export class Environments {
     return from !== undefined && from.oneRunner !== true;
   }
 
+  // Whether no other runner could take over this one's Sessions. Runners that
+  // haven't polled since the server started count as there for a full lease.
+  alone(provider: string, runner: string): boolean {
+    return !this.grows(provider) && this.#polls.alone(provider, runner);
+  }
+
   // Whether a restart of the server stops the Environment's runners.
   stopsWithServer(provider: string): boolean {
     const environment = this.all().find((each) => each.provider === provider);
