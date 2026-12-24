@@ -79,7 +79,11 @@ function Screens(): ReactElement {
   const [showArchived, setShowArchived] = useState(false);
 
   // A solo install has no wizard: Home lists what is left (ADR 0089).
-  if (team && (settingUp || route.name === "getStarted")) {
+  // Setup steps link into Settings, and it waits behind it.
+  if (
+    team &&
+    ((settingUp && route.name !== "settings") || route.name === "getStarted")
+  ) {
     return (
       <SetupWizard
         key={route.name === "getStarted" ? route.params.step : ""}

@@ -9894,6 +9894,30 @@ test("signs in in the browser for the desktop app and hands it a link only it ca
   await context.close();
 });
 
+test("Settings opens from the setup's Welcome step, which waits behind it", async () => {
+  await page.route("**/api/me/setup", async (route) =>
+    route.fulfill({
+      json: { dismissed: [], finished: false, serverPending: false },
+    }),
+  );
+
+  await page.goto(new URL("/#get-started/welcome", server.url).href);
+  await page.reload();
+
+  const welcome = page.getByRole("heading", {
+    name: "Welcome to your team's Pipoca",
+  });
+
+  await welcome.waitFor();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("heading", { name: "People", level: 1 }).waitFor();
+  await page.goBack();
+  await welcome.waitFor();
+
+  await page.unroute("**/api/me/setup");
+  await page.goto(server.url.href);
+});
+
 test("team work starts before the team has a Profile, and says when it has no place to run", async () => {
   await page.route("**/api/profiles?scope=team", async (route) =>
     route.fulfill({ json: [] }),
