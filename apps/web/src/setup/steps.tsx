@@ -47,11 +47,11 @@ const serverKernel: Readonly<Record<ServerSetupStepId, StepAbout>> = {
     Step: PluginsStep,
   },
   "default-profile": {
-    title: "Server default Profile",
+    title: "Server base",
     summary: "Packages and instructions under every Session",
-    heading: "Server default Profile",
+    heading: "Server base",
     description:
-      "It sits under every Session on this server, personal and team, below each person's own default Profile. Add packages everyone needs, including ones that add model providers, so every model picker lists them.",
+      "It sits under every Session on this server, personal and team, below each person's My defaults. Add packages everyone needs, including ones that add model providers, so every model picker lists them.",
     wide: true,
     optional: true,
     done: baseProfileDone,
@@ -98,11 +98,11 @@ const personKernel: Readonly<
     Step: WhereStep,
   },
   profile: {
-    title: "Your default Profile",
+    title: "My defaults",
     summary: "Copy a team Profile, bring your ~/.pi/agent or use Pi's defaults",
     heading: "Make Pi yours",
     description:
-      "This sets up your default Profile: the instructions, skills and tools all your personal Sessions get, on top of the server's default. Team Sessions use team Profiles instead.",
+      "This fills My defaults: the instructions, skills and tools all your personal Sessions get, on top of the Server base. Team Sessions use team Profiles instead.",
     solo: {
       summary: "Bring your ~/.pi/agent, or start from a repository",
       description:
@@ -236,7 +236,7 @@ export function serverSteps(
 
 // The steps each person does, admins too, between Welcome and Ready.
 export function personSteps(
-  team = true,
+  team: boolean,
   parts = enabledPlugins(),
 ): readonly WizardStep[] {
   return ordered("person", personOrder, personKernel, team, parts);
@@ -247,7 +247,7 @@ export function skippableSteps(): readonly {
   readonly id: string;
   readonly title: string;
 }[] {
-  return personSteps().flatMap(({ id, step }) =>
+  return personSteps(true).flatMap(({ id, step }) =>
     step.optional === true ? [{ id, title: step.title }] : [],
   );
 }

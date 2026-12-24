@@ -74,7 +74,7 @@ Each run of a Session on a runner has a generation. A newer generation fences of
 
 ### Profile
 
-A Pi agent folder, like `~/.pi/agent`, in the config folder at `profiles/<id>/`: packages, instructions, skills, prompts, MCP servers and settings, with no credentials ([ADR 0041](../adr/0041-profiles-as-folders.md)). It belongs to a person or the team, or is shared. Under every Profile load the admin's base Profile and then the person's My defaults; a Profile can also build on another ([ADR 0063](../adr/0063-settings-and-first-run-setup.md#profiles-in-layers)).
+A Pi agent folder, like `~/.pi/agent`, in the config folder at `profiles/<id>/`: packages, instructions, skills, prompts, MCP servers and settings, with no credentials ([ADR 0041](../adr/0041-profiles-as-folders.md)). It belongs to a person or the team, or is shared. Under every Profile load the admin's Server base and then the person's My defaults; a Profile can also build on another ([ADR 0063](../adr/0063-settings-and-first-run-setup.md#profiles-in-layers)).
 
 ### Login
 

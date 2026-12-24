@@ -16,7 +16,7 @@ Pipoca is young, and versions can still break things. Read the [release notes](h
 - **A VM**: put the new binary next to the old one and move it into place, then restart the service. See [On a VM](../run/vm.md#update-it).
 - **Kubernetes**: `helm upgrade` with a new `image.tag`. For the Kyma chart, run `helm dependency build deploy/helm/pipoca-kyma` first, or Helm uses the copy of the base chart it packed last time. The server replaces runner pods that run an older binary by itself ([Runner pods](environments.md#runner-pods)).
 
-Update `pipoca` on the machines that run agents too. Running Sessions are interrupted by the restart and reload from their transcript; a tool that was running is recorded as interrupted by a restart.
+Update `pipoca` on the machines that run agents too. Running Sessions are interrupted by the restart and reload from their transcript; a tool that was running is recorded as interrupted by a restart, and the chat says that Pi was cut off.
 
 ## Upgrading from before the rebuild
 
@@ -29,7 +29,7 @@ The rebuild ([ADR 0068](../adr/0068-clean-rebuild.md)) changed the database, the
 
 What starts over: people and their sign-ins, Sessions and transcripts, Environments with their keys, secrets and runners, logins, access tokens, Projects, git host connections and every plugin's data. Make each Environment again and start its agents with the new key. Plugin settings saved before the rebuild were in the database: set them again, including each template's Kubernetes runner pods. Installed plugins start turned off, since `plugins/enabled.json` is no longer read, and should be ported to the plugin SDK v2 ([ADR 0069](../adr/0069-plugin-sdk-v2.md)).
 
-What stays: `pipoca.json` and the config folder, with Profiles, the base Profile, templates and routines. A key that no longer fits is logged and takes its default; an OIDC provider's `clientSecretEnv` is now `"clientSecret": { "env": "NAME" }`. People get new ids, so Profiles, My defaults and routines that belonged to someone point at their old id. To give them back, set `owner` in each Profile's `profile.json` to the person's new id (`GET /api/people` lists them), and rename `people/<old id>/` and `routines/<old id>/` in the config folder.
+What stays: `pipoca.json` and the config folder, with Profiles, the Server base, templates and routines. A key that no longer fits is logged and takes its default; an OIDC provider's `clientSecretEnv` is now `"clientSecret": { "env": "NAME" }`. People get new ids, so Profiles, My defaults and routines that belonged to someone point at their old id. To give them back, set `owner` in each Profile's `profile.json` to the person's new id (`GET /api/people` lists them), and rename `people/<old id>/` and `routines/<old id>/` in the config folder.
 
 Plugin routes moved from `/api/plugins/<id>/` to `/api/ext/<id>/`, and nothing answers the old paths. Change each registration, on every host people use, including a port-forward URL:
 

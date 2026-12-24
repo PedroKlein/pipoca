@@ -37,13 +37,13 @@ The server needs a supervisor that starts it again when it exits with code 75, a
 The first time it starts, the server logs a setup link (`open the setup link to create the first user`). Open it to create your user, who is the first admin; the link works once. Server setup then asks who the server is for, **A team**, and the team's name, then goes through what the server shares ([ADR 0072](../adr/0072-server-setup-and-personal-setup.md)):
 
 - **Plugins**: which built-in plugins stay on, and any to add.
-- **Server default Profile**: the base under every Session on the server, with the team's packages, skills and instructions. See [Profiles](../use/profiles.md#layers).
+- **Server base**: the Profile under every Session on the server, with the team's packages, skills and instructions. See [Profiles](../use/profiles.md#layers).
 - **Shared model keys**: the providers the server pays for. Everyone can still sign in with their own accounts.
 - **Where Sessions run**: people's own machines, shared team machines, or pods when the `kubernetes` plugin is on.
 - **New people**: what each new person gets, and which setup steps they must do.
 - Steps from plugins that are on, such as **Sign-in** from `oidc` and **Code hosts** from `git-hosts`.
 
-Then comes your own setup, which everyone does: your code hosts, your models and your default Profile. Every step can be changed later in Settings.
+Then comes your own setup, which everyone does: your code hosts, your models and My defaults. Every step can be changed later in Settings.
 
 ## Add people
 

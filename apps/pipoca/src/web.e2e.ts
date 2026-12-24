@@ -388,7 +388,10 @@ async function setUpServerAndPerson(): Promise<void> {
   await page.getByLabel("Go on with no code host for now").check();
   await continueButton().click();
 
-  await page.getByRole("heading", { name: "Server default Profile" }).waitFor();
+  await page
+    .getByRole("heading", { name: "Server base", exact: true })
+    .waitFor();
+
   await skipButton().waitFor();
 
   // What team Sessions run with belongs to the team, not to everyone.
@@ -1869,7 +1872,7 @@ test("keeps a setup step on home until it's done, and opens it from there", asyn
   });
 }, 20_000);
 
-test("a person with no model pastes a key of their own in setup, and adds a provider's package to their default Profile", async () => {
+test("a person with no model pastes a key of their own in setup, and adds a provider's package to My defaults", async () => {
   // The runners report no model logged in, so only a login counts.
   await page.route("**/api/environments", async (route) => {
     const real = (await (await route.fetch()).json()) as Environment[];
@@ -1922,7 +1925,7 @@ test("a person with no model pastes a key of their own in setup, and adds a prov
 
   await page
     .getByRole("status")
-    .getByText("Added npm:pi-provider-example to your default Profile", {
+    .getByText("Added npm:pi-provider-example to My defaults", {
       exact: false,
     })
     .waitFor();
@@ -3464,15 +3467,15 @@ test("chooses what new people get, and someone who joins picks an offered Profil
 
   const form = card.getByRole("form", { name: "Choose what new people get" });
   await form.getByLabel("Backend kit").check();
-  await form.getByLabel("Your default Profile").check();
+  await form.getByLabel("My defaults").check();
   await form.getByRole("button", { name: "Save" }).click();
 
   await card
     .getByRole("list", { name: "New people get" })
-    .getByText("Base Profile + Backend kit")
+    .getByText("Server base + Backend kit")
     .waitFor();
 
-  await card.getByText("Must do: Your default Profile").waitFor();
+  await card.getByText("Must do: My defaults").waitFor();
 
   await page.getByRole("button", { name: "Invite people" }).click();
 
@@ -3516,7 +3519,7 @@ test("chooses what new people get, and someone who joins picks an offered Profil
     await tab
       .getByRole("list", { name: "Your steps" })
       .getByRole("listitem")
-      .filter({ hasText: "Your default Profile" })
+      .filter({ hasText: "My defaults" })
       .getByText("Required")
       .waitFor();
 
@@ -10068,6 +10071,43 @@ test("team work starts before the team has a Profile, and says when it has no pl
   await page.unroute("**/api/profiles?scope=team");
 }, 30_000);
 
+test("team work says when the team has no model, and leads an admin to the shared keys", async () => {
+  const [environment] = (await (
+    await page.request.get(new URL("/api/environments", server.url).href)
+  ).json()) as Environment[];
+
+  let models: Environment["models"] = [];
+
+  await page.route("**/api/environments?scope=team", async (route) =>
+    route.fulfill({ json: [{ ...environment, models }] }),
+  );
+
+  const startTeamWork = async (): Promise<Locator> => {
+    await page.goto(new URL("/#team", server.url).href);
+    await page.reload();
+    await page.getByRole("button", { name: "Start team work" }).click();
+
+    return page.getByRole("dialog", { name: "Start team work" });
+  };
+
+  const form = await startTeamWork();
+  const start = form.getByRole("button", { name: "Start", exact: true });
+  await form.getByText("The team has no model yet.").waitFor();
+  expect(await start.isDisabled()).toBe(true);
+
+  await form.getByRole("link", { name: "Add a shared key" }).click();
+  await page.getByRole("button", { name: "Add a shared key" }).waitFor();
+
+  models = environment?.models ?? [];
+  await startTeamWork();
+  await start.waitFor();
+  expect(await form.getByText("The team has no model yet.").count()).toBe(0);
+  expect(await start.isEnabled()).toBe(true);
+
+  await page.unroute("**/api/environments?scope=team");
+  await page.goto(server.url.href);
+});
+
 test("opens the team hub from the sidebar and lists team work anyone can pick up", async () => {
   await page.goto(server.url.href);
 
@@ -10870,41 +10910,41 @@ test("offers a fork once the team said more than Pi reads", async () => {
   expect(forked.ownedBy).toBe("team");
 });
 
-test("shows what is sent while Pi starts, and how far the start got, until it is taken back", async () => {
-  await page.goto(server.url.href);
-
+// Posts as the page's person, or with a token as a runner.
+async function posted(
+  path: string,
+  body: unknown,
+  token?: string,
+): Promise<unknown> {
   const signedIn = (await page.context().cookies()).find(({ name }) =>
     name.startsWith("pipoca-session"),
   );
 
-  const signedInCookie = `${signedIn?.name ?? ""}=${signedIn?.value ?? ""}`;
+  const response = await fetch(new URL(path, server.url), {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(token === undefined
+        ? { cookie: `${signedIn?.name ?? ""}=${signedIn?.value ?? ""}` }
+        : {
+            [versionHeader]: String(protocolVersion),
+            authorization: `Bearer ${token}`,
+          }),
+    },
+    body: JSON.stringify(body),
+  });
 
-  const post = async (
-    path: string,
-    body: unknown,
-    token?: string,
-  ): Promise<unknown> =>
-    (
-      await fetch(new URL(path, server.url), {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          ...(token === undefined
-            ? { cookie: signedInCookie }
-            : {
-                [versionHeader]: String(protocolVersion),
-                authorization: `Bearer ${token}`,
-              }),
-        },
-        body: JSON.stringify(body),
-      })
-    ).json();
+  return response.json().catch(() => undefined);
+}
 
-  const { key, ...environment } = (await post("/api/environments", {
+test("shows what is sent while Pi starts, and how far the start got, until it is taken back", async () => {
+  await page.goto(server.url.href);
+
+  const { key, ...environment } = (await posted("/api/environments", {
     name: "wake-pods",
   })) as Environment & { key: string };
 
-  const joined = (await post("/runner/join", { name: "wake-1" }, key)) as {
+  const joined = (await posted("/runner/join", { name: "wake-1" }, key)) as {
     token: string;
   };
 
@@ -10912,13 +10952,13 @@ test("shows what is sent while Pi starts, and how far the start got, until it is
 
   await mkdir(folder, { recursive: true });
 
-  const session = (await post("/api/sessions", {
+  const session = (await posted("/api/sessions", {
     environment: environment.id,
     workspace: { kind: "folder", path: folder },
   })) as Session;
 
   // The runner takes the Session but never loads it, so Pi never starts.
-  await post(
+  await posted(
     "/runner/work",
     { running: [], folders: [folder], models: [] },
     joined.token,
@@ -10951,6 +10991,67 @@ test("shows what is sent while Pi starts, and how far the start got, until it is
 
   expect(await page.getByText("Waiting for PiFirst").count()).toBe(0);
   expect(await page.getByText("Waiting for PiSecond").count()).toBe(1);
+});
+
+test("says when a restart cut Pi off, until something is asked again", async () => {
+  const { key, ...environment } = (await posted("/api/environments", {
+    name: "cut-pods",
+  })) as Environment & { key: string };
+
+  const { token } = (await posted("/runner/join", { name: "cut-1" }, key)) as {
+    token: string;
+  };
+
+  const session = (await posted("/api/sessions", {
+    environment: environment.id,
+    workspace: { kind: "folder", path: root },
+  })) as Session;
+
+  const work = { running: [], folders: [root], models: [] };
+
+  const says = async (generation: number, status: string) =>
+    posted(
+      `/runner/sessions/${session.id}/events`,
+      { generation, events: [{ type: "status", status }] },
+      token,
+    );
+
+  const asks = async (generation: number, start: number, text: string) =>
+    posted(
+      `/runner/sessions/${session.id}/transcript`,
+      {
+        generation,
+        start,
+        lines: [
+          JSON.stringify({
+            type: "message",
+            id: text,
+            timestamp: new Date().toISOString(),
+            message: { role: "user", content: text },
+          }),
+        ],
+      },
+      token,
+    );
+
+  await posted("/runner/work", work, token);
+  await asks(1, 0, "Fix the build");
+  await says(1, "running");
+  await page.goto(new URL(`/#${session.id}`, server.url).href);
+  await page.locator("#chat").getByText("Fix the build").waitFor();
+
+  const note = page.getByText("A restart cut Pi off while it was working.");
+
+  expect(await note.count()).toBe(0);
+
+  // The runner came back without the Session, so it starts it again.
+  await posted("/runner/work", work, token);
+  await says(2, "idle");
+  await note.waitFor();
+
+  await asks(2, 1, "Go on");
+  await page.locator("#chat").getByText("Go on").waitFor();
+  expect(await note.count()).toBe(0);
 });
 
 test("names a teammate with @ in team work, who finds it on Activity", async () => {
@@ -11414,6 +11515,7 @@ test("a solo install opens on home without a wizard, and its setup steps open ov
     await dialog.getByLabel("Search providers").waitFor();
     await tab.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
+    await tab.waitForURL(({ hash }) => !hash.includes("get-started"));
 
     expect(await model.getByRole("button").count()).toBe(0);
 

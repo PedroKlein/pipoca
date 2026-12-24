@@ -59,6 +59,10 @@ const tracker = definePlugin({
       input: Type.Object({ title: Type.String() }),
       commits: true,
     }),
+    closeIssue: action({
+      title: "Close an issue",
+      input: Type.Object({ number: Type.Number() }),
+    }),
   },
 });
 
@@ -114,6 +118,11 @@ const trackerServer = defineServer(tracker, (context) => {
         url: "https://example.com/o/r/pull/12",
       });
     },
+    closeIssue: async ({ number }) =>
+      Promise.resolve({
+        text: `Closed #${String(number)}`,
+        url: `https://example.com/o/r/issues/${String(number)}`,
+      }),
   });
 });
 
@@ -361,22 +370,23 @@ test("proposals are applied as the run's Session once its turn ends, within the 
   ]);
 });
 
-test("a comment a routine wrote doesn't start it again", async () => {
+test("a comment a routine wrote doesn't start it again, and news of an issue it closed does", async () => {
   await using t = await started();
 
   await save(t, "triage", {
     title: "Triage",
     when: onIssues,
     do: work,
-    actions: { "tracker.comment": 1 },
+    actions: { "tracker.comment": 1, "tracker.closeIssue": 1 },
   });
 
   const session = await t.attach((await fired(t, "triage")).sessionId ?? "");
 
   await propose(session, "tracker.comment", { number: 7, body: "Looking." });
+  await propose(session, "tracker.closeIssue", { number: 7 });
   await turnEnds(t, "triage", session);
 
-  const commented = async (url: string) => {
+  const heard = async (url: string) => {
     tracking?.events.emit(
       "issue",
       { number: 7, title: "Issue 7", url },
@@ -389,8 +399,8 @@ test("a comment a routine wrote doesn't start it again", async () => {
       .length;
   };
 
-  expect(await commented("https://example.com/o/r/issues/7#c1")).toBe(1);
-  expect(await commented("https://example.com/o/r/issues/7#c2")).toBe(2);
+  expect(await heard("https://example.com/o/r/issues/7#c1")).toBe(1);
+  expect(await heard("https://example.com/o/r/issues/7")).toBe(2);
 });
 
 test("a proposal that doesn't fit the action's schema fails and the others still apply", async () => {

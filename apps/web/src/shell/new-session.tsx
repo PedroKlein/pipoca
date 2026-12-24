@@ -38,6 +38,7 @@ import {
 } from "react";
 import { request } from "../data/client";
 import { useAction, useMe, useQuery } from "../data/hooks";
+import { layerHashes } from "../settings/profiles/layers";
 import { branchesOf } from "../plugins";
 import { href, navigate, scopedHref } from "../router";
 import { useDone, type WizardStep } from "../setup/step";
@@ -259,7 +260,7 @@ export function NewSessionForm({
   readonly onStarted?: () => void;
   readonly children?: ReactNode;
 }): ReactElement {
-  const { admin } = useMe();
+  const { admin, team: hasTeam } = useMe();
   const scope = team ? { query: { scope: "team" } as const } : undefined;
   const listed = useQuery("environments.list", scope).data;
   const environments = listed ?? [];
@@ -374,7 +375,7 @@ export function NewSessionForm({
   });
 
   // Runners that haven't been heard from may have models of their own.
-  const steps = team ? [] : personSteps();
+  const steps = team ? [] : personSteps(hasTeam);
 
   const modelStep = steps.find(({ step }) => step.connectsModel === true);
 
@@ -404,12 +405,22 @@ export function NewSessionForm({
   const git = useGit();
   // Nothing makes a team Environment, so an admin has to add the first one.
   const teamHasNoPlace = team && listed?.length === 0;
+
+  // A package or a secret can bring a model no runner has listed yet.
+  const teamHasNoModel =
+    team &&
+    chosen !== undefined &&
+    chosen.runners.length > 0 &&
+    chosen.models.length === 0 &&
+    chosen.secrets.length === 0 &&
+    [base, profile].every((layer) => (layer?.packages.length ?? 0) === 0);
+
   const needsGit = git.missing && choices.where.length > 0 && !sharing;
 
   const submit = (event?: SubmitEvent<HTMLFormElement>): void => {
     event?.preventDefault();
 
-    if (submitting || needsGit || teamHasNoPlace) {
+    if (submitting || needsGit || teamHasNoPlace || teamHasNoModel) {
       return;
     }
 
@@ -705,7 +716,11 @@ export function NewSessionForm({
           variant="primary"
           type="submit"
           disabled={
-            submitting || needs !== undefined || needsGit || teamHasNoPlace
+            submitting ||
+            needs !== undefined ||
+            needsGit ||
+            teamHasNoPlace ||
+            teamHasNoModel
           }
           title={needs && `Connect ${needs.what} first`}
           className="ml-auto max-sm:mt-1 max-sm:w-full"
@@ -739,6 +754,24 @@ export function NewSessionForm({
             </a>
           ) : (
             "An admin adds one in Team setup."
+          )}
+        </p>
+      )}
+      {teamHasNoModel && (
+        <p className="border-t border-line px-5 py-2 text-caption text-fg-dim">
+          The team has no model yet.{" "}
+          {admin ? (
+            <a
+              className="text-accent underline"
+              href={href("settings", {
+                page: "profiles",
+                rest: layerHashes.base,
+              })}
+            >
+              Add a shared key
+            </a>
+          ) : (
+            "An admin adds a shared key in Settings."
           )}
         </p>
       )}
