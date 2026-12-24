@@ -25,26 +25,31 @@ The risk is real. A [study of 3,984 published agent skills](https://snyk.io/blog
 
 ## Decision
 
-**People share Profiles and routines, as copies.** There are two actions, import and export.
+**People share Profiles and routines as copies, and Pipoca plugins for an admin to install.** There are two actions, import and export.
 
 ### What can be shared
 
-A Profile already holds most of how someone uses Pipoca: instructions, skills, prompts, Pi packages, extensions and MCP servers. A routine says when to use one. `pipoca.json` gains one key for them:
+A Profile already holds most of how someone uses Pipoca: instructions, skills, prompts, Pi packages, extensions and MCP servers. A routine says when to use one. A Pipoca plugin changes Pipoca itself. `pipoca.json` gains a key for each of the last two:
 
 ```json
 {
   "profiles": [{ "name": "Reviewer", "path": "profiles/reviewer" }],
   "routines": [
     { "name": "Nightly check", "path": "routines/nightly-check.json" }
+  ],
+  "plugins": [
+    { "path": "plugins/review-board" },
+    { "url": "https://github.com/acme/slack-digest.git#v1.2.0" }
   ]
 }
 ```
 
 - My defaults and the Server base are laid out like a Profile, so they are shared as one.
 - Environment templates stay as they are today, for admins.
-- The `README.md` says the rest in words, such as which Pipoca plugins the setup uses. An admin installs those one by one, as today ([ADR 0022](0022-plugin-model-v2.md#installing-third-party-plugins)). **A Profile never installs a Pipoca plugin.**
+- A plugin can live in the repository, in a folder of its own, as a Pi extension lives in a Profile. One with a repository of its own is named by its URL.
+- The `README.md` says the rest in words.
 - Server settings, keys, logins, people, machines, Sessions and files are never shared.
-- One repository doesn't refer to another. Code that several setups reuse belongs in a Pi package, which has versions.
+- Profiles and routines don't refer to other repositories. Code that several setups reuse belongs in a Pi package, which has versions.
 
 ### Import
 
@@ -55,6 +60,15 @@ A Profile already holds most of how someone uses Pipoca: instructions, skills, p
 A routine arrives turned off, without the repository, Environment and people it named. The usual form asks for those before it can be turned on.
 
 **Where you import decides who gets it.** In Settings it is for the person alone. In Team setup, which only admins open, Profiles and routines become the team's. There is no question about who it is for, and an import does nothing the person couldn't do by hand there.
+
+### Plugins
+
+A Pipoca plugin runs with the server's own access, for everyone on it, so it keeps the install it has today ([ADR 0022](0022-plugin-model-v2.md#installing-third-party-plugins)):
+
+- The review page lists plugins apart from the rest. An admin installs each one with its own button, in Team setup, or in Settings on a solo install. Importing Profiles and routines never installs one, and **a Profile never brings one**.
+- An installed plugin is off and none of its code has run. Turning it on asks again, listing what it can use.
+- Everyone else sees which plugins the setup uses and that an admin has to install them. A routine that needs one stays off until it's on.
+- The one new part is installing from a folder of a repository. Today a plugin's `package.json` has to be at the top of its repository. `.source.json` records the folder next to the URL and commit, and **Update** looks there.
 
 ### Updates
 
@@ -67,11 +81,12 @@ This replaces following a repository, for Profiles and templates. What follows o
 
 ### Export
 
-The person picks Profiles and routines, sees every file that would be written, and sends them to a git repository or downloads them. This is how to share a setup and also how to keep one's own in git, in a private repository. Exporting to the same repository again shows what changed and adds a commit.
+The person picks what to export, sees every file that would be written, and sends them to a git repository or downloads them. This is how to share a setup and also how to keep one's own in git, in a private repository. Exporting to the same repository again shows what changed and adds a commit.
 
 - A token in `mcp.json` is replaced by a name such as `${LINEAR_TOKEN}`, as `models.json` already does ([ADR 0090](0090-a-profiles-models-json.md)). Other text that looks like a key blocks the export until it is removed.
 - A repository Pipoca creates is private. Making it public is done on the git host.
 - Pipoca never force-pushes, and leaves files it didn't write alone.
+- An admin can export plugins too. One written in place goes out as files, without its settings, `node_modules` or build. One installed from a URL goes out as that URL at its commit, so its author's fixes still reach people.
 - A Profile that was imported goes out as files, and its entry in `pipoca.json` names where it came from.
 
 ### Packages, in every Profile
@@ -84,20 +99,21 @@ These hold for every Profile, imported or not:
 ### Order
 
 1. Exact versions, install scripts off, and no updates that arrive by themselves.
-2. Import: one page for Profiles and routines, with the review.
+2. Import: one page for Profiles, routines and plugins, with the review, and plugins from a folder of a repository.
 3. Export.
 
 ## Left out
 
 - **Server settings.** An install that has to be set up the same way twice has its config file, with secrets named as environment variables, and the Helm chart's `lockedConfig` ([Settings and the config file](../admin/settings-and-config.md)). That is for whoever runs the server, and isn't something to take from a stranger.
-- **Links between repositories.** They need pins, rules for conflicts and a plan for repositories that disappear.
+- **Links between repositories for Profiles.** They need pins, rules for conflicts and a plan for repositories that disappear.
 - **Two-way sync.** Git and Settings would both be in charge. Going back to an earlier version means importing that commit.
 - **A lock file for everything a package depends on.** An exact version doesn't fix the versions of its own dependencies. Pi's installer keeps to an npm lock file, so this can be added without changing what people see.
 
 ## Consequences
 
 - The design is a review page, a copy and an export. Nothing resolves versions or merges.
-- A whole install can't be shared in one step. The `README.md` covers what a Profile and a routine can't.
+- A whole install can't be shared in one step. The `README.md` covers what is left, such as server settings.
+- A repository can hold everything someone made for Pipoca, plugins included. Reading a plugin's code before turning it on matters most, since nothing sandboxes it.
 - Copies go stale. A fix in someone's setup reaches others only when they check, and a team that kept its Profiles in a repository now takes changes by hand.
 - A review shows what would run, and doesn't make it safe. Few people read every file, and instructions in a skill can do harm without any code.
 - Editing a copy makes later updates harder to take. Building a Profile on top of an untouched copy avoids that.
