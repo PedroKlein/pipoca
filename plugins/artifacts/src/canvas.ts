@@ -1,10 +1,10 @@
-export const stickyColors = ["yellow", "pink", "green", "blue"] as const;
+const stickyColors = ["yellow", "pink", "green", "blue"] as const;
 
 export const peopleColors = ["yellow", "pink", "green"] as const;
 
 export type StickyColor = (typeof stickyColors)[number];
 
-export interface CanvasPage {
+interface CanvasPage {
   readonly id: string;
   readonly name: string;
 }

@@ -146,7 +146,7 @@ export function presences({
   };
 }
 
-export interface Presented {
+interface Presented {
   readonly person: string;
   readonly page: string;
   readonly version: number;

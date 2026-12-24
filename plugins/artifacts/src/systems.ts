@@ -2,13 +2,13 @@ import type { ArtifactType } from "./artifacts";
 
 // A design system (ADR 0085): the colours, type and spacing its tokens.json
 // gives, as the viewer draws them.
-export interface SystemColor {
+interface SystemColor {
   readonly name: string;
   readonly value: string;
   readonly usage: string;
 }
 
-export interface SystemStyle {
+interface SystemStyle {
   readonly name: string;
   readonly family: string;
   readonly size: string;
@@ -19,13 +19,13 @@ export interface SystemStyle {
   readonly usage: string;
 }
 
-export interface SystemSpace {
+interface SystemSpace {
   readonly name: string;
   readonly value: string;
   readonly usage: string;
 }
 
-export interface SystemTokens {
+interface SystemTokens {
   readonly colors: readonly SystemColor[];
   readonly type: readonly SystemStyle[];
   readonly spacing: readonly SystemSpace[];
@@ -33,7 +33,7 @@ export interface SystemTokens {
 
 // Built in ships with Pipoca; mine is the person's, team is team work's,
 // and shared is someone else's they see.
-export type SystemScope = "builtin" | "mine" | "team" | "shared";
+type SystemScope = "builtin" | "mine" | "team" | "shared";
 
 export interface SystemSummary {
   readonly id: string;

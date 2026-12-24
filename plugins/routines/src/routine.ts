@@ -85,7 +85,7 @@ const conditions = Type.Optional(Type.Array(condition, { maxItems: 20 }));
 const duration = "^[1-9]\\d{0,3}[mhd]$";
 
 // What a watch trigger's firing holds (ADR 0075).
-export const watchFields = Type.Object({
+const watchFields = Type.Object({
   url: Type.String(),
   status: Type.Number(),
   // The value at the trigger's path, or the response's text, and what it
@@ -402,7 +402,7 @@ export type Condition = NonNullable<
 >[number];
 export type Watch = Extract<Trigger, { kind: "watch" }>;
 export type Inputs = Readonly<Record<string, string | number | boolean>>;
-export type WhileRunning = "tell" | "skip" | "queue";
+type WhileRunning = "tell" | "skip" | "queue";
 export type Output = Readonly<Record<string, unknown>>;
 
 // The event a run that ends publishes, which other routines follow

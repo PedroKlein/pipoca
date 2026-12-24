@@ -7,7 +7,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-export const memoryFilePattern = /^[a-z0-9][a-z0-9-]{0,62}\.md$/;
+const memoryFilePattern = /^[a-z0-9][a-z0-9-]{0,62}\.md$/;
 
 export const defaultMemoryFile = "decisions.md";
 

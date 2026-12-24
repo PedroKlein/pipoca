@@ -115,7 +115,7 @@ function repeated(wall: Wall, hourBefore: Wall): boolean {
   return wall.hour === hourBefore.hour && wall.minute === hourBefore.minute;
 }
 
-export interface TimeWindow {
+interface TimeWindow {
   readonly contains: (at: number) => boolean;
   // When the window next opens, strictly after the time.
   readonly next: (after: number) => number | undefined;

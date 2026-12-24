@@ -53,7 +53,7 @@ export interface Proposal {
 }
 
 // A question a waiting run asked.
-export interface RunQuestion {
+interface RunQuestion {
   readonly id: string;
   readonly prompts: readonly string[];
   readonly closesAt: string;
@@ -170,7 +170,7 @@ export interface WorkItem {
   readonly runs: readonly Run[];
 }
 
-export interface RoutineCost {
+interface RoutineCost {
   readonly name: string;
   readonly title: string;
   readonly spentToday: number;

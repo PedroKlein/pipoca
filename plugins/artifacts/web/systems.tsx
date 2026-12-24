@@ -65,7 +65,7 @@ const unpickedLabels: Readonly<Record<Unpicked, string>> = {
 };
 
 // A component's page, or another file of a system, as its frame loads it.
-export function systemFileSrc(
+function systemFileSrc(
   id: string,
   version: number | undefined,
   file: string,
@@ -955,7 +955,7 @@ function listed(names: readonly string[]): string {
 }
 
 // What the header's system button says about the copy an artifact keeps.
-export function copyLine(artifact: ArtifactView, used: UsedSystem): string {
+function copyLine(artifact: ArtifactView, used: UsedSystem): string {
   const noun =
     { slides: "deck", canvas: "canvas" }[artifact.type as string] ?? "page";
 

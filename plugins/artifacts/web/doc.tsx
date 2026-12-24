@@ -354,7 +354,7 @@ function Count({ n }: { readonly n: number }): ReactElement {
 }
 
 // How many have voted: of its reviewers, when it has some.
-export function votedLine(doc: Doc, decision: Decision): string {
+function votedLine(doc: Doc, decision: Decision): string {
   if (doc.reviewers.length === 0) {
     const all = decision.options.reduce(
       (sum, { voters }) => sum + voters.length,

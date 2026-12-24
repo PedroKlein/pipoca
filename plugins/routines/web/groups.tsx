@@ -500,7 +500,7 @@ function Board({
 }
 
 // On-call lists as a line each, such as "triage: Ana, Bo".
-export function onCallText(onCall: Group["onCall"]): string {
+function onCallText(onCall: Group["onCall"]): string {
   return Object.entries(onCall ?? {})
     .map(([list, people]) => `${list}: ${people.join(", ")}`)
     .join("\n");
