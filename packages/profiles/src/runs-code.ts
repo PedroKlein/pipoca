@@ -15,20 +15,30 @@ const code =
   /\.(?:[cm]?[jt]sx?|sh|bash|zsh|fish|py|rb|pl|php|ps1|lua|wasm|node|so|dylib|exe)$/i;
 
 // The settings Pi runs or loads as programs.
-const programs = ["npmCommand", "shellPath", "shellCommandPrefix"];
+const programs = [
+  "npmCommand",
+  "shellPath",
+  "shellCommandPrefix",
+  "externalEditor",
+  "selfUpdateCommand",
+];
+
+const readers = new Map([
+  ["settings.json", fromSettings],
+  ["mcp.json", fromServers],
+  ["models.json", commandsIn],
+]);
 
 export function runsCode(files: Files): readonly RunsCode[] {
   return [...files].flatMap(([path, content]) => {
-    if (path === "settings.json") {
-      return fromSettings(path, jsonOf(content));
-    }
+    const reader = readers.get(path);
 
-    if (path === "mcp.json") {
-      return fromServers(path, jsonOf(content));
-    }
+    if (reader !== undefined) {
+      const value = jsonOf(content);
 
-    if (path === "models.json") {
-      return commandsIn(path, jsonOf(content));
+      return value === undefined
+        ? [{ kind: "command" as const, path }]
+        : reader(path, value);
     }
 
     if (path.startsWith("extensions/") || basename(path) === "package.json") {
@@ -110,13 +120,23 @@ function fromServers(path: string, value: unknown): readonly RunsCode[] {
             {
               kind: "server" as const,
               path,
-              what: `${name}: ${[server["command"], server["args"] ?? []].flat().map(textOf).join(" ")}`,
+              what: `${name}: ${commandLine(server)}`,
             },
           ]
         : [],
     ),
     ...commandsIn(path, value),
   ];
+}
+
+function commandLine(server: Readonly<Record<string, unknown>>): string {
+  const { command, args = [], env, cwd } = server;
+
+  return [
+    ...(env === undefined ? [] : [`env ${textOf(env)}`]),
+    ...[command, args].flat().map(textOf),
+    ...(cwd === undefined ? [] : [`in ${textOf(cwd)}`]),
+  ].join(" ");
 }
 
 // Pi runs a value that starts with ! as a command, for a key or a header.
@@ -136,9 +156,11 @@ function textOf(value: unknown): string {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
+// As Pi reads it, so past a byte order mark. Undefined for what isn't JSON,
+// which nobody can say is safe.
 function jsonOf(content: Buffer): unknown {
   try {
-    return JSON.parse(content.toString("utf8"));
+    return JSON.parse(content.toString("utf8").replace(/^\uFEFF/, ""));
   } catch {
     return undefined;
   }

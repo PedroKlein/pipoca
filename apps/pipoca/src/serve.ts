@@ -460,6 +460,8 @@ export function serve(options: ServeOptions): {
     set: team.setDefaultProfile,
   });
 
+  userProfiles.markFollowers();
+
   const pluginHost = startPlugins(enabled, {
     definitions,
     servers: [

@@ -121,17 +121,27 @@ export function environmentTemplates(
     };
   };
 
-  // A template file's plugin keys replace the entry's.
+  // A template file's plugin keys replace the entry's, besides those only
+  // admins set.
   const save = (
     templates: readonly EnvironmentTemplate[],
     fromFiles: ReadonlyMap<string, PluginKeys> = new Map(),
   ): void => {
     config.set(
-      templates.map((template) => ({
-        ...pluginKeys(template.id),
-        ...fromFiles.get(template.id),
-        ...template,
-      })),
+      templates.map((template) => {
+        const own = Object.entries(pluginKeys(template.id));
+        const given = fromFiles.get(template.id);
+
+        return {
+          ...Object.fromEntries(
+            own.filter(
+              ([key]) => given === undefined || adminKeys.includes(key),
+            ),
+          ),
+          ...given,
+          ...template,
+        };
+      }),
     );
   };
 
@@ -239,6 +249,27 @@ export function environmentTemplates(
     };
   };
 
+  // One that followed its repository couldn't be edited, so it is as it came.
+  const unmarked = list().filter(
+    ({ source }) => source !== null && source.hash === undefined,
+  );
+
+  if (unmarked.length > 0) {
+    save(
+      list().map((template) =>
+        unmarked.some(({ id }) => id === template.id) && template.source
+          ? {
+              ...template,
+              source: {
+                ...template.source,
+                hash: filesHash(asFile(template, pluginKeys(template.id))),
+              },
+            }
+          : template,
+      ),
+    );
+  }
+
   return {
     list,
     create: (body) => {
@@ -286,7 +317,8 @@ export function environmentTemplates(
     importListed,
     newer: async (id, clone) => {
       const { template, source } = sourced(id);
-      const own = asFile(template, pluginKeys(id));
+      const plugins = pluginKeys(id);
+      const own = asFile(template, plugins);
 
       const found = await readNewer(
         source,
@@ -296,8 +328,12 @@ export function environmentTemplates(
           return {
             commit,
             runsCode:
-              file.setupScript !== template.setupScript &&
-              file.setupScript.trim() !== "",
+              (file.setupScript !== "" &&
+                file.setupScript !== template.setupScript) ||
+              (file.image !== null && file.image !== template.image) ||
+              Object.entries(file.plugins).some(
+                ([key, value]) => !Bun.deepEquals(value, plugins[key]),
+              ),
             files: changedFiles(own, asFile(file, file.plugins)),
           };
         },

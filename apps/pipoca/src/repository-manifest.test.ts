@@ -361,6 +361,83 @@ test("imports the Profiles a repository's pipoca.json lists, and takes a newer v
   ]);
 });
 
+test("a Profile and a template that followed a repository are as they came, until someone edits them", async () => {
+  const url = await repository({
+    "pipoca.json": JSON.stringify({
+      profiles: [{ name: "One", path: "one" }],
+      templates: [{ name: "Box", path: "box.json" }],
+    }),
+    "one/skills/a/SKILL.md": "A.",
+    "box.json": JSON.stringify({ image: "a:1", extra: { on: true } }),
+  });
+
+  const source = { url, commit: "0".repeat(40) };
+  const configDir = join(root, "followed");
+
+  await mkdir(join(configDir, "profiles", "one", "skills", "a"), {
+    recursive: true,
+  });
+
+  await writeFile(
+    join(configDir, "profiles", "one", "skills", "a", "SKILL.md"),
+    "Old.",
+  );
+
+  await writeFile(
+    join(configDir, "profiles", "one", "profile.json"),
+    JSON.stringify({ name: "One", source: { ...source, path: "one" } }),
+  );
+
+  await writeFile(
+    join(configDir, "pipoca.json"),
+    JSON.stringify({
+      templates: [
+        {
+          id: "box",
+          name: "Box",
+          image: "a:0",
+          gone: {},
+          source: { ...source, path: "box.json" },
+        },
+      ],
+    }),
+  );
+
+  const upgraded = testServer({ configDir, servers: [hostLogins] });
+
+  for (const path of ["/api/profiles/one", "/api/environment-templates/box"]) {
+    const found = await json<NewerVersion>(upgraded.api(`${path}/newer`));
+    expect(found.edited).toBe(false);
+    expect(found.files.length).toBe(1);
+
+    await json(
+      upgraded.api(`${path}/newer`, { body: { commit: found.commit } }),
+    );
+
+    expect(
+      await json<NewerVersion>(upgraded.api(`${path}/newer`)),
+    ).toMatchObject({ edited: false, files: [] });
+  }
+
+  await change(url, {
+    "one/skills/a": null,
+  });
+
+  await change(url, { "one/skills/a": "A file." });
+
+  const { commit: at } = await json<NewerVersion>(
+    upgraded.api("/api/profiles/one/newer"),
+  );
+
+  await json(upgraded.api("/api/profiles/one/newer", { body: { commit: at } }));
+
+  expect(await json(upgraded.api("/api/profiles/one/files"))).toEqual([
+    { path: "skills/a", size: 7 },
+  ]);
+
+  await upgraded.close();
+});
+
 test("only who may edit a Profile sees and takes its newer version", async () => {
   const url = await repository({
     "pipoca.json": JSON.stringify({ profiles: [{ name: "One", path: "one" }] }),
@@ -464,7 +541,7 @@ test("imports the templates a repository's pipoca.json lists, and takes a newer 
   });
 
   const found = await newer();
-  expect(found).toMatchObject({ edited: false, runsCode: false });
+  expect(found).toMatchObject({ edited: false, runsCode: true });
   expect(found.files[0]?.before).toContain("golang:1.25");
   expect(found.files[0]?.after).toContain("golang:1.26");
 
@@ -616,7 +693,7 @@ async function commit(
 ): Promise<void> {
   for (const [path, content] of Object.entries(files)) {
     if (content === null) {
-      await rm(join(work, path));
+      await rm(join(work, path), { recursive: true });
     } else {
       await mkdir(join(work, path, ".."), { recursive: true });
       await writeFile(join(work, path), content);

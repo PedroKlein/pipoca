@@ -23,7 +23,7 @@ import {
   type StoredProfile,
 } from "./folders";
 import { InvalidProfile } from "./invalid";
-import { modelsListed } from "./model-keys";
+import { modelsListed, withoutKeys } from "./model-keys";
 import { isRecord } from "./record";
 import { runsNewCode } from "./runs-code";
 import {
@@ -654,6 +654,7 @@ export class Profiles {
             url,
             path,
             commit,
+            takenAt: now(),
           }),
         ),
       clone,
@@ -679,7 +680,13 @@ export class Profiles {
     const found = await readNewer(
       source,
       ({ dir, commit }) => {
-        const files = folderFiles(dir, source.path);
+        const files = new Map(folderFiles(dir, source.path));
+        const models = files.get(modelsFile);
+
+        // As it would be here, with its keys sealed.
+        if (models) {
+          files.set(modelsFile, withoutKeys(models, (key) => key).content);
+        }
 
         return {
           commit,
@@ -722,24 +729,19 @@ export class Profiles {
       ({ dir }) => {
         const files = folderFiles(dir, source.path);
         const { url, path } = source;
+        const taken = { url, path, commit, takenAt: now() };
 
         if (second) {
           const team = profile.ownerId === teamOwner;
 
           return {
             ok: true,
-            value: this.#createWith(
-              userId,
-              profile.name,
-              files,
-              { url, path, commit },
-              team,
-            ),
+            value: this.#createWith(userId, profile.name, files, taken, team),
           };
         }
 
         this.#folders.replaceFiles(id, files);
-        this.#cameFrom(id, { url, path, commit });
+        this.#cameFrom(id, taken);
 
         return {
           ok: true,
@@ -748,6 +750,18 @@ export class Profiles {
       },
       clone,
     );
+  }
+
+  // One that followed its repository couldn't be edited, so it is as it came
+  // (ADR 0091).
+  markFollowers(): void {
+    for (const id of this.#folders.ids()) {
+      const source = this.#folders.read(id)?.source;
+
+      if (source && source.hash === undefined) {
+        this.#cameFrom(id, source);
+      }
+    }
   }
 
   #contents(id: string): ReadonlyMap<string, Buffer> {
@@ -770,7 +784,6 @@ export class Profiles {
           ...profile,
           source: {
             ...source,
-            takenAt: new Date().toISOString(),
             hash: filesHash(this.#contents(id)),
           },
         },
@@ -943,6 +956,10 @@ export class Profiles {
 }
 
 const teamOwner = "team";
+
+function now(): string {
+  return new Date().toISOString();
+}
 
 function keptInMemory(): TeamDefault {
   let id: string | undefined;

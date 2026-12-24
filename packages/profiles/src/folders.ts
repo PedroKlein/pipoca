@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -434,6 +435,9 @@ export class ProfileFolders {
       }
     }
 
+    // A file can take the place of a folder that held some.
+    removeEmpty(join(this.#root, id));
+
     this.writeFiles(id, files);
   }
 
@@ -724,6 +728,18 @@ function listOf(value: unknown): readonly string[] {
         .filter((entry): entry is string => typeof entry === "string")
         .slice(0, maxListed)
     : [];
+}
+
+function removeEmpty(dir: string): void {
+  for (const entry of entries(dir).filter((each) => each.isDirectory())) {
+    const folder = join(dir, entry.name);
+
+    removeEmpty(folder);
+
+    if (entries(folder).length === 0) {
+      rmdirSync(folder);
+    }
+  }
 }
 
 function nameOf(id: string): string {

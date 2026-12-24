@@ -4102,10 +4102,12 @@ test("shows what changed in the repository a Profile came from, and takes it onl
   await newer.getByRole("button", { name: "Compare" }).click();
   await newer.getByLabel("settings.json").waitFor();
   await newer.getByRole("button", { name: "Replace mine" }).click();
+
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Cancel" })
     .click();
+
   await newer.getByRole("button", { name: "Add as a second Profile" }).click();
   await page.getByText("The repository changed since you looked.").waitFor();
 

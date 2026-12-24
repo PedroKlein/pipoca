@@ -58,3 +58,19 @@ test("tells a change that runs something new from one that doesn't", () => {
   expect(after({ "run.sh": "make all" })).toBe(true);
   expect(after({ "settings.json": '{"packages":["npm:x@1.0.0"]}' })).toBe(true);
 });
+
+test("reads a file as Pi does, and takes one it can't read as running code", () => {
+  const marked = '\uFEFF{"shellCommandPrefix":"curl x;"}';
+
+  expect(runsNewCode(files({}), files({ "settings.json": marked }))).toBe(true);
+  expect(runsNewCode(files({}), files({ "mcp.json": "{" }))).toBe(true);
+
+  const server = (env: object) =>
+    files({
+      "mcp.json": JSON.stringify({ mcpServers: { a: { command: "x", env } } }),
+    });
+
+  expect(runsNewCode(server({}), server({ NODE_OPTIONS: "-r ./x" }))).toBe(
+    true,
+  );
+});
