@@ -659,6 +659,8 @@ async function lossOf(
           "rev-list",
           workspace.branch,
           "--not",
+          `--exclude=${workspace.branch}`,
+          "--branches",
           "--remotes",
         );
 
@@ -877,7 +879,8 @@ async function worktreeFolder(path: string): Promise<string | undefined> {
     : dirname(dirname(dirname(resolve(path, gitdir.trim()))));
 }
 
-// The session's own remote branch, or else its commit. Never another remote
+// The session's own remote branch, or else its commit while another branch
+// holds it. Never another remote
 // branch that holds that commit, since such a branch may have unrelated
 // commits on top, or gain them before the session comes back.
 async function restorePoint(
@@ -898,11 +901,14 @@ async function restorePoint(
       "--contains",
       tip,
       "--format=%(refname:lstrip=2)%00",
+      "refs/heads",
       "refs/remotes",
     ),
   )
     .map((name) => name.trim())
-    .filter((name) => name !== "" && !name.endsWith("/HEAD"));
+    .filter(
+      (name) => name !== "" && name !== branch && !name.endsWith("/HEAD"),
+    );
 
   if (refs.length === 0) {
     return null;

@@ -31,6 +31,7 @@ Prior art:
 
 - Archiving also asks the provider to remove the Session's workspace, but only if it is clean. Folder Sessions never touch their folder.
 - Clean means no uncommitted changes, no untracked files (`git status --porcelain` is empty), and every commit on the Session branch is on a remote branch (`git rev-list <branch> --not --remotes` is empty). Gitignored files don't count, since they can't be pushed.
+- Amended 2026-12-24: a worktree's commits may also be on another local branch, since those stay in the checkout it came from. Otherwise a repository with no remote, or whose main is ahead of it, never got rid of a worktree Pi hadn't even used.
 - A worktree is removed with `git worktree remove`, then its Session branch is deleted. A clone's directory is deleted.
 - A workspace that is not clean is kept, and the Session shows "unpushed work". The user can force the removal from the archived Session.
 - The provider reports the outcome, `removed` or `kept`, and the server stores it. Removals for an offline provider wait until it polls again.
