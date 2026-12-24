@@ -1963,6 +1963,13 @@ test("home asks for a model when there is none, and keeps what was typed", async
   await task.press("Enter");
 
   const dialog = page.getByRole("dialog", { name: "Connect a model" });
+  await dialog.getByLabel("Search providers").waitFor();
+
+  // Closed with nothing connected, there is still no model.
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await page.waitForResponse("**/api/ext/logins/account");
+  await form.getByRole("button", { name: "Connect a model" }).click();
   await dialog.getByLabel("Search providers").fill("faux");
   await dialog.getByRole("button", { name: "Add a key for faux" }).click();
   await dialog.getByLabel("faux key").fill("sk-faux-home");
