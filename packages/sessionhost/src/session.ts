@@ -41,6 +41,7 @@ import {
 } from "@pipoca/protocol";
 import chalk from "chalk";
 import { childTools } from "./children";
+import { modelsFile, profileProviders } from "./models-file";
 import type { Surfaces } from "./surfaces";
 import type { RemoteUI } from "./ui";
 import "./codemode";
@@ -408,20 +409,31 @@ export async function modelLister(
       .map(({ id }) => id),
   );
 
+  // A provider of Pi's own that the Profile sets up is one it adds.
+  const added = (
+    id: string,
+    given: Readonly<Record<string, unknown>>,
+  ): boolean => !piOwn.has(id) || id in given;
+
   const refs = (models: readonly ModelInfo[]): readonly ModelInfo[] =>
     models.map(modelInfoOf);
 
   return async () => {
+    const given = await profileProviders(options.agentDir);
+
+    await modelsFile(options.agentDir, options.modelsPath);
     await modelRuntime.refresh({ allowNetwork: false });
 
     return {
       available: refs(await modelRuntime.getAvailable()),
       registered: refs(
-        modelRuntime.getModels().filter(({ provider }) => !piOwn.has(provider)),
+        modelRuntime
+          .getModels()
+          .filter(({ provider }) => added(provider, given)),
       ),
       providers: modelRuntime
         .getProviders()
-        .filter(({ id }) => !piOwn.has(id))
+        .filter(({ id }) => added(id, given))
         .map(({ id, name, auth }) => ({
           id,
           name,
@@ -468,7 +480,8 @@ async function loadServices(
       options.models?.runtime ??
       (await ModelRuntime.create({
         ...(credentials ? { credentials } : { authPath: options.authPath }),
-        modelsPath: options.modelsPath,
+        modelsPath: await modelsFile(options.agentDir, options.modelsPath),
+        modelsStorePath: join(dirname(options.modelsPath), "models-store.json"),
       })),
   });
 

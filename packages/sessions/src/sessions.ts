@@ -154,6 +154,12 @@ export interface SessionStore {
     id: string,
     personId: string | null,
   ) => ProfileFiles | undefined;
+  // The keys sealed out of the same layers' models.json, by name (ADR 0090).
+  // Without a Profile, those of the layers under every one.
+  modelKeys: (
+    id: string | undefined,
+    personId: string | null,
+  ) => Readonly<Record<string, string>>;
   // The admin's base Profile (ADR 0044) and the person's My defaults, if
   // there are any.
   baseProfileFiles: (personId: string | null) => ProfileFiles | undefined;
@@ -2190,8 +2196,11 @@ export class Sessions {
       .map((session) => this.#moveOff(session))
       .flatMap((next) => {
         let profile: ProfileFiles | undefined;
+        let modelKeys: Readonly<Record<string, string>>;
+
         try {
           profile = this.profileFiles(next);
+          modelKeys = this.#modelKeys(next);
         } catch (error) {
           this.#update({
             ...next,
@@ -2241,9 +2250,7 @@ export class Sessions {
           agent: session.agent,
           ...(session.proposes && { proposes: true }),
           ...this.#pluginsOf(session),
-          environment: this.#environments.sessionEnvironment(
-            session.environmentId,
-          ),
+          environment: this.#environmentOf(session, modelKeys),
           ...this.#gitLoginsOf(session),
           // What this runner kept from an earlier run is older than what the
           // other runner pushed and uploaded since.
@@ -2251,6 +2258,22 @@ export class Sessions {
             next.runner !== runner.name && { fresh: true }),
         };
       });
+  }
+
+  // The Environment's own variable wins, so one Environment can use another
+  // key than the Profile's.
+  #environmentOf(
+    session: StoredSession,
+    modelKeys: Readonly<Record<string, string>>,
+  ): SessionEnvironment {
+    const environment = this.#environments.sessionEnvironment(
+      session.environmentId,
+    );
+
+    return {
+      ...environment,
+      variables: { ...modelKeys, ...environment.variables },
+    };
   }
 
   #pluginsOf(
@@ -2346,6 +2369,17 @@ export class Sessions {
     const base = this.#store.baseProfileFiles(personId);
 
     return base ? overBaseExtensions(base, own) : own;
+  }
+
+  #modelKeys(
+    session: Pick<StoredSession, "profileId" | "startedBy" | "environmentId">,
+  ): Readonly<Record<string, string>> {
+    const id = session.profileId;
+
+    return this.#store.modelKeys(
+      this.#pluginProfile(id) ? undefined : id,
+      this.#team(session) ? null : session.startedBy,
+    );
   }
 
   #profile(

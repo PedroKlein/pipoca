@@ -15,13 +15,13 @@ import {
 } from "@pipoca/protocol";
 import {
   defaultProfileId,
-  isRecord,
   maxBuildsOn,
   type ProfileFolders,
   type ProfileLayer,
   type StoredProfile,
 } from "./folders";
 import { InvalidProfile } from "./invalid";
+import { isRecord } from "./record";
 import {
   type CloneOptions,
   listedIn,

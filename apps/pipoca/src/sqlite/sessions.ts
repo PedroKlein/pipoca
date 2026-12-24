@@ -408,6 +408,8 @@ export function sessionStore(
       ),
     profile: (id) => profiles?.read(id),
     profileFiles: (id, personId) => profiles?.files(id, personId ?? undefined),
+    modelKeys: (id, personId) =>
+      profiles?.modelKeys(id, personId ?? undefined) ?? {},
     baseProfileFiles: (personId) => profiles?.layers(personId ?? undefined),
     // Owners use the shared default Profile until they pick another
     // (ADR 0041).

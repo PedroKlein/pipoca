@@ -161,6 +161,10 @@ export function serve(options: ServeOptions): {
   const profiles = new ProfileFolders(
     join(configDir, "profiles"),
     options.log,
+    {
+      seal: (text, context) => store.profileKeys.seal(text, context),
+      open: (sealed, context) => store.profileKeys.open(sealed, context),
+    },
     join(configDir, "base"),
     join(configDir, "people"),
   );

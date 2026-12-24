@@ -464,12 +464,12 @@ export function profileModel(
 
 export const uploadedFiles = Type.Object({ files: textMap });
 
-// Pipoca's own file, and what each machine keeps for itself: logins,
+// Pipoca's own files, and what each machine keeps for itself: logins,
 // Session history and installed packages (ADR 0041).
 const machineOwned = new Set([
   "profile.json",
   "auth.json",
-  "models.json",
+  "model-keys.json",
   "models-store.json",
   "sessions",
   "git",

@@ -42,6 +42,9 @@ export async function profileFolders(options: {
 
   // Sessions on one Profile share its folder, so its syncs run one at a time.
   const syncs = new Map<string, Promise<unknown>>();
+
+  // The Profile files each folder's models were listed from.
+  const listed = new Map<string, string>();
   let kept: ReadonlySet<string> = new Set();
   let pruning: Promise<void> | undefined;
 
@@ -110,6 +113,11 @@ export async function profileFolders(options: {
 
       syncs.set(profile.id, synced);
       await synced;
+
+      if (listed.get(dir) !== profile.hash) {
+        listed.set(dir, profile.hash);
+        models.forget(dir);
+      }
 
       if (models.add(dir)) {
         void models.relist();
