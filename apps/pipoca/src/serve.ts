@@ -349,17 +349,9 @@ export function serve(options: ServeOptions): {
     ...options.runners,
     clock,
     templates: () => templates.list(),
-    offeredModels: (environment, userId) => {
-      const offer = pluginHost.offeredModels(environment, userId);
-
-      return {
-        ...offer,
-        models: [
-          ...offer.models,
-          ...userProfiles.models(userId, environment.ownerId === "team"),
-        ],
-      };
-    },
+    offeredModels: (environment, userId) =>
+      pluginHost.offeredModels(environment, userId),
+    profileModels: (userId, forTeam) => userProfiles.models(userId, forTeam),
     startsRunners: (environment) => pluginHost.startsRunners(environment),
     privateHost: privateHosts.lists,
     sessions: () => ({

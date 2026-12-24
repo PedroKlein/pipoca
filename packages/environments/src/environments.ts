@@ -79,6 +79,11 @@ export interface EnvironmentsOptions {
   // The admins' Environment templates (ADR 0049).
   readonly templates?: () => readonly EnvironmentTemplate[];
   readonly offeredModels?: ModelOffer;
+  // The models that the Profiles a person, or the team, can use list.
+  readonly profileModels?: (
+    userId: string | undefined,
+    team: boolean,
+  ) => readonly ModelInfo[];
   // The plugin that starts runners for the Environment on demand, if any.
   readonly startsRunners?: (
     environment: Pick<Environment, "id" | "templateId">,
@@ -114,6 +119,7 @@ export class Environments {
   readonly #polls: RunnerPolls;
   readonly #templates: () => readonly EnvironmentTemplate[];
   readonly #offeredModels: ModelOffer;
+  readonly #profileModels: NonNullable<EnvironmentsOptions["profileModels"]>;
   readonly #startsRunners: NonNullable<EnvironmentsOptions["startsRunners"]>;
   readonly #sessions: NonNullable<EnvironmentsOptions["sessions"]>;
   readonly #changed: () => void;
@@ -124,6 +130,7 @@ export class Environments {
     this.#store = store;
     this.#templates = options.templates ?? (() => []);
     this.#offeredModels = options.offeredModels ?? (() => ({ models: [] }));
+    this.#profileModels = options.profileModels ?? (() => []);
     this.#startsRunners = options.startsRunners ?? (() => undefined);
     this.#sessions = options.sessions ?? (() => noSessions);
     this.#changed = options.changed ?? (() => undefined);
@@ -274,6 +281,8 @@ export class Environments {
   // logins reach (ADR 0045).
   list(userId?: string): readonly Environment[] {
     const sessions = this.#sessions();
+    const ownModels = this.#profileModels(userId, false);
+    const teamModels = this.#profileModels(userId, true);
 
     return this.all().map((environment) => {
       const runners = this.#polls.runners(environment.provider);
@@ -299,6 +308,7 @@ export class Environments {
         reaches: reachesOf(runners),
         models: uniqueModels([
           ...offer.models,
+          ...(environment.ownerId === "team" ? teamModels : ownModels),
           ...reporting(runners, plugin !== undefined).flatMap(
             ({ inventory }) => inventory.models,
           ),
