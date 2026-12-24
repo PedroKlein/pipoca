@@ -5,6 +5,7 @@ import {
   ChoiceCard,
   ErrorText,
   Field,
+  Notice,
   TextInput,
 } from "@pipoca/ui";
 import { type ReactElement, useState } from "react";
@@ -21,6 +22,7 @@ const teamScope = { query: { scope: "team" } } as const;
 export function ServerWhereStep(): ReactElement {
   const templates = useQuery("environmentTemplates.list").data ?? [];
   const newcomers = useNewcomers();
+  const team = useQuery("environments.list", teamScope).data;
 
   const pick = useAction(async (template: string | null) => {
     await request("settings.newcomers.update", {
@@ -72,6 +74,12 @@ export function ServerWhereStep(): ReactElement {
         />
       </ul>
       <ErrorText size="caption">{pick.error}</ErrorText>
+      {team?.length === 0 && (
+        <Notice>
+          Team work can&apos;t start until the team has a place to run. Add
+          shared team machines now, or any kind later in Team setup.
+        </Notice>
+      )}
     </div>
   );
 }
