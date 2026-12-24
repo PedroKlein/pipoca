@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      sums: ${{ steps.build.outputs.sums }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -22,12 +24,14 @@ jobs:
       - name: The tag matches the version pipoca reports
         run: test "$GITHUB_REF_NAME" = "v$(jq -r .version apps/pipoca/package.json)"
       - name: Build pipoca for each system
+        id: build
         working-directory: apps/pipoca
         run: |
           for platform in linux-x64 linux-arm64 darwin-arm64 darwin-x64; do
             bun src/build.ts --target "bun-$platform" --outfile "dist/pipoca-$platform"
           done
           cd dist && sha256sum pipoca-* > SHA256SUMS
+          echo "sums=$(base64 -w0 SHA256SUMS)" >> "$GITHUB_OUTPUT"
       - env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" --generate-notes apps/pipoca/dist/pipoca-* apps/pipoca/dist/SHA256SUMS
@@ -78,6 +82,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         working-directory: apps/desktop/src-tauri/target/release/bundle
         run: gh release upload "$GITHUB_REF_NAME" deb/*.deb deb/*.deb.sig appimage/*.AppImage appimage/*.AppImage.sig
+      # A server that updates itself checks this signature, and the version in
+      # it, before it trusts the checksums. They come from the job that made
+      # them, since the draft release can be written to in between.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          SUMS: ${{ needs.cli.outputs.sums }}
+        working-directory: apps/desktop
+        run: |
+          base64 -d <<< "$SUMS" > SHA256SUMS
+          bunx tauri signer sign --app-version "${GITHUB_REF_NAME#v}" SHA256SUMS
+          gh release upload "$GITHUB_REF_NAME" SHA256SUMS.sig
 
   # The app looks for updates in latest.json on the newest release, so the
   # release stays a draft until it has one.

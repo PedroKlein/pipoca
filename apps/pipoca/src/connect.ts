@@ -145,7 +145,7 @@ async function holdTunnel(
 
 // Where releases are downloaded from: GitHub, unless PIPOCA_RELEASES names a
 // mirror.
-const releases =
+export const releaseDownloads =
   process.env["PIPOCA_RELEASES"] ??
   "https://github.com/PedroKlein/pipoca/releases/download";
 
@@ -181,7 +181,7 @@ else echo "missing $(uname -s) $(uname -m)"; fi`,
     );
   }
 
-  const release = `${releases}/v${version}`;
+  const release = `${releaseDownloads}/v${version}`;
   const url = `${release}/pipoca-${platform}`;
   const sha256 = await publishedSum(release, `pipoca-${platform}`);
   options.log("installing pipoca", { host: options.host, url, sha256 });

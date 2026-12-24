@@ -3,6 +3,7 @@ import { Button, Card, ErrorText, plural, useConfirm } from "@pipoca/ui";
 import { type ReactElement, useState } from "react";
 import { request } from "../../data/client";
 import { useAction } from "../../data/hooks";
+import { acrossRestart } from "../restarted";
 
 // A failed plugin shows its error instead.
 export function switchesAtRestart(plugin: PluginInfo): boolean {
@@ -28,21 +29,19 @@ export function Restart(): ReactElement {
   const [ask, asking] = useConfirm();
 
   const restart = async (force: boolean): Promise<void> => {
-    const before = await startedAt();
-
-    const refused = await request("server.restart", { body: { force } }).then(
-      () => undefined,
-      (reason: unknown) => {
-        if (reason instanceof ApiError && reason.status === 409) {
-          return reason;
-        }
-
+    try {
+      await acrossRestart(
+        async () => request("server.restart", { body: { force } }),
+        () => {
+          setState("restarting");
+        },
+      );
+    } catch (reason) {
+      if (!(reason instanceof ApiError) || reason.status !== 409) {
         throw reason;
-      },
-    );
+      }
 
-    if (refused) {
-      const { sessions } = refused.body as { readonly sessions: number };
+      const { sessions } = reason.body as { readonly sessions: number };
 
       if (
         await ask({
@@ -54,13 +53,7 @@ export function Restart(): ReactElement {
       ) {
         await restart(true);
       }
-
-      return;
     }
-
-    setState("restarting");
-    await back(before);
-    location.reload();
   };
 
   const now = useAction(restart);
@@ -87,26 +80,5 @@ export function Restart(): ReactElement {
       <ErrorText size="caption">{now.error}</ErrorText>
       {asking}
     </Card>
-  );
-}
-
-// The old server keeps answering while it stops its Sessions, so this waits
-// for one that started later.
-async function back(before: string | undefined): Promise<void> {
-  for (;;) {
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
-    const now = await startedAt();
-
-    if (now !== undefined && now !== before) {
-      return;
-    }
-  }
-}
-
-async function startedAt(): Promise<string | undefined> {
-  return request("health").then(
-    ({ started }) => started,
-    () => undefined,
   );
 }

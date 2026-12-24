@@ -64,7 +64,9 @@ Sessions in your laptop's Environment run only while `connect` is running. A Ses
 
 ## Update it
 
-The install script moves the new binary into place, so it's safe to run while the server is running. Point it at the folder `connect` installed into, then restart the service:
+Settings, **Updates** says when there is a new release, and **Update** there installs it and restarts the server ([Upgrading](../admin/upgrading.md#the-update-button)). A server older than 0.2.0 has no such button.
+
+To update it by hand instead, the install script moves the new binary into place, so it's safe to run while the server is running. Point it at the folder `connect` installed into, then restart the service:
 
 ```sh
 ssh me@my-vm 'curl -fsSL https://pipoca.dev/install.sh | PIPOCA_BIN_DIR=~/.pipoca/bin sh \

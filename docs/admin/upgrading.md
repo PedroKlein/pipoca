@@ -17,12 +17,33 @@ A patch release, such as 0.1.8 after 0.1.7, never asks you to do anything beside
 
 ## How
 
+- **A service** that `pipoca service install up` set up, on a VM or your computer: Settings, **Updates**, **Update**. See [below](#the-update-button).
 - **Homebrew**: `brew upgrade pipoca`, then start `pipoca up` again, or restart the service.
 - **The desktop app** offers each new release itself. See [The desktop app](../run/desktop-and-phone.md#updates-and-logs).
-- **A VM**: put the new binary next to the old one and move it into place, then restart the service. See [On a VM](../run/vm.md#update-it).
+- **A VM without the button**, one older than 0.2.0: run the install script, then restart the service. See [On a VM](../run/vm.md#update-it).
 - **Kubernetes**: `helm upgrade` with a new `image.tag`. For the Kyma chart, run `helm dependency build deploy/helm/pipoca-kyma` first, or Helm uses the copy of the base chart it packed last time. The server replaces runner pods that run an older binary by itself ([Runner pods](environments.md#runner-pods)).
 
 Update `pipoca` on the machines that run agents too. Running Sessions are interrupted by the restart and reload from their transcript; a tool that was running is recorded as interrupted by a restart, and the chat says that Pi was cut off.
+
+## The Update button
+
+It says how many Sessions are running, and asks. Then the server:
+
+1. downloads the release for its system and checks that Pipoca's key signed its checksum
+2. copies the database, the config folder and its own binary into `update-backup`, next to the database, which needs room for a second copy of each
+3. moves the new binary into place and restarts
+
+If a step fails, nothing has changed and the page says why. The user the service runs as must be able to write to the folder of the binary, as it can when the install script put it there.
+
+To go back, run this on the server's machine:
+
+```sh
+pipoca service rollback
+```
+
+It puts back the binary, the database and the config folder from before the last update, and starts the server again. **What happened in Pipoca since the update is lost**, so it asks first. If the new `pipoca` doesn't start at all, run the old one: `~/.pipoca/update-backup/pipoca service rollback`.
+
+Installed plugins stay at the version they have, and files Sessions made stay where they are.
 
 ## Upgrading from before the rebuild
 

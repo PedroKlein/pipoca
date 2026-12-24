@@ -21,7 +21,7 @@ const published = Type.Array(
 );
 
 export interface Releases {
-  readonly found: () => ServerUpdate;
+  readonly found: () => Omit<ServerUpdate, "running" | "installs">;
   readonly check: () => Promise<void>;
 }
 

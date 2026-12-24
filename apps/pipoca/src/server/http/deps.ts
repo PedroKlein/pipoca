@@ -59,6 +59,8 @@ export interface ApiDeps {
   readonly url?: URL | undefined;
   readonly restart?: ServerRestart | undefined;
   readonly releases?: Releases | undefined;
+  // Puts a release in place of this server's binary.
+  readonly install?: ((version: string) => Promise<void>) | undefined;
   readonly templates?: Templates | undefined;
   readonly config?: ConfigFiles | undefined;
   readonly hub?: Hub | undefined;

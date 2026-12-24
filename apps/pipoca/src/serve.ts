@@ -59,6 +59,7 @@ import {
 } from "./installed";
 import { latestCommit } from "@pipoca/repositories";
 import { builtInDefinitions, builtInParts, definedManifest } from "./built-in";
+import { installRelease } from "./updater";
 import { webRoutes } from "./web-routes";
 import { errorReply } from "./server/http/replies";
 import { previewBroker } from "./previews";
@@ -138,7 +139,17 @@ export interface ServeOptions {
   readonly restart?: () => void;
   // Where Pipoca's releases are listed, and how this server was put here.
   // Without it the server doesn't look for a newer one.
-  readonly updates?: { readonly releases: string; readonly runsAs: RunsAs };
+  readonly updates?: {
+    readonly releases: string;
+    readonly runsAs: RunsAs;
+    // Where their files are, whose key signs them, and the binary a new one
+    // replaces. Only for a server that may update itself.
+    readonly install?: {
+      readonly downloads: string;
+      readonly publicKey: string;
+      readonly binary: string;
+    };
+  };
   // Seconds a connection may go quiet before the server closes it; 30 when
   // unset.
   readonly idleTimeout?: number;
@@ -615,6 +626,17 @@ export function serve(options: ServeOptions): {
 
   void newReleases?.check();
 
+  const updating = options.updates?.install;
+
+  const installUpdate =
+    updating &&
+    (async (version: string): Promise<void> =>
+      installRelease(
+        version,
+        { binary: updating.binary, database: options.database, configDir },
+        { ...updating, now: clock.now, log: options.log },
+      ));
+
   const checkingReleases = setInterval(() => {
     void newReleases?.check();
   }, releaseCheckMs);
@@ -638,6 +660,7 @@ export function serve(options: ServeOptions): {
     log: options.log,
     url: options.url,
     releases: newReleases,
+    install: installUpdate,
     restart: options.restart && {
       busy: () =>
         sessions

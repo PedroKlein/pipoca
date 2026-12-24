@@ -784,9 +784,19 @@ export const serverUpdate = Type.Object({
   // One of them raises the minor version, so its notes may ask for more than
   // an update.
   needsSteps: Type.Boolean(),
+  // Whether the server can put the newest in place of itself.
+  installs: Type.Boolean(),
+  // Sessions mid-turn on the server's own runner, which a restart cuts off.
+  running: Type.Integer(),
 });
 
 export type ServerUpdate = Wire<typeof serverUpdate>;
+
+// The release the admin read about, and that they did what its notes ask.
+export const updateRequest = Type.Object({
+  version: Type.String(),
+  stepsDone: Type.Optional(Type.Boolean()),
+});
 
 export const restartRequest = Type.Object({
   force: Type.Optional(Type.Boolean()),

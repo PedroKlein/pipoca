@@ -24,18 +24,24 @@ import { help, overview, version } from "./help";
 import { installedTurnedOn } from "./config";
 import { installedPlugins } from "./installed";
 import { unpackPiFiles } from "./pi-files";
+import { realPath } from "./real-path";
 import { runsAs } from "./runs-as";
+import { releaseKey } from "./signature";
+import { lastBackup, restoreBackup } from "./updater";
 import { restartExitCode, supervise, supervised } from "./restart";
 import { stderrLog } from "./log";
 import { parseSecretKey } from "./sqlite/secret-box";
 import { openInBrowser } from "./browser";
-import { connect } from "./connect";
+import { connect, releaseDownloads } from "./connect";
 import { serve, type ServeOptions } from "./serve";
 import {
   installedServices,
   installService,
   olderService,
   serviceCommand,
+  serviceCommands,
+  startService,
+  stopService,
   uninstallService,
 } from "./service";
 import { errorText, hostPortOf, type ProfileFiles } from "@pipoca/protocol";
@@ -224,13 +230,29 @@ switch (command) {
         ? undefined
         : absolutePath(values["locked-config"]);
 
+    const database =
+      values.database === ":memory:"
+        ? values.database
+        : absolutePath(values.database);
+
+    const ranAs = runsAs(
+      process.env,
+      // From source, the executable is Bun's.
+      pipoca.length === 1 &&
+        (await serverServices()).some(
+          ({ executable, database: its }) =>
+            its === database &&
+            realPath(executable) === realPath(process.execPath),
+        ),
+    );
+
     let restarting: Promise<never> | undefined;
 
     const server = listen({
       hostname: values.host,
       ...(values.url !== undefined && { url: new URL(values.url) }),
       port: Number(values.port),
-      database: values.database,
+      database,
       configDir,
       ...(lockedConfig !== undefined && { lockedConfig }),
       passwordLogin: !values["sso-only"],
@@ -267,7 +289,14 @@ switch (command) {
         releases:
           process.env["PIPOCA_RELEASE_LIST"] ??
           "https://api.github.com/repos/PedroKlein/pipoca/releases?per_page=30",
-        runsAs: await runsAs(process.env),
+        runsAs: ranAs,
+        ...(ranAs === "service" && {
+          install: {
+            downloads: releaseDownloads,
+            publicKey: releaseKey,
+            binary: process.execPath,
+          },
+        }),
       },
       ...(supervised(process.env) && {
         restart: () => {
@@ -435,6 +464,16 @@ switch (command) {
           ? "no service installed\n"
           : services.map(({ name, path }) => `${name}  ${path}\n`).join(""),
       );
+
+      break;
+    }
+
+    if (
+      action === "rollback" &&
+      (what === undefined || what === "--yes") &&
+      options.length === 0
+    ) {
+      await rollBack(what === "--yes");
 
       break;
     }
@@ -787,6 +826,85 @@ function serviceName(args: readonly string[]): string | undefined {
   return server === undefined
     ? undefined
     : `agent-${safeName(server)}${typeof dataDir === "string" ? `-${safeName(basename(dataDir))}` : ""}`;
+}
+
+// The services that run a server, each with the database it keeps.
+async function serverServices(): Promise<
+  readonly {
+    readonly name: string;
+    readonly executable: string;
+    readonly database: string;
+  }[]
+> {
+  // Where launchd and systemd start a service.
+  const folder = process.platform === "darwin" ? "/" : homedir();
+
+  return (await serviceCommands())
+    .filter(({ words }) => words[pipoca.length] === "server")
+    .map(({ name, words }) => {
+      const { database } = parseArgs({
+        args: words.slice(pipoca.length + 1),
+        options: { database: serverOptions.database },
+        allowPositionals: true,
+        strict: false,
+      }).values;
+
+      return {
+        name,
+        executable: words[0] ?? "",
+        database: resolve(folder, String(database)),
+      };
+    });
+}
+
+// Puts back what the last update replaced (ADR 0092).
+async function rollBack(sure: boolean): Promise<void> {
+  const [service] = await serverServices();
+  const backup = service && (await lastBackup(service.database));
+
+  if (service === undefined || backup === undefined) {
+    process.stderr.write("there is no update of a service to go back from\n");
+    process.exit(1);
+  }
+
+  const { from, to, at } = backup;
+
+  process.stdout.write(
+    `This goes back from Pipoca ${to} to ${from}, with the database and the config folder as they were on ${new Date(at).toLocaleString()}. What happened in Pipoca since then is lost.\n`,
+  );
+
+  if (!sure && prompt("Type yes to go back:") !== "yes") {
+    process.stdout.write("nothing changed\n");
+    process.exit(1);
+  }
+
+  try {
+    await stopService(service.name);
+    await stopped(linkSocket(backup.database));
+    await restoreBackup(backup);
+  } finally {
+    await startService(service.name);
+  }
+
+  process.stdout.write(`Pipoca ${from} runs again\n`);
+}
+
+// launchctl can answer before the server is gone.
+async function stopped(socket: string): Promise<void> {
+  for (let tries = 0; tries < 150; tries++) {
+    const answers = await signInLink(socket).then(
+      () => true,
+      () => false,
+    );
+
+    if (!answers) {
+      return;
+    }
+
+    await Bun.sleep(200);
+  }
+
+  throw new Error("the server didn't stop");
 }
 
 // The name of the service a unit's command runs, from the pipoca command on.
