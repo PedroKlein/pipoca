@@ -10,6 +10,7 @@ import {
 import { useAnchored } from "./anchored";
 import { cn } from "./cn";
 import { Icon } from "./icon";
+import { chipClass, PickerFrame, rowKeys } from "./picker-frame";
 
 export interface PickerOption {
   readonly value: string;
@@ -76,7 +77,6 @@ export function Picker({
   readonly chip?: boolean;
 }): ReactElement {
   const listId = useId();
-  const wrapper = useRef<HTMLDivElement>(null);
   const own = useRef<HTMLButtonElement>(null);
   const trigger = given ?? own;
   const [open, setOpen] = useState(false);
@@ -196,83 +196,40 @@ export function Picker({
   };
 
   const keys = (event: KeyboardEvent): void => {
-    switch (event.key) {
-      case "ArrowDown":
-        event.preventDefault();
-        setActive((index) => Math.min(index + 1, rows.length - 1));
-        break;
-      case "ArrowUp":
-        event.preventDefault();
-        setActive((index) => Math.max(index - 1, 0));
-        break;
-      case "Enter": {
-        event.preventDefault();
+    rowKeys(event, {
+      rows: rows.length,
+      move: setActive,
+      pick: () => {
         const row = rows[active];
+
         if (row?.kind === "group") {
           toggle(row.group, active);
         } else if (row) {
           choose(row.option.value);
         }
-
-        break;
-      }
-    }
+      },
+    });
   };
 
   const activeId = rows[active] ? `${listId}-${String(active)}` : undefined;
 
   return (
-    <div
-      ref={wrapper}
-      className="relative inline-flex"
+    <PickerFrame
+      trigger={trigger}
+      open={open}
+      label={label}
+      onOpen={() => {
+        setOpen(true);
+      }}
+      onClose={close}
       onKeyDown={(event) => {
-        if (open && event.key === "Escape") {
-          // Closes the list, not the dialog around it.
-          event.preventDefault();
-          event.stopPropagation();
-          close();
-          trigger.current?.focus();
+        if (open && placeholder === undefined) {
+          keys(event);
         }
       }}
-      onBlur={(event) => {
-        if (!(wrapper.current?.contains(event.relatedTarget) ?? false)) {
-          close();
-        }
-      }}
-    >
-      <button
-        ref={trigger}
-        type="button"
-        aria-label={label}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => {
-          if (open) {
-            close();
-          } else {
-            setOpen(true);
-          }
-        }}
-        onKeyDown={(event) => {
-          if (open && placeholder === undefined) {
-            keys(event);
-          }
-        }}
-        {...(!chip && { tabIndex: -1 })}
-        className={cn(
-          chip
-            ? "inline-flex max-w-64 cursor-pointer items-center gap-1.5 transition-colors duration-150 hover:bg-hover aria-expanded:bg-hover"
-            : "sr-only",
-          chip &&
-            (quiet
-              ? "h-7 rounded-md px-2 text-caption text-fg-dim hover:text-fg aria-expanded:text-fg"
-              : "h-8 rounded-full border border-line bg-elevated px-3 text-label text-fg shadow-xs hover:border-line-strong aria-expanded:border-line-focus"),
-        )}
-      >
-        <span className="truncate">{children}</span>
-        <Icon name="chevron-down" className="size-3 shrink-0 text-fg-dim" />
-      </button>
-      {open && (
+      {...(!chip && { tabIndex: -1 })}
+      className={chip ? chipClass(quiet) : "sr-only"}
+      panel={
         <div
           ref={panel}
           style={anchored.style}
@@ -424,8 +381,10 @@ export function Picker({
             </div>
           )}
         </div>
-      )}
-    </div>
+      }
+    >
+      {children}
+    </PickerFrame>
   );
 }
 
