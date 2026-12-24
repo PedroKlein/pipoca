@@ -822,6 +822,20 @@ export const routes = {
     long: true,
   },
 
+  // The version a package's source installs now, and a newer one if there is
+  // (ADR 0091). Null for what the server can't find.
+  "packages.versions": {
+    method: "GET",
+    path: "/api/packages/versions",
+    auth: "person",
+    query: Type.Object({ source: Type.String({ maxLength: 500 }) }),
+    response: Type.Object({
+      exact: Type.Union([Type.String(), Type.Null()]),
+      newer: Type.Union([Type.String(), Type.Null()]),
+    }),
+    long: true,
+  },
+
   "profiles.list": {
     method: "GET",
     path: "/api/profiles",

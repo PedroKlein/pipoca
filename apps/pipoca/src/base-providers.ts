@@ -6,6 +6,7 @@ import { Value } from "typebox/value";
 import { gitCredentials } from "@pipoca/workspaces";
 import {
   listedProviders,
+  packageRepository,
   type Log,
   type GitLogin,
   type ProfileFiles,
@@ -182,7 +183,7 @@ export function baseProviders(options: {
     ...new Map(
       sources
         .flatMap((source) => {
-          const repository = repositoryOf(source);
+          const repository = packageRepository(source);
 
           return repository === undefined ? [] : options.gitLogins(repository);
         })
@@ -324,19 +325,6 @@ function sourcesOf(base: ProfileFiles): readonly string[] {
   } catch {
     return [];
   }
-}
-
-// Pi reads a git package as git:host/path, an https or ssh URL, or
-// git@host:path, with an optional @ref.
-function repositoryOf(source: string): string | undefined {
-  const found =
-    /^(?:git:(?:git@)?|(?:https?|ssh):\/\/(?:[^@/]+@)?|git@)([^/:]+)[/:]([^@]+)/.exec(
-      source,
-    );
-
-  return found === null
-    ? undefined
-    : `https://${found[1] ?? ""}/${found[2] ?? ""}`;
 }
 
 function relay(line: string, log: Log): void {

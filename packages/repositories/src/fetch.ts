@@ -25,9 +25,14 @@ export interface CloneOptions {
   // Fetches for a person use none of the server's own ssh keys, agent,
   // .netrc or git config, which may reach repositories the person can't.
   readonly anonymous?: boolean;
+  // Variables git signs in with, from the person's git logins.
+  readonly credentials?: Readonly<Record<string, string>>;
 }
 
 const timeoutMs = 2 * 60_000;
+
+// A list of refs is small, and a person waits for it as they save.
+const listingMs = 20_000;
 const maxTarballBytes = 100 * 1024 * 1024;
 const execFiled = promisify(execFile);
 
@@ -114,7 +119,10 @@ export async function fetchSnapshot(
 
 // The commit a git URL's ref points at now. Undefined for a tarball, or for
 // a ref the repository doesn't list, such as a commit.
-export async function latestCommit(url: string): Promise<string | undefined> {
+export async function latestCommit(
+  url: string,
+  options: CloneOptions = {},
+): Promise<string | undefined> {
   const parsed = trusted(url, true);
 
   if (isTarball(parsed)) {
@@ -124,7 +132,14 @@ export async function latestCommit(url: string): Promise<string | undefined> {
   const { repository, ref } = refOf(parsed);
 
   const listed = (
-    await git(["ls-remote", "--", repository, ref, `${ref}^{}`], tmpdir())
+    await asked(options, async (settings, env, dir) =>
+      git(
+        [...settings, "ls-remote", "--", repository, ref, `${ref}^{}`],
+        dir,
+        env,
+        listingMs,
+      ),
+    )
   )
     .split("\n")
     .flatMap((line) => {
@@ -135,10 +150,17 @@ export async function latestCommit(url: string): Promise<string | undefined> {
         : [];
     });
 
-  // An annotated tag's own line names the tag object; ^{} is its commit.
-  const peeled = listed.find(({ name }) => name.endsWith("^{}"));
-
-  return peeled?.commit ?? listed[0]?.commit;
+  // git lists every ref that ends in the name, so a branch old/main too. An
+  // annotated tag's own line names the tag object; ^{} is its commit.
+  return [
+    `refs/tags/${ref}^{}`,
+    `refs/tags/${ref}`,
+    `refs/heads/${ref}`,
+    `${ref}^{}`,
+    ref,
+  ]
+    .map((name) => listed.find((each) => each.name === name)?.commit)
+    .find((commit) => commit !== undefined);
 }
 
 function isTarball(url: URL): boolean {
@@ -161,24 +183,15 @@ function refOf(url: URL): {
 async function fetchGit(
   url: URL,
   into: string,
-  { resolve, anonymous = false }: CloneOptions = {},
+  options: CloneOptions = {},
 ): Promise<string> {
   const { repository, ref } = refOf(url);
 
-  const pinned =
-    resolve === undefined ? [] : ["-c", `http.curloptResolve=${resolve}`];
-
-  const home = anonymous
-    ? await mkdtemp(join(tmpdir(), "pipoca-home-"))
-    : undefined;
-
-  const env = environment(home);
-
-  try {
+  return asked(options, async (settings, env) => {
     await git(["init", "-q"], into, env);
 
     await git(
-      [...pinned, "fetch", "-q", "--depth", "1", "--", repository, ref],
+      [...settings, "fetch", "-q", "--depth", "1", "--", repository, ref],
       into,
       env,
     );
@@ -186,10 +199,36 @@ async function fetchGit(
     await git(["checkout", "-q", "FETCH_HEAD"], into, env);
 
     return (await git(["rev-parse", "HEAD"], into, env)).trim();
+  });
+}
+
+// Runs git the way the options ask, with the settings and environment to
+// give it, and an empty folder of its own, since git reads a .git where it
+// runs. An empty helper keeps out the machine's own logins.
+async function asked<T>(
+  { resolve, anonymous = false, credentials }: CloneOptions,
+  work: (
+    settings: readonly string[],
+    env: NodeJS.ProcessEnv,
+    dir: string,
+  ) => Promise<T>,
+): Promise<T> {
+  const settings = [
+    ...(credentials === undefined ? ["-c", "credential.helper="] : []),
+    ...(resolve === undefined ? [] : ["-c", `http.curloptResolve=${resolve}`]),
+  ];
+
+  const dir = await mkdtemp(join(tmpdir(), "pipoca-git-"));
+  const isolated = anonymous || credentials !== undefined;
+
+  try {
+    return await work(
+      settings,
+      { ...environment(isolated ? dir : undefined), ...credentials },
+      dir,
+    );
   } finally {
-    if (home !== undefined) {
-      await rm(home, { recursive: true, force: true });
-    }
+    await rm(dir, { recursive: true, force: true });
   }
 }
 
@@ -297,6 +336,7 @@ async function git(
   args: readonly string[],
   cwd: string,
   env = environment(),
+  timeout = timeoutMs,
 ): Promise<string> {
   return run(
     "git",
@@ -310,14 +350,13 @@ async function git(
       "-c",
       "protocol.file.allow=always",
       "-c",
-      "credential.helper=",
-      "-c",
       "http.followRedirects=false",
       ...args,
     ],
     cwd,
     `git ${args[0] ?? ""}`,
     env,
+    timeout,
   );
 }
 
@@ -354,22 +393,28 @@ async function run(
   cwd: string,
   label = command,
   env = environment(),
+  timeout = timeoutMs,
 ): Promise<string> {
   try {
     const { stdout } = await execFiled(command, args, {
       cwd,
-      timeout: timeoutMs,
+      timeout,
       maxBuffer: 16 * 1024 * 1024,
       env,
     });
 
     return stdout;
   } catch (error) {
-    throw new InvalidRepository(failure(command, label, error));
+    throw new InvalidRepository(failure(command, label, error, timeout));
   }
 }
 
-function failure(command: string, label: string, error: unknown): string {
+function failure(
+  command: string,
+  label: string,
+  error: unknown,
+  timeout: number,
+): string {
   const { code, killed } = error as {
     code?: unknown;
     killed?: boolean;
@@ -380,7 +425,7 @@ function failure(command: string, label: string, error: unknown): string {
   }
 
   if (killed === true) {
-    return `${label} took longer than ${String(timeoutMs / 60_000)} minutes`;
+    return `${label} took longer than ${String(timeout / 1000)} seconds`;
   }
 
   // What git said can describe hosts the person can't reach themselves.

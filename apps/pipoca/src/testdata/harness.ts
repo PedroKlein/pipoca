@@ -17,6 +17,10 @@ interface Waiting {
   readonly fire: () => Promise<void>;
 }
 
+// Nothing listens there, so a test that saves a package doesn't ask npm's
+// registry about it. A test that needs one names its own.
+process.env["npm_config_registry"] ??= "http://localhost:9";
+
 const longestTimeoutMs = 2 ** 31 - 1;
 
 // The clock follows the system's until a test moves it. A frozen one stays
