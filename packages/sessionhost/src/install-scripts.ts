@@ -1,12 +1,31 @@
+import { execFile } from "node:child_process";
 import { readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { promisify } from "node:util";
 import type { Log } from "@pipoca/protocol";
 import { runInstall } from "./install";
 
-// Set on every install, since a package or one of its dependencies can bring
-// a script that runs any code. Those a Profile allows run after it
-// (ADR 0091).
-export const withoutScripts = { npm_config_ignore_scripts: "true" } as const;
+// Named for the error npm gives when a package depends on one from git.
+const noGit = "npm-dependencies-from-git-are-off";
+
+// An environment for npm installs, since a package or one of its dependencies
+// can bring a script that runs any code. Those a Profile allows run after it
+// (ADR 0091). npm runs the prepare script of a dependency from git even with
+// scripts off, so it gets no git. Pi clones its own packages without npm.
+export function withoutScripts(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const others = Object.entries(env).filter(
+    ([name]) =>
+      !["npm_config_ignore_scripts", "npm_config_git"].includes(
+        name.toLowerCase(),
+      ),
+  );
+
+  return {
+    ...Object.fromEntries(others),
+    npm_config_ignore_scripts: "true",
+    npm_config_git: noGit,
+  };
+}
 
 // The packages whose install scripts didn't run, in a Profile's folder.
 const skippedFile = ".pipoca-skipped-scripts.json";
@@ -36,15 +55,15 @@ export async function runAllowedScripts(
   const run = async (
     names: readonly string[],
     folder: string,
-    npm: readonly (readonly string[])[],
+    commands: readonly (readonly string[])[],
   ): Promise<void> => {
     log("running install scripts", {
       packages: names,
       folder: relative(dir, folder),
     });
 
-    for (const args of npm) {
-      await runInstall(["npm", ...args, "--ignore-scripts=false"], {
+    for (const command of commands) {
+      await runInstall(command, {
         cwd: folder,
         env: process.env,
       }).catch((error: unknown) => {
@@ -72,11 +91,17 @@ export async function runAllowedScripts(
     }
 
     if (waiting.length > 0) {
-      await run(waiting, tree, [["rebuild", ...waiting]]);
-    }
+      await run(waiting, tree, [
+        ["npm", "rebuild", ...waiting, "--ignore-scripts=false"],
+      ]);
 
-    if (waiting.length > 0 || ran.length > wanted.length) {
-      await write(marker, wanted.map(specOf));
+      // One that was updated runs again if its old version comes back.
+      const present = scripted.map(specOf);
+
+      await write(marker, [
+        ...ran.filter((spec) => present.includes(spec)),
+        ...waiting,
+      ]);
     }
   }
 
@@ -94,13 +119,14 @@ export async function runAllowedScripts(
     }
 
     const marker = join(clone, ".git", ranFile);
-    const commit = await readFile(join(clone, ".git", "HEAD"), "utf8");
+    const commit = await headOf(clone);
 
     if (!(await listIn(marker)).includes(commit)) {
       await run(
         [name],
         clone,
-        own.map((script) => ["run", script]),
+        // Without its hooks, since npm would run preinstall with install.
+        own.map((script) => ["npm", "run", script, "--ignore-scripts"]),
       );
 
       await write(marker, [commit]);
@@ -157,6 +183,14 @@ async function installsIn(
   }
 
   return { trees, clones };
+}
+
+async function headOf(clone: string): Promise<string> {
+  const { stdout } = await promisify(execFile)("git", ["rev-parse", "HEAD"], {
+    cwd: clone,
+  });
+
+  return stdout.trim();
 }
 
 async function withScripts(tree: string): Promise<readonly Installed[]> {

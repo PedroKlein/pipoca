@@ -186,7 +186,7 @@ export async function installDependencies(
 
   await runInstall(
     [npm, "install", "--omit=dev", "--legacy-peer-deps", "--no-save"],
-    { cwd: dir, env: { ...env, ...withoutScripts } },
+    { cwd: dir, env: withoutScripts(env) },
     timeoutMs,
   );
 }
@@ -204,19 +204,13 @@ export async function installPackage(
   });
 
   // Pi starts npm with this process's environment.
-  const before = { ...process.env };
-  Object.assign(process.env, withoutScripts);
+  const before = process.env;
+  process.env = withoutScripts(before);
 
   try {
     await packageManager.install(source);
   } finally {
-    for (const name of Object.keys(withoutScripts)) {
-      if (before[name] === undefined) {
-        Reflect.deleteProperty(process.env, name);
-      } else {
-        process.env[name] = before[name];
-      }
-    }
+    process.env = before;
   }
 }
 

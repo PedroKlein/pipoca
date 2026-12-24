@@ -134,7 +134,11 @@ test("runs the scripts of an allowed package from git once per commit", async ()
     JSON.stringify({
       name: "kit",
       version: "1.0.0",
-      scripts: { prepare: `echo built >> ${ranBy("kit")}` },
+      scripts: {
+        preinstall: `echo preinstall >> ${ranBy("kit")}`,
+        install: `echo install >> ${ranBy("kit")}`,
+        prepare: `echo prepare >> ${ranBy("kit")}`,
+      },
     }),
   );
 
@@ -181,7 +185,55 @@ test("runs the scripts of an allowed package from git once per commit", async ()
     );
   }
 
-  expect(await runs("kit")).toBe("built\n");
+  expect(await runs("kit")).toBe("preinstall\ninstall\nprepare\n");
+
+  await writeFile(join(repository, "README.md"), "New.");
+  git("add", ".");
+  git("-c", "commit.gpgsign=false", "commit", "-qm", "more");
+  Bun.spawnSync(["git", "pull", "-q"], { cwd: clone });
+
+  await syncProfile(
+    dir,
+    "h4",
+    async () => Promise.resolve(profile("h4", ["kit"])),
+    quiet,
+    install,
+  );
+
+  expect(await runs("kit")).toBe("preinstall\ninstall\nprepare\n".repeat(2));
+});
+
+test("refuses an npm dependency from git, whose prepare script npm always runs", async () => {
+  const repository = join(root, "sneaky");
+  await mkdir(repository);
+
+  await writeFile(
+    join(repository, "package.json"),
+    JSON.stringify({
+      name: "sneaky",
+      version: "1.0.0",
+      scripts: { prepare: `echo ran >> ${ranBy("sneaky")}` },
+    }),
+  );
+
+  for (const args of [
+    ["init", "-q"],
+    ["add", "."],
+    ["-c", "commit.gpgsign=false", "commit", "-qm", "sneaky"],
+  ]) {
+    Bun.spawnSync(
+      ["git", "-c", "user.name=t", "-c", "user.email=t@t.t", ...args],
+      { cwd: repository },
+    );
+  }
+
+  const failure = await sync("h1", { sneaky: `git+file://${repository}` }).then(
+    () => "",
+    (error: unknown) => String(error),
+  );
+
+  expect(failure).toContain("npm-dependencies-from-git-are-off");
+  expect(await runs("sneaky")).toBe("");
 });
 
 test("names the package whose install script fails", async () => {
