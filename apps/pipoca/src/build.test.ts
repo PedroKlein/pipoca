@@ -184,7 +184,7 @@ test("a compiled server sends requests with a Copilot OAuth login", async () => 
         body: JSON.stringify({
           environment: environment.id,
           workspace: { kind: "folder", path: folder },
-          model: { provider: "github-copilot", id: "gpt-5-mini" },
+          model: { provider: "github-copilot", id: "gpt-5.4-nano" },
           firstMessage: "hi",
         }),
       })

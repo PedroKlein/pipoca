@@ -1,4 +1,4 @@
-export { StringEnum } from "@earendil-works/pi-ai";
+export { StringEnum } from "./string-enum";
 export type { Actor, Owner, Session } from "@pipoca/protocol";
 export { type Retry, retryAfter } from "./retry";
 export type { SessionBlobs } from "./blobs";

@@ -15,7 +15,7 @@
     "smoke": "bun src/smoke.ts"
   },
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "1.3.0",
+    "@earendil-works/pi-coding-agent": "1.11.0",
     "@pipoca/environments": "workspace:*",
     "@pipoca/people": "workspace:*",
     "@pipoca/pluginhost": "workspace:*",
@@ -31,7 +31,7 @@
     "typebox": "1.3.27"
   },
   "devDependencies": {
-    "@earendil-works/pi-ai": "1.3.0",
+    "@earendil-works/pi-ai": "1.11.0",
     "@pipoca/testing": "workspace:*",
     "playwright-core": "1.64.0"
   }
