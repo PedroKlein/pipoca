@@ -1218,9 +1218,9 @@ export function startPlugins(
     const reached = used.get(found.id);
     const locked = switchLocked(found.id);
 
-    const requires = deps.definitions.find(
-      ({ id }) => id === found.id,
-    )?.requires;
+    const definition = deps.definitions.find(({ id }) => id === found.id);
+    const requires = definition?.requires;
+    const events = Object.values(definition?.events ?? {});
 
     const others = [...(worksWith.get(found.id) ?? [])];
 
@@ -1239,6 +1239,7 @@ export function startPlugins(
       ...(newer.has(found.id) && { updateAvailable: true }),
       ...(locked !== undefined && { switchLocked: locked }),
       ...(requires !== undefined && requires.length > 0 && { requires }),
+      ...(events.length > 0 && { events: events.map(({ title }) => title) }),
       ...(others.length > 0 && {
         worksWith: others.map(([plugin, through]) => ({
           plugin,

@@ -105,7 +105,15 @@ function known({ url }: Asked): unknown {
   }
 
   if (url.endsWith("/api/plugins")) {
-    return [{ id: "git-hosts", title: "Git hosts" }];
+    return [
+      { id: "git-hosts", title: "Git hosts", state: "on" },
+      {
+        id: "chat",
+        title: "Chat",
+        state: "off",
+        events: ["Message", "Reaction"],
+      },
+    ];
   }
 
   if (url.endsWith("/api/me/model-choices")) {
@@ -635,6 +643,10 @@ test("an event is picked as chips whose menus hold what it has, and Only if open
 
   expect(dialog.textContent).toContain("Git hosts");
   expect(dialog.textContent).toContain("Pull request, Issue");
+
+  expect(dialog.textContent).toContain(
+    "Turned off on this server: Chat (Message, Reaction). An admin turns plugins on in Settings.",
+  );
 
   expect(
     [

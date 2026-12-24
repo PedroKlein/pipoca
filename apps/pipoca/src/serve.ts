@@ -238,7 +238,8 @@ export function serve(options: ServeOptions): {
       always: true,
       solo: alone,
       team: !alone,
-      never: false,
+      // Unless it is in use already, such as a bot in the deploy file.
+      never: config(name).get() !== undefined,
     }[defaultOn];
   };
 
