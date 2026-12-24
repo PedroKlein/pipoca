@@ -1,12 +1,12 @@
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
-import { setTimeout as sleep } from "node:timers/promises";
 import type { SessionPart } from "@pipoca/plugins/host";
 import type { Log, SessionStart } from "@pipoca/protocol";
 import {
   type HostedSession,
   hostSession,
+  runInstall,
   type SessionOptions,
   type TerminalCommand,
 } from "@pipoca/sessionhost";
@@ -56,7 +56,6 @@ type ChildMessage =
   | { readonly type: "terminal"; readonly command: TerminalCommand };
 
 const stopTimeoutMs = 10_000;
-const installTimeoutMs = 5 * 60_000;
 
 // What the Session's BROWSER runs, from inside its container too.
 export function pageOpener(binary: Binary): readonly string[] {
@@ -170,45 +169,20 @@ export async function spawnSession(
 
 // Installs a Profile's package in a child process, so git signs in with the
 // Session owner's logins without them reaching this process's environment.
-// git's own words end the error, since its exit code alone says little.
 export async function installPackageApart(
   binary: Pick<Binary, "command">,
   dir: string,
   source: string,
   env: Readonly<Record<string, string | undefined>>,
-  timeoutMs = installTimeoutMs,
+  timeoutMs?: number,
 ): Promise<void> {
   const [executable = process.execPath, ...args] = binary.command;
 
-  const child = spawn(executable, [...args, "install-package", dir, source], {
-    env: { ...env, GIT_TERMINAL_PROMPT: "0" },
-    stdio: ["ignore", process.stderr, "pipe"],
-  });
-
-  let errors = "";
-
-  child.stderr.on("data", (chunk: Buffer) => {
-    process.stderr.write(chunk);
-    errors = (errors + chunk.toString()).slice(-2000);
-  });
-
-  // A program it started, such as a git that waits on a host that never
-  // answers, keeps its output open, so this doesn't wait for that to close.
-  const [code] = (await Promise.race([
-    once(child, "close"),
-    sleep(timeoutMs, undefined, { ref: false }).then(() => {
-      child.kill("SIGKILL");
-      child.stderr.destroy();
-
-      throw new Error(
-        `it took longer than ${String(timeoutMs / 60_000)} minutes`,
-      );
-    }),
-  ])) as [number | null];
-
-  if (code !== 0) {
-    throw new Error(errors.trim() || `exited with code ${String(code)}`);
-  }
+  await runInstall(
+    [executable, ...args, "install-package", dir, source],
+    { env: { ...env, GIT_TERMINAL_PROMPT: "0" } },
+    timeoutMs,
+  );
 }
 
 export async function runSessionProcess(
