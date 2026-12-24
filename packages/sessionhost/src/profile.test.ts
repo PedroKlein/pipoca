@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ProfileFiles } from "@pipoca/protocol";
-import { syncProfile } from "./profile";
+import { installDependencies, syncProfile } from "./profile";
 
 let root: string;
 
@@ -183,6 +183,18 @@ test("names the extension whose npm packages don't install", async () => {
 
   expect(await failure(sync())).toContain(said);
   expect(await failure(sync())).toContain(said);
+});
+
+test("gives up on an extension's npm packages whose install never ends", async () => {
+  const bin = join(root, "bin");
+  await mkdir(bin);
+  await writeFile(join(bin, "npm"), "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
+
+  const env = { PATH: `${bin}:${process.env["PATH"] ?? ""}` };
+
+  expect(await failure(installDependencies(root, env, 60))).toContain(
+    "it took longer than",
+  );
 });
 
 test("downloads a Profile only when its hash changed", async () => {

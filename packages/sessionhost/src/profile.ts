@@ -17,6 +17,7 @@ import type {
   PiPackage,
   ProfileFiles,
 } from "@pipoca/protocol";
+import { runInstall } from "./install";
 import { type ListedModels, modelLister } from "./session";
 
 // The package sources installed so far, so a start installs only new ones.
@@ -170,6 +171,7 @@ type InstallDependencies = (dir: string) => Promise<void>;
 export async function installDependencies(
   dir: string,
   env: NodeJS.ProcessEnv = process.env,
+  timeoutMs?: number,
 ): Promise<void> {
   const npm = Bun.which("npm", { PATH: env["PATH"] ?? "" });
 
@@ -177,16 +179,11 @@ export async function installDependencies(
     throw new Error('Executable not found in $PATH: "npm"');
   }
 
-  const child = Bun.spawn(
+  await runInstall(
     [npm, "install", "--omit=dev", "--legacy-peer-deps", "--no-save"],
-    { cwd: dir, env, stdio: ["ignore", "ignore", "pipe"] },
+    { cwd: dir, env },
+    timeoutMs,
   );
-
-  const errors = await new Response(child.stderr).text();
-
-  if ((await child.exited) !== 0) {
-    throw new Error(errors.trim().slice(-2000));
-  }
 }
 
 // Installs one package into a Profile's folder, with the git credentials of
