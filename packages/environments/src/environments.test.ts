@@ -396,6 +396,37 @@ test("an Environment that starts runners on demand still offers its last runner'
   expect(offered(false)).toEqual([]);
 });
 
+test("lists the models of Profiles, reading them once however many Environments there are", () => {
+  const own = { provider: "proxy", id: "own" };
+  const teams = { provider: "proxy", id: "teams" };
+  let reads = 0;
+
+  const environments = new Environments(memoryEnvironments(), {
+    profileModels: (userId, team) => {
+      reads++;
+
+      return userId === "ana" ? [team ? teams : own] : [];
+    },
+  });
+
+  for (const name of ["one", "two", "three"]) {
+    environments.create(name, "ana");
+    environments.create(`team-${name}`, "team");
+  }
+
+  reads = 0;
+  const listed = environments.list("ana");
+
+  expect(reads).toBeLessThanOrEqual(2);
+
+  expect(listed.map(({ ownerId, models }) => [ownerId, models[0]?.id])).toEqual(
+    ["one", "two", "three"].flatMap(() => [
+      ["ana", "own"],
+      ["team", "teams"],
+    ]),
+  );
+});
+
 test("a runner isn't known to be alone until the others had a lease's time to poll", () => {
   const { environments, time } = pool();
 
