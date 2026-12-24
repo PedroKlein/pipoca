@@ -40,7 +40,7 @@ Before this chart, `deploy/helm/pipoca` held the Kyma parts behind `apiRule.enab
    ```
 
 3. Runner pods used to join the mesh through `PIPOCA_RUNNER_MESH`, which is gone. The chart seeds its pod template with the inject label only when the data volume has no `pipoca.json` yet, so add `"labels": {"sidecar.istio.io/inject": "true"}` to the `kubernetes` settings of each pod template that already exists, in the data volume's `pipoca.json` or by reading `GET /api/ext/kubernetes/templates/<id>` and posting its settings back with the label. Without it, the Istio policy turns new runner pods away.
-4. Check that nothing holding data is replaced. Compare the kinds and names the release has with the ones this chart renders, then diff against the cluster with the [helm-diff](https://github.com/databus23/helm-diff) plugin:
+4. Check that nothing holding data is replaced. Run `helm dependency build deploy/helm/pipoca-kyma` again first, since Helm uses the copy of the base chart it packed last time. Compare the kinds and names the release has with the ones this chart renders, then diff against the cluster with the [helm-diff](https://github.com/databus23/helm-diff) plugin:
 
    ```sh
    names() { grep -A3 '^kind:' | grep -E '^kind:|^  name:' | paste - - | sort; }

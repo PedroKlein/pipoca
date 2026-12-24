@@ -6,7 +6,7 @@
 
 ## Context
 
-A person may run Pipoca for themselves with `pipoca up` and also join the same laptop as a runner of a server elsewhere, or of two: a personal one and a team one. Data folders were already kept apart by server ([ADR 0063](0063-settings-redesign.md)): the solo server's runners live in `~/.pipoca/runners`, and a runner of another server in `~/.pipoca/servers/<host>` with its own token. Two things got in the way:
+A person may run Pipoca for themselves with `pipoca up` and also join the same laptop as a runner of a server elsewhere, or of two: a personal one and a team one. Data folders were already kept apart by server ([ADR 0063](0063-settings-and-first-run-setup.md)): the solo server's runners live in `~/.pipoca/runners`, and a runner of another server in `~/.pipoca/servers/<host>` with its own token. Two things got in the way:
 
 - `pipoca service install` wrote one unit per user. The join command on the Environments page runs `service install agent`, so joining a cloud server quietly stopped the person's own server from starting at login, and the other way round.
 - The join command pins the server's version and wrote it over `~/.local/bin/pipoca`, the binary the person's own server may run.
