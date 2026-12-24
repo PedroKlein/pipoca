@@ -647,6 +647,7 @@ function GroupForm({
           selected={repositories}
           recent={[]}
           team={scope === teams}
+          repositoriesOnly
           onChange={setRepositories}
         >
           {repositories.length === 0 ? (
