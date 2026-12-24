@@ -98,7 +98,7 @@ function createHandler(
     environments,
     profiles,
     plugins,
-    setups: setups(systemClock.now),
+    setups: setups(systemClock.now, undefined),
     changes,
     clock: systemClock,
     checkStore,

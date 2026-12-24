@@ -1,4 +1,5 @@
 import { Type } from "typebox";
+import { fileChange } from "./browser";
 import { pluginPart } from "./plugins";
 import type { Wire } from "./wire";
 
@@ -33,6 +34,8 @@ const setupProfile = Type.Object({
   path: Type.String(),
   // The path of the Profile it builds on, which comes with it.
   buildsOn: Type.Union([Type.String(), Type.Null()]),
+  // The repository whoever shared it took it from.
+  from: Type.Union([Type.String(), Type.Null()]),
   files: Type.Array(setupFile),
   runs: Type.Array(runsCode),
   // Why it can't be imported, if it can't.
@@ -42,7 +45,7 @@ const setupProfile = Type.Object({
 export type SetupProfile = Wire<typeof setupProfile>;
 
 // A Pipoca plugin a setup uses: a folder of it, or a repository of its own,
-// which nothing is known of until someone looks inside it.
+// or a folder there, which nothing is known of until someone looks inside it.
 const setupPlugin = Type.Object({
   path: Type.Union([Type.String(), Type.Null()]),
   url: Type.Union([Type.String(), Type.Null()]),
@@ -126,3 +129,94 @@ export const importSetup = Type.Object({
 });
 
 export type ImportSetup = Wire<typeof importSetup>;
+
+const nullableText = Type.Union([Type.String(), Type.Null()]);
+
+// Something a person can export, as others would get it (ADR 0091).
+const exportable = Type.Object({
+  // Names it among what can be exported.
+  key: Type.String(),
+  kind: Type.Enum(["profile", "plugin", "item"]),
+  name: Type.String(),
+  // The plugin an item belongs to.
+  plugin: nullableText,
+  // What an item leaves behind, such as its repository.
+  without: Type.String(),
+  // The repository a Profile was imported from.
+  from: nullableText,
+  // Where a plugin comes from, for one that goes out as an address.
+  address: nullableText,
+  // The Profiles it names or builds on. One that can't be exported here has no
+  // key.
+  uses: Type.Array(Type.Object({ key: nullableText, name: Type.String() })),
+  files: Type.Array(setupFile),
+});
+
+export type Exportable = Wire<typeof exportable>;
+
+export const exportables = Type.Array(exportable);
+
+const picks = {
+  // The keys of what to export.
+  picks: Type.Array(Type.String(), { minItems: 1, maxItems: 300 }),
+  team: Type.Optional(Type.Boolean()),
+};
+
+// What to export, and the repository it would go to.
+export const exportWanted = Type.Object({
+  ...picks,
+  url: Type.Optional(Type.String()),
+});
+
+export type ExportWanted = Wire<typeof exportWanted>;
+
+// Every file an export writes, and what to look at before it does.
+export const exportReview = Type.Object({
+  // Of exactly these files, which is all that goes out.
+  digest: Type.String(),
+  files: Type.Array(setupFile),
+  // The keys that names stand in for.
+  replaced: Type.Array(
+    Type.Object({
+      key: Type.String(),
+      path: Type.String(),
+      server: nullableText,
+      as: Type.String(),
+    }),
+  ),
+  // What looks like a key, each to remove or to say it isn't one.
+  suspects: Type.Array(
+    Type.Object({
+      key: Type.String(),
+      path: Type.String(),
+      line: Type.Integer(),
+      hash: Type.String(),
+    }),
+  ),
+  repository: Type.Union([
+    Type.Object({
+      // Null for one that is empty.
+      commit: nullableText,
+      anyoneCanRead: Type.Boolean(),
+      changes: Type.Array(fileChange),
+    }),
+    Type.Null(),
+  ]),
+});
+
+export type ExportReview = Wire<typeof exportReview>;
+
+const reviewed = {
+  ...picks,
+  digest: Type.String(),
+  // The hashes of the suspects the person says aren't keys.
+  notKeys: Type.Array(Type.String(), { maxItems: 1000 }),
+};
+
+export const exportDownload = Type.Object(reviewed);
+
+export const exportSend = Type.Object({
+  ...reviewed,
+  url: Type.String(),
+  commit: nullableText,
+});

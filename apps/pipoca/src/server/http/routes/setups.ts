@@ -27,16 +27,14 @@ import { isUpload } from "../../../setups";
 import type { ApiDeps, Group } from "../deps";
 import { packageVersions } from "../package-versions";
 import { changedSince, checkFetchable } from "../private-address";
+import { exportRoutes } from "./exports";
 import { changed } from "./plugins";
 import type { Handlers, PersonCaller } from "../router";
 
 // Setups shared as git repositories or files (ADR 0091).
-export function setupRoutes({
-  profiles,
-  plugins,
-  setups,
-  log,
-}: ApiDeps): Handlers<Group<"setups">> {
+export function setupRoutes(deps: ApiDeps): Handlers<Group<"setups">> {
+  const { profiles, plugins, setups, log } = deps;
+
   const open = async <T>(
     source: { readonly url: string; readonly commit?: string },
     caller: PersonCaller,
@@ -78,6 +76,7 @@ export function setupRoutes({
   };
 
   return {
+    ...exportRoutes(deps),
     "setups.read": async ({ query: { url }, caller }) =>
       open({ url }, caller, async ({ dir, commit }) => ({
         commit,
@@ -115,7 +114,7 @@ export function setupRoutes({
             folder: repositoryFolder(dir, path ?? "."),
             ...(!isUpload(url) && {
               source: {
-                url,
+                url: unpinned(url, commit),
                 ...(path !== undefined && { path }),
                 pinned: commit,
               },
@@ -153,6 +152,11 @@ export function setupRoutes({
   };
 }
 
+// An export names the commit it was at. Without it, the plugin can update.
+function unpinned(url: string, commit: string): string {
+  return url.endsWith(`#${commit}`) ? url.slice(0, -commit.length - 1) : url;
+}
+
 async function pluginListed(
   dir: string,
   listed: ListedPlugin,
@@ -165,7 +169,7 @@ async function pluginListed(
     problem: null,
   };
 
-  if (listed.path === null) {
+  if (listed.url !== null) {
     return unread;
   }
 

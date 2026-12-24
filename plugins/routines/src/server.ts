@@ -1,5 +1,4 @@
 import {
-  BadRequest,
   defineServer,
   HttpError,
   NotFound,
@@ -80,12 +79,6 @@ const newGroup = Type.Object(
   { additionalProperties: false },
 );
 
-// The Profile an imported group's agents and workflows go into.
-const importInto = Type.Object(
-  { profile: Type.String({ minLength: 1 }) },
-  { additionalProperties: false },
-);
-
 // A note a run adds to its group's memory (ADR 0075).
 const note = Type.Object(
   {
@@ -94,9 +87,6 @@ const note = Type.Object(
   },
   { additionalProperties: false },
 );
-
-// A group's archive is at most this big.
-const maxArchiveBytes = 10 * 1024 * 1024;
 
 // A git bundle of a run's workspace branch is at most this big.
 const maxCommitsBytes = 200 * 1024 * 1024;
@@ -242,7 +232,25 @@ export const server = defineServer(routines, (context) => {
   const wakeups = wakeUps(context);
   const engine = routinesEngine(context);
 
-  context.provide.sharing(routineSharing(() => context.events.declared()));
+  context.provide.sharing(
+    routineSharing(() => context.events.declared(), {
+      routines: (owner, group) =>
+        engine
+          .list(owner)
+          .filter((each) => each.group === group)
+          .flatMap(({ name }) => {
+            const { routine } = engine.get(owner, name);
+
+            return routine === undefined ? [] : [[name, routine] as const];
+          }),
+      groups: (owner) =>
+        engine.groups(owner).flatMap(({ name }) => {
+          const { group } = engine.group(owner, name);
+
+          return group === undefined ? [] : [[name, group] as const];
+        }),
+    }),
+  );
 
   tools.define({
     name: "end_run",
@@ -595,46 +603,6 @@ export const server = defineServer(routines, (context) => {
       engine.resumeGroup(caller.owner, params.name);
 
       return engine.group(caller.owner, params.name);
-    },
-  );
-
-  routes.get(
-    "groups/:name/archive",
-    { auth: "person", team: true },
-    async ({ caller, params }) =>
-      new Response(
-        await engine.exportGroup(caller.owner, params.name, caller.person.id),
-        {
-          headers: {
-            "content-type": "application/gzip",
-            "content-disposition": `attachment; filename="${params.name}.tar.gz"`,
-          },
-        },
-      ),
-  );
-
-  routes.post(
-    "groups/archives",
-    {
-      auth: "person",
-      team: true,
-      query: importInto,
-      status: 201,
-      changes: ["routines"],
-    },
-    async ({ caller, query, raw }) => {
-      const bytes = new Uint8Array(await raw.arrayBuffer());
-
-      if (bytes.length > maxArchiveBytes) {
-        throw new BadRequest("the archive is too big");
-      }
-
-      return engine.importGroup(
-        caller.owner,
-        bytes,
-        query.profile,
-        caller.person.id,
-      );
     },
   );
 

@@ -16,6 +16,7 @@ const ids = (await readdir(join(root, "plugins"))).sort();
 // the kernel's own.
 const meansOther: Readonly<Record<string, readonly string[]>> = {
   "apps/pipoca/src/server/http/routes/server.ts": ["changes"],
+  "apps/pipoca/src/exports.ts": ["files"],
   "apps/pipoca/src/faux.ts": ["models"],
   "apps/pipoca/src/web-app.ts": ["push"],
   "apps/pipoca/src/dev.ts": ["local"],
@@ -35,6 +36,7 @@ const meansOther: Readonly<Record<string, readonly string[]>> = {
   "packages/protocol/src/events.ts": ["files"],
   "packages/profiles/src/model-keys.ts": ["models"],
   "packages/runner/src/session-process.ts": ["models"],
+  "packages/repositories/src/send.ts": ["push"],
   "packages/sessionhost/src/host.ts": ["files"],
   "packages/sessionhost/src/profile.ts": ["files"],
   "packages/sessions/src/sessions.ts": ["models"],

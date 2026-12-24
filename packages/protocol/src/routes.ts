@@ -1,6 +1,16 @@
 import { type TObject, type TProperties, Type } from "typebox";
 import { environmentRelays, privateHosts } from "./reach";
-import { importSetup, pluginAt, pluginContents, setup } from "./setups";
+import {
+  exportables,
+  exportDownload,
+  exportReview,
+  exportSend,
+  exportWanted,
+  importSetup,
+  pluginAt,
+  pluginContents,
+  setup,
+} from "./setups";
 import {
   newerVersion,
   takeNewer,
@@ -885,6 +895,49 @@ export const routes = {
     response: pluginInfo,
     status: 201,
     changes: ["plugins"],
+    long: true,
+  },
+  // What a person, or the team, can export, as others would get it.
+  "setups.exports": {
+    method: "GET",
+    path: "/api/setups/exports",
+    auth: "person",
+    query: Type.Object({ team: Type.Optional(Type.Boolean()) }),
+    response: exportables,
+  },
+  // Writes nothing.
+  "setups.exports.review": {
+    method: "POST",
+    path: "/api/setups/exports/reviews",
+    auth: "person",
+    body: exportWanted,
+    response: exportReview,
+    long: true,
+  },
+  "setups.exports.download": {
+    method: "POST",
+    path: "/api/setups/exports/archives",
+    auth: "person",
+    body: exportDownload,
+    response: "bytes",
+  },
+  // Adds a commit to a repository the person can push to.
+  "setups.exports.send": {
+    method: "POST",
+    path: "/api/setups/exports",
+    auth: "person",
+    body: exportSend,
+    response: Type.Object({ commit: Type.String() }),
+    status: 201,
+    long: true,
+  },
+  // Whether someone without a login can read a repository.
+  "setups.exports.readers": {
+    method: "GET",
+    path: "/api/setups/exports/readers",
+    auth: "person",
+    query: Type.Object({ url: Type.String() }),
+    response: Type.Object({ anyoneCanRead: Type.Boolean() }),
     long: true,
   },
   // An export someone downloaded, which the server keeps for a while under

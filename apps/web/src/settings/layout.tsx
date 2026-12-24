@@ -20,7 +20,7 @@ import { PluginBoundary } from "../plugin-boundary";
 import { enabledPlugins, PluginSettings } from "../plugins";
 import { ProfilesPage } from "./profiles/profiles";
 import { href } from "../router";
-import { ImportPage } from "./setups/import";
+import { SetupsPage } from "./setups/setups";
 import { TokensPage } from "./tokens/tokens";
 import {
   type Entry,
@@ -56,7 +56,7 @@ function groups(admin: boolean, team: boolean): readonly Group[] {
         { page: "environments", label: "Environments" },
         { page: "profiles", label: "Profiles" },
         ...pluginPages("workspace"),
-        { page: "import", label: "Import" },
+        { page: "import", label: "Import and export" },
       ],
     },
     ...(admin
@@ -134,7 +134,7 @@ export function SettingsLayout({
       case "profiles":
         return <ProfilesPage selected={rest} />;
       case "import":
-        return <ImportPage />;
+        return <SetupsPage tab={rest} />;
       case "environments":
         return <EnvironmentsPage selected={rest} />;
       case "accounts":

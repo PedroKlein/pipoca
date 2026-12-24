@@ -5,16 +5,18 @@ import type { ManifestEntry } from "@pipoca/protocol";
 // A repository, or what it holds, that the server won't take.
 export class InvalidRepository extends Error {}
 
-// A Profile can name the one it builds on, by its path (ADR 0091).
+// A Profile can name the one it builds on, by its path, and the repository it
+// was first taken from (ADR 0091).
 export interface ListedEntry extends ManifestEntry {
   readonly buildsOn?: string;
+  readonly from?: string;
 }
 
 // The file at a repository's root that lists what it shares (ADR 0063).
-const manifestFile = "pipoca.json";
+export const manifestFile = "pipoca.json";
 
 const maxManifestBytes = 256 * 1024;
-const maxEntries = 100;
+export const maxEntries = 100;
 
 // Whether a clone has a pipoca.json at its root.
 export function manifestFound(dir: string): boolean {
@@ -29,7 +31,7 @@ export function listedIn(
   kind: "profiles" | "templates",
 ): readonly ListedEntry[] {
   const listed = entriesIn(dir, kind).map((entry) => {
-    const { name, path, buildsOn } = entry;
+    const { name, path, buildsOn, from } = entry;
 
     if (
       typeof name !== "string" ||
@@ -45,6 +47,7 @@ export function listedIn(
       name: name.trim(),
       path: insidePath(path),
       ...(typeof buildsOn === "string" && { buildsOn: insidePath(buildsOn) }),
+      ...(typeof from === "string" && { from }),
     };
   });
 
@@ -58,20 +61,22 @@ export function listedIn(
 }
 
 // A plugin pipoca.json lists: a folder of the repository, or a repository of
-// its own (ADR 0091).
+// its own, or a folder of that one (ADR 0091).
 export type ListedPlugin =
   | { readonly path: string; readonly url: null }
-  | { readonly path: null; readonly url: string };
+  | { readonly path: string | null; readonly url: string };
 
 export function pluginsIn(dir: string): readonly ListedPlugin[] {
   const listed = entriesIn(dir, "plugins").map(
     ({ path, url }): ListedPlugin => {
-      if (typeof path === "string" && url === undefined) {
-        return { path: insidePath(path), url: null };
+      const folder = typeof path === "string" ? insidePath(path) : null;
+
+      if (typeof url === "string") {
+        return { path: folder, url: url.trim() };
       }
 
-      if (typeof url === "string" && path === undefined) {
-        return { path: null, url: url.trim() };
+      if (folder !== null) {
+        return { path: folder, url: null };
       }
 
       throw new InvalidRepository(
@@ -81,7 +86,7 @@ export function pluginsIn(dir: string): readonly ListedPlugin[] {
   );
 
   if (
-    new Set(listed.map(({ path, url }) => path ?? url)).size < listed.length
+    new Set(listed.map((each) => JSON.stringify(each))).size < listed.length
   ) {
     throw new InvalidRepository(
       `plugins in ${manifestFile} lists the same one twice`,
@@ -122,7 +127,7 @@ export function itemsIn(dir: string): readonly ListedItem[] {
   return listed;
 }
 
-function entriesIn(
+export function entriesIn(
   dir: string,
   kind: string,
 ): readonly Readonly<Record<string, unknown>>[] {
@@ -130,16 +135,7 @@ function entriesIn(
     return [];
   }
 
-  let manifest: unknown;
-  try {
-    manifest = JSON.parse(repositoryFile(dir, manifestFile));
-  } catch (error) {
-    throw error instanceof SyntaxError
-      ? new InvalidRepository(`${manifestFile} is not JSON`)
-      : error;
-  }
-
-  const entries = isRecord(manifest) ? (manifest[kind] ?? []) : [];
+  const entries = manifestIn(dir)[kind] ?? [];
 
   if (!Array.isArray(entries) || !entries.every(isRecord)) {
     throw new InvalidRepository(
@@ -154,6 +150,18 @@ function entriesIn(
   }
 
   return entries;
+}
+
+export function manifestIn(dir: string): Readonly<Record<string, unknown>> {
+  try {
+    const manifest: unknown = JSON.parse(repositoryFile(dir, manifestFile));
+
+    return isRecord(manifest) ? manifest : {};
+  } catch (error) {
+    throw error instanceof SyntaxError
+      ? new InvalidRepository(`${manifestFile} is not JSON`)
+      : error;
+  }
 }
 
 // The entries of the manifest the paths name, each of which it must list.
@@ -207,10 +215,15 @@ export function repositoryFile(dir: string, path: string): string {
   return readFileSync(file, "utf8");
 }
 
-function insidePath(path: string): string {
+export function insidePath(path: string): string {
   const relative = normalize(path.trim()).replace(/\/+$/, "") || ".";
 
-  if (isAbsolute(relative) || relative.split(sep).includes("..")) {
+  if (
+    isAbsolute(relative) ||
+    relative
+      .split(sep)
+      .some((part) => part === ".." || part.toLowerCase() === ".git")
+  ) {
     throw new InvalidRepository(
       `${path} must be a folder inside the repository`,
     );

@@ -14,7 +14,9 @@ import {
   unzipped,
 } from "@pipoca/protocol";
 import {
+  baseLayer,
   defaultProfileId,
+  defaultsLayer,
   maxBuildsOn,
   modelsFile,
   type ProfileFolders,
@@ -64,6 +66,16 @@ export interface TeamDefault {
 
 export type Layer = "base" | "defaults";
 
+// A Profile, or a layer under Profiles, as an export takes it (ADR 0091).
+export interface SharedProfile {
+  readonly id: string;
+  readonly name: string;
+  readonly buildsOn: string | null;
+  // The repository it was imported from.
+  readonly from: string | null;
+  readonly files: ReadonlyMap<string, Buffer>;
+}
+
 type Rejection =
   "not_found" | "default" | "in_use" | "admin_only" | "team" | "used_by_others";
 
@@ -75,8 +87,6 @@ interface ProfileEntry {
 type Result<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly reason: Rejection };
-
-// The file a repository shares a Profile in, at its root.
 
 // Each user sees their own Profiles and the shared ones, which only admins
 // change, and picks their own default (ADR 0041).
@@ -593,8 +603,8 @@ export class Profiles {
     const listed = listedIn(dir, "profiles");
     let shown = 0;
 
-    return listed.map(({ name, path, buildsOn }) => {
-      const entry = { name, path, buildsOn: buildsOn ?? null };
+    return listed.map(({ name, path, buildsOn = null, from = null }) => {
+      const entry = { name, path, buildsOn, from };
 
       try {
         withThoseUnder(listed, [path]);
@@ -628,6 +638,39 @@ export class Profiles {
         throw error;
       }
     });
+  }
+
+  // What a person can export: their own Profiles and My defaults, or for the
+  // team its Profiles and the Server base. Empty ones are left out.
+  shareable(userId: string, team: boolean): readonly SharedProfile[] {
+    const which = team ? "base" : "defaults";
+
+    const layer = {
+      id: team ? baseLayer : defaultsLayer,
+      name: team ? "Server base" : "My defaults",
+      buildsOn: null,
+      from: null,
+      files: new Map(
+        this.layerFiles(userId, which).flatMap(({ path }) => {
+          const content = this.layerFile(userId, which, path);
+
+          return content ? [[path, content] as const] : [];
+        }),
+      ),
+    };
+
+    return [
+      ...this.list(userId, { team })
+        .filter(({ ownerId }) => ownerId !== null)
+        .map(({ id, name, buildsOn, source }) => ({
+          id,
+          name,
+          buildsOn,
+          from: source?.url ?? null,
+          files: this.#contents(id),
+        })),
+      layer,
+    ].filter(({ files }) => files.size > 0);
   }
 
   // The packages without an exact version in the picked folders and those

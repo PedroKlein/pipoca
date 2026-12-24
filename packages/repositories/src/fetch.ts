@@ -40,7 +40,7 @@ const execFiled = promisify(execFile);
 // and file URLs where the caller allows local sources, with no stored
 // credentials. Every user sees where something came from, so a URL holds
 // none either.
-function trusted(url: string, local: boolean): URL {
+export function trusted(url: string, local: boolean): URL {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -168,7 +168,7 @@ function isTarball(url: URL): boolean {
   return /\.(tgz|tar\.gz)$/.test(url.pathname);
 }
 
-function refOf(url: URL): {
+export function refOf(url: URL): {
   readonly repository: string;
   readonly ref: string;
 } {
@@ -206,7 +206,7 @@ async function fetchGit(
 // Runs git the way the options ask, with the settings and environment to
 // give it, and an empty folder of its own, since git reads a .git where it
 // runs. An empty helper keeps out the machine's own logins.
-async function asked<T>(
+export async function asked<T>(
   { resolve, anonymous = false, credentials }: CloneOptions,
   work: (
     settings: readonly string[],
@@ -333,7 +333,7 @@ async function capped(response: Response): Promise<Uint8Array> {
   return Buffer.concat(chunks);
 }
 
-async function git(
+export async function git(
   args: readonly string[],
   cwd: string,
   env = environment(),

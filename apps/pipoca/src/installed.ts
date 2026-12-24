@@ -317,7 +317,7 @@ async function partsOf(folder: string): Promise<readonly Part[]> {
   );
 }
 
-async function contentsOf(
+export async function contentsOf(
   folder: string,
 ): Promise<ReadonlyMap<string, Buffer>> {
   const paths = await filesIn(folder);

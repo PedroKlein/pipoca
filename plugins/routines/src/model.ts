@@ -200,15 +200,6 @@ export interface GroupDetail extends GroupView {
   readonly memory: Readonly<Record<string, string>>;
 }
 
-// What importing a group made: its routines, the agent and workflow files
-// it added to the Profile, and the ones the Profile had already.
-export interface Imported {
-  readonly name: string;
-  readonly routines: readonly string[];
-  readonly added: readonly string[];
-  readonly kept: readonly string[];
-}
-
 // A routine Pipoca drafted from one sentence, for the person to change and
 // save (ADR 0075). A drafted routine that doesn't fit says why in error.
 export interface RoutineDraft {

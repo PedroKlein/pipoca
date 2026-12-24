@@ -29,7 +29,7 @@ import {
   teams,
   yours,
 } from "./common";
-import { Groups, ImportGroup } from "./groups";
+import { Groups } from "./groups";
 import { starters } from "./starters";
 import { placeWords, whenWords } from "../src/words";
 
@@ -63,7 +63,6 @@ function useNames(scope: Scope): {
 
 export function RoutineList(): ReactElement {
   const api = useApi(routines);
-  const [importing, setImporting] = useState<Scope>();
 
   const team =
     useLoaded(
@@ -82,9 +81,7 @@ export function RoutineList(): ReactElement {
     { label: "New group", run: go(`${groupPage}new`) },
     {
       label: "Import a group",
-      run: () => {
-        setImporting(yours);
-      },
+      run: importing(yours),
     },
     ...(hasTeam
       ? [
@@ -99,9 +96,7 @@ export function RoutineList(): ReactElement {
           },
           {
             label: "Import a team group",
-            run: () => {
-              setImporting(teams);
-            },
+            run: importing(teams),
           },
         ]
       : []),
@@ -133,12 +128,6 @@ export function RoutineList(): ReactElement {
         </>
       }
     >
-      {importing !== undefined && (
-        <ImportGroup
-          scope={importing}
-          title={importing === teams ? "Import a team group" : "Import a group"}
-        />
-      )}
       <Groups scope={yours} title="Your groups" />
       <RoutineTable scope={yours} title="Yours" />
       {hasTeam && <Groups scope={teams} title="The team's groups" />}
@@ -148,10 +137,15 @@ export function RoutineList(): ReactElement {
   );
 }
 
+// Opens where setups with groups are imported.
+function importing(scope: Scope): () => void {
+  return () => {
+    location.hash = `${scope === teams ? "team/setup" : "settings"}/import`;
+  };
+}
+
 // The team's routines in the team's own area, beside its assistant.
 export function TeamRoutinesScreen(): ReactElement {
-  const [importing, setImporting] = useState(false);
-
   return (
     <Page
       title="Team routines"
@@ -169,9 +163,7 @@ export function TeamRoutinesScreen(): ReactElement {
               },
               {
                 label: "Import a team group",
-                run: () => {
-                  setImporting(true);
-                },
+                run: importing(teams),
               },
             ]}
             trigger={
@@ -190,7 +182,6 @@ export function TeamRoutinesScreen(): ReactElement {
         </>
       }
     >
-      {importing && <ImportGroup scope={teams} title="Import a team group" />}
       <Groups scope={teams} title="Groups" />
       <RoutineTable scope={teams} title="Routines" />
     </Page>
