@@ -181,6 +181,42 @@ test("a run past its time limit is failed and its Session stopped; the limit is 
   expect(sessionOf(usual).archivedAt).not.toBeNull();
 });
 
+test("every schedule due at the same minute runs, one after the other", async () => {
+  await using t = await started();
+  await environment(t);
+
+  const at = { kind: "schedule", cron: "0 9 * * *", timeZone: "UTC" };
+
+  await save(t, "report", {
+    title: "Report",
+    inputs: { scope: { type: "string", default: "day" } },
+    when: [
+      at,
+      { ...at, cron: "0 9 * * 1-7", inputs: { scope: "week" } },
+      { ...at, cron: "0 9 1-31 * *" },
+    ],
+    do: { ...work, prompt: "Report on the {{inputs.scope}}." },
+  });
+
+  await t.clock.advance("24h");
+
+  expect(await outcomes(t, "report")).toEqual(["queued", "running"]);
+
+  const daily = (await detail(t, "report")).runs[1];
+
+  await t.tool(
+    "end_run",
+    { result: "done", summary: "-" },
+    { session: await t.attach(daily?.sessionId ?? "") },
+  );
+
+  expect(await outcomes(t, "report")).toEqual(["running", "ok"]);
+
+  expect(sessionOf(await latest(t, "report")).firstMessage).toContain(
+    "Report on the week.",
+  );
+});
+
 test("a run's time limit leaves out the time the server was off or its machine slept", async () => {
   await using t = await started();
   await environment(t);
@@ -589,6 +625,51 @@ test("a routine's runs spending its daily cap pause it until the next day, and t
   issue(3);
   await t.clock.advance("30s");
   expect(await outcomes(t, "spends")).toHaveLength(3);
+});
+
+test("a personal routine's runs spend what Pi's transcript says, counting each call once", async () => {
+  await using t = await started();
+  await environment(t);
+
+  await save(t, "nightly", {
+    title: "Nightly",
+    when: [{ kind: "webhook" }],
+    do: work,
+    limits: { dailySpend: 5 },
+  });
+
+  const session = await t.attach((await runNow(t, "nightly")).sessionId ?? "");
+
+  const spends = async (total: number): Promise<void> =>
+    session.turn([
+      {
+        type: "message",
+        message: {
+          role: "assistant",
+          content: [{ type: "text", text: "Working on it." }],
+          usage: { cost: { total } },
+        },
+      },
+    ]);
+
+  await spends(2);
+  expect(await detail(t, "nightly")).toMatchObject({ spentToday: 2 });
+
+  await spends(1.5);
+
+  expect(await detail(t, "nightly")).toMatchObject({
+    spentToday: 3.5,
+    paused: null,
+  });
+
+  await spends(2);
+  const spent = await detail(t, "nightly");
+
+  expect(spent.spentToday).toBe(5.5);
+
+  expect(spent.paused).toBe(
+    "Paused until tomorrow: it spent 5.50 today, and its daily cap is 5.",
+  );
 });
 
 test("a routine without a daily cap only counts what it spent", async () => {

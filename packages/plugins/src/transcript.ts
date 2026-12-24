@@ -34,6 +34,12 @@ export interface Transcript {
     readonly error?: string;
     readonly called: readonly string[];
   };
+  // What the model calls between two lines cost in dollars, by Pi's price
+  // list. Calls of its subagents are in their own transcripts.
+  readonly cost: (
+    sessionId: string,
+    o: { readonly sinceLine: number; readonly end: number },
+  ) => number;
   // Every tool Pi called in the Session, in order.
   readonly called: (sessionId: string) => readonly string[];
   // Pi's latest summary of the context it compacted.
@@ -51,6 +57,7 @@ interface Message {
   readonly isError?: unknown;
   readonly stopReason?: unknown;
   readonly errorMessage?: unknown;
+  readonly usage?: { readonly cost?: { readonly total?: unknown } };
 }
 
 interface Part {
@@ -151,6 +158,14 @@ export function transcriptReader(
         called: calledIn(replies),
       };
     },
+    cost: (sessionId, { sinceLine, end }) =>
+      messages(sessionId)
+        .filter(({ line }) => line >= sinceLine && line < end)
+        .reduce((sum, { usage }) => {
+          const total = usage?.cost?.total;
+
+          return sum + (typeof total === "number" ? total : 0);
+        }, 0),
     called: (sessionId) =>
       calledIn(messages(sessionId).filter(({ role }) => role === "assistant")),
     compaction: (sessionId) => {

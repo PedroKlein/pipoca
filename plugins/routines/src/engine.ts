@@ -242,6 +242,7 @@ interface RunRow {
   // Since when it waits for a person, and how long it ran before.
   readonly waiting_since: number | null;
   readonly ran_ms: number;
+  readonly priced_lines: number;
   // Who its questions are for, by id, as JSON.
   readonly asked_for: string | null;
   // How its agent asked to end it while an approval was still to come.
@@ -302,6 +303,8 @@ interface Firing {
   readonly name: string;
   // Which of the routine's triggers is due.
   readonly trigger?: number;
+  // Later ones due at the same minute.
+  readonly also?: readonly number[];
 }
 
 interface Batch extends Firing {
@@ -319,6 +322,8 @@ interface Fired extends Firing, Started {
   readonly inputs: Inputs;
   readonly attempt?: number;
   readonly dryRun?: boolean;
+  // Due at the same minute as another, whose run it waits for.
+  readonly after?: boolean;
   // How deep in a chain it is, when not counted from its events, and the
   // coordinator's run that starts it with what it asked for.
   readonly depth?: number;
@@ -333,6 +338,13 @@ interface RunId {
 interface Unended extends RunId {
   // How many transcript lines its turn ended with.
   readonly end?: number;
+  readonly since: number;
+}
+
+interface Unpriced {
+  readonly sessionId: string;
+  // How many transcript lines the turn ended with.
+  readonly end: number;
   readonly since: number;
 }
 
@@ -566,18 +578,23 @@ export function routinesEngine(context: Context): Routines {
   const nextOf = (
     routine: Routine,
     after: number,
-  ): { at: number; trigger: number } | undefined => {
-    let next: { at: number; trigger: number } | undefined;
+  ): { at: number; trigger: number; also: readonly number[] } | undefined => {
+    const [next, ...later] = routine.when
+      .flatMap((each, trigger) => {
+        const at = nextFiring(each, after);
 
-    for (const [trigger, each] of routine.when.entries()) {
-      const at = nextFiring(each, after);
+        return at === undefined ? [] : [{ at, trigger }];
+      })
+      .toSorted((a, b) => a.at - b.at);
 
-      if (at !== undefined && (next === undefined || at < next.at)) {
-        next = { at, trigger };
+    return (
+      next && {
+        ...next,
+        also: later
+          .filter(({ at }) => at === next.at)
+          .map((each) => each.trigger),
       }
-    }
-
-    return next;
+    );
   };
 
   const groupPauseOf = (
@@ -809,6 +826,7 @@ export function routinesEngine(context: Context): Routines {
       schedule.at(firingKey(firing), next.at, {
         ...firing,
         trigger: next.trigger,
+        also: next.also,
       });
     }
 
@@ -1227,6 +1245,7 @@ export function routinesEngine(context: Context): Routines {
       dry: fired.dryRun === true ? 1 : 0,
       waiting_since: null,
       ran_ms: 0,
+      priced_lines: 0,
       asked_for: null,
       ending: null,
       depth: fired.depth ?? 0,
@@ -1904,7 +1923,10 @@ export function routinesEngine(context: Context): Routines {
         return tell(fired, routine, active.session_id);
       }
 
-      if (whileRunning === "queue" && queued === undefined) {
+      if (
+        (whileRunning === "queue" || fired.after === true) &&
+        queued === undefined
+      ) {
         return record(fired, "queued");
       }
 
@@ -2030,11 +2052,24 @@ export function routinesEngine(context: Context): Routines {
     return true;
   };
 
-  const flush = (batch: Batch): void => {
-    const { owner, name, key, events } = batch;
-    const routine = loaded.get(idOf(owner, name))?.routine;
+  // Whether a comment is one a run of the routine wrote, which would start
+  // the routine again and again.
+  const wrote = (owner: Owner, name: string, { fields }: Heard): boolean =>
+    typeof fields["url"] === "string" &&
+    store.get(
+      "select 1 from routines_runs r where r.owner_user_id is ? and r.name = ? and (exists (select 1 from routines_proposals p where p.run_id = r.id and p.url = ? and p.commits is null) or exists (select 1 from routines_results d where d.run_id = r.id and d.url = ?))",
+      sql(owner),
+      name,
+      fields["url"],
+      fields["url"],
+    ) !== undefined;
 
-    if (routine === undefined) {
+  const flush = (batch: Batch): void => {
+    const { owner, name, key } = batch;
+    const routine = loaded.get(idOf(owner, name))?.routine;
+    const events = batch.events.filter((event) => !wrote(owner, name, event));
+
+    if (routine === undefined || events.length === 0) {
       return;
     }
 
@@ -2084,7 +2119,28 @@ export function routinesEngine(context: Context): Routines {
       return;
     }
 
-    const due = each.routine.when[firing.trigger ?? 0];
+    const { owner, name, trigger: first = 0, also = [] } = firing;
+    const asked = new Set<string>();
+
+    for (const number of [first, ...also]) {
+      const due = each.routine.when[number];
+      const work = JSON.stringify([due?.inputs, due?.agent, due?.workflow]);
+
+      // Two that ask for the same work make one run.
+      if (!asked.has(work)) {
+        asked.add(work);
+
+        fireDue(
+          each.routine,
+          { owner, name, trigger: number },
+          number !== first,
+        );
+      }
+    }
+  };
+
+  const fireDue = (routine: Routine, firing: Firing, after: boolean): void => {
+    const due = routine.when[firing.trigger ?? 0];
 
     const fired = {
       owner: firing.owner,
@@ -2094,11 +2150,12 @@ export function routinesEngine(context: Context): Routines {
       events: [],
       agent: due?.agent,
       workflow: due?.workflow,
+      after,
     };
 
     // A held firing is dropped when the schedule fires again by then.
     const held = outside(fired, due, (at) => {
-      const next = each.routine && nextOf(each.routine, clock.now());
+      const next = nextOf(routine, clock.now());
 
       if (next === undefined || next.at > at) {
         schedule.at(heldKey(firing), at, firing);
@@ -2258,16 +2315,60 @@ export function routinesEngine(context: Context): Routines {
     sessions.archive(run.session_id);
   });
 
-  // What a run's agent spends, from the usage plugin's record of model
-  // calls (ADR 0066). Only team work goes through the key proxy today, so
-  // a personal routine's runs spend nothing here until usage counts them.
+  // What a run's agent spends in team work, from the usage plugin's record
+  // of model calls (ADR 0066).
   context.events.on(usage.events.spent, ({ fields }) => {
     const [run] = runsOf("session_id = ?", fields.sessionId);
+
+    if (run !== undefined) {
+      spend(run, fields.cost);
+    }
+  });
+
+  // Personal work reaches its models without the server, so its cost is
+  // what Pi wrote in the transcript, which can arrive after TurnEnded.
+  const price = ({ sessionId, end: lines, since }: Unpriced): void => {
+    const runs = runsOf("session_id = ?", sessionId);
+    const [run] = runs;
 
     if (run === undefined) {
       return;
     }
 
+    if (
+      context.transcript.length(sessionId) < lines &&
+      clock.now() < since + transcriptWaitLimitMs
+    ) {
+      schedule.at(`price:${sessionId}`, clock.now() + transcriptWaitMs, {
+        sessionId,
+        end: lines,
+        since,
+      } satisfies Unpriced);
+
+      return;
+    }
+
+    const cost = context.transcript.cost(sessionId, {
+      sinceLine: Math.max(...runs.map((each) => each.priced_lines)),
+      end: lines,
+    });
+
+    store.run(
+      "update routines_runs set priced_lines = ? where id = ?",
+      lines,
+      run.id,
+    );
+
+    if (cost > 0) {
+      spend(run, cost);
+    }
+  };
+
+  schedule.on("price:", (payload) => {
+    price(payload as Unpriced);
+  });
+
+  const spend = (run: RunRow, cost: number): void => {
     const owner = owners.fromSql(run.owner_user_id);
     const each = loaded.get(idOf(owner, run.name));
     const day = dayOf(clock.now(), zoneOf(each?.routine));
@@ -2289,7 +2390,7 @@ export function routinesEngine(context: Context): Routines {
       run.owner_user_id,
       run.name,
       day,
-      Math.round(fields.cost * microsPerUnit),
+      Math.round(cost * microsPerUnit),
     );
 
     if (each !== undefined && pausedOf(owner, run.name) === null) {
@@ -2297,7 +2398,7 @@ export function routinesEngine(context: Context): Routines {
     }
 
     changed();
-  });
+  };
 
   // A pull request from a run's branch is the run's (ADR 0076). The
   // routines plugin records the ones it opens itself the same way.
@@ -2465,6 +2566,14 @@ export function routinesEngine(context: Context): Routines {
   context.events.on("TurnEnded", async ({ session, transcriptLength }) => {
     if (session.plugin?.id !== "routines") {
       return;
+    }
+
+    if (session.ownedBy !== "team" && transcriptLength !== undefined) {
+      price({
+        sessionId: session.id,
+        end: transcriptLength,
+        since: clock.now(),
+      });
     }
 
     await settleProposals(session.id);

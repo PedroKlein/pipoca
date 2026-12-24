@@ -294,6 +294,9 @@ type HostSend = (command: Command, seq?: number) => boolean;
 
 // Enough to catch a browser retrying a send; ids only need to outlive retries.
 const maxRequestIds = 100;
+const crashWindowMs = 2 * 60_000;
+const crashesToFail = 3;
+
 const claimableStatuses: readonly SessionStatus[] = ["queued", "interrupted"];
 const attempting: readonly SessionStatus[] = ["starting", "idle", "running"];
 
@@ -340,6 +343,14 @@ export class Sessions {
 
   // When each idle Session last went idle, as this server saw it.
   readonly #idleSince = new Map<string, number>();
+
+  // When each Session last started, and how often in a row it stopped by
+  // itself soon after, so one that can't stay up isn't started for ever.
+  readonly #starts = new Map<
+    string,
+    { readonly at: number; readonly crashes: number }
+  >();
+
   #stopSleeping: () => void = () => undefined;
 
   // What plugins hold open for a person on the server, by Session and key.
@@ -1146,6 +1157,8 @@ export class Sessions {
     }
 
     const queued: StoredSession = { ...session, status: "queued", error: null };
+
+    this.#starts.delete(id);
 
     // What is sent from here on waits for the new attempt.
     this.#hosts.get(id)?.end();
@@ -1999,6 +2012,7 @@ export class Sessions {
 
       if (!alive) {
         this.#interrupt(session, now);
+        this.#crashed(session);
 
         interrupted.push({
           sessionId: session.id,
@@ -2008,6 +2022,31 @@ export class Sessions {
     }
 
     return interrupted;
+  }
+
+  #crashed(session: StoredSession): void {
+    const start = this.#starts.get(session.id);
+
+    if (start === undefined) {
+      return;
+    }
+
+    const crashes =
+      this.#clock.now() - start.at < crashWindowMs ? start.crashes + 1 : 0;
+
+    if (crashes < crashesToFail) {
+      this.#starts.set(session.id, { ...start, crashes });
+
+      return;
+    }
+
+    this.#starts.delete(session.id);
+
+    this.#update({
+      ...session,
+      status: "failed",
+      error: `Pi stopped by itself ${String(crashes)} times in a row, each time soon after it started. The runner's log may say why.`,
+    });
   }
 
   #stale(running: readonly Attempt[]): readonly Attempt[] {
@@ -2166,6 +2205,11 @@ export class Sessions {
         };
 
         this.#update(session);
+
+        this.#starts.set(session.id, {
+          at: this.#clock.now(),
+          crashes: this.#starts.get(session.id)?.crashes ?? 0,
+        });
 
         return {
           sessionId: session.id,
