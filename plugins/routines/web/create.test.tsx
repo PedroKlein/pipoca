@@ -136,13 +136,16 @@ function known({ url }: Asked): unknown {
   return undefined;
 }
 
-function page(answers: (asked: Asked) => unknown = () => undefined) {
+function page(
+  answers: (asked: Asked) => unknown = () => undefined,
+  path = "new",
+) {
   const asked: Asked[] = [];
 
   const shown = renderPart(
     { ...web, slots },
     "page",
-    { path: "new" },
+    { path },
     {
       repositories: [
         {
@@ -174,6 +177,45 @@ function page(answers: (asked: Asked) => unknown = () => undefined) {
   );
 
   return { shown, asked };
+}
+
+// The form of a saved routine, opened from its page.
+async function editing(
+  routine: object,
+  answers: (asked: Asked) => unknown = () => undefined,
+) {
+  const opened = page(
+    (each) =>
+      answers(each) ??
+      (each.url.endsWith("/routines/fix")
+        ? {
+            name: "fix",
+            title: "Fix",
+            paused: null,
+            pausedUntil: null,
+            nextAt: null,
+            lastRun: null,
+            file: "{}",
+            routine,
+            runs: [],
+            spentToday: 0,
+            createdBy: null,
+            changedBy: null,
+            history: [],
+            fedBy: [],
+            feeds: [],
+          }
+        : undefined),
+    "fix",
+  );
+
+  await click(
+    opened.shown,
+    "Edit",
+    () => opened.shown.querySelector("[aria-label='Edit routine']") !== null,
+  );
+
+  return opened;
 }
 
 const typeInto = async (
@@ -724,6 +766,53 @@ test("an event is picked as chips whose menus hold what it has, and Only if open
           ],
         },
       ],
+    },
+  });
+});
+
+test("an action a routine allows by its short name is shown and changed under that name", async () => {
+  const { shown, asked } = await editing(
+    { ...drafted, actions: { comment: 3 } },
+    ({ url }) =>
+      url.endsWith("/actions")
+        ? [
+            { type: "git-hosts.comment", title: "Comment" },
+            { type: "git-hosts.label", title: "Label" },
+          ]
+        : undefined,
+  );
+
+  const most = () =>
+    shown.querySelector<HTMLInputElement>(
+      "input[aria-label='Most Comment a run']",
+    );
+
+  await settled(() => most() !== null);
+  expect(most()?.value).toBe("3");
+
+  await act(async () => {
+    most()
+      ?.closest("li")
+      ?.querySelector<HTMLInputElement>("input[type='checkbox']")
+      ?.click();
+
+    await Promise.resolve();
+  });
+
+  await typeInto(
+    shown.querySelector("input[aria-label='Most Label a run']"),
+    "2",
+  );
+
+  await click(shown, "Save", () =>
+    asked.some(({ method }) => method === "PUT"),
+  );
+
+  expect(asked.find(({ method }) => method === "PUT")?.body).toEqual({
+    ...drafted,
+    actions: {
+      comment: { max: 3, approve: true },
+      "git-hosts.label": 2,
     },
   });
 });

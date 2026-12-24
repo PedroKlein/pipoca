@@ -1563,12 +1563,19 @@ function ActionsFields({
   return (
     <ul className="flex flex-col gap-2">
       {declared?.map((action) => {
-        const limit = allowed[action.type];
+        const shortName = action.type.slice(action.type.indexOf(".") + 1);
+
+        const name =
+          Object.keys(allowed).find(
+            (each) => each === action.type || each === shortName,
+          ) ?? action.type;
+
+        const limit = allowed[name];
         const max = typeof limit === "number" ? limit : objectOf(limit)["max"];
         const approve = objectOf(limit)["approve"] === true;
 
         const write = (most: number, asks: boolean): void => {
-          setAllowed(action.type, asks ? { max: most, approve: true } : most);
+          setAllowed(name, asks ? { max: most, approve: true } : most);
         };
 
         return (
@@ -1586,7 +1593,7 @@ function ActionsFields({
                 const most = Number(event.target.value);
 
                 if (event.target.value === "" || !Number.isInteger(most)) {
-                  setAllowed(action.type, undefined);
+                  setAllowed(name, undefined);
                 } else {
                   write(most, approve);
                 }
