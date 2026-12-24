@@ -1,12 +1,12 @@
 import type { Profile } from "@pipoca/protocol";
 import { Icon, Picker } from "@pipoca/ui";
-import type { ReactElement } from "react";
-import { href } from "../../router";
+import { Fragment, type ReactElement } from "react";
 import { SourceTag } from "./inherited";
-import { layerHashes, layerNames, chipClass } from "./layers";
+import { chipClass } from "./layers";
+import { useLayersBelow } from "./targets";
 
-// What a Profile builds on, from the bottom: the base, the person's My
-// defaults and, if they pick one, another Profile (ADR 0063).
+// What a Profile builds on, from the bottom: the base, the person's own
+// layer and, if they pick one, another Profile (ADR 0063).
 export function BuildsOn({
   profile,
   profiles,
@@ -23,6 +23,7 @@ export function BuildsOn({
   readonly onChange: (id: string | null) => void;
 }): ReactElement {
   const shared = profile?.ownerId === null;
+  const layers = useLayersBelow(!team);
 
   const options = profiles.filter(
     ({ id, ownerId }) => id !== profile?.id && (!shared || ownerId === null),
@@ -33,27 +34,14 @@ export function BuildsOn({
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-label">
       <span className="mr-1 text-fg-dim">Builds on</span>
-      <a
-        href={href("settings", { page: "profiles", rest: layerHashes.base })}
-        className="rounded-md hover:opacity-80"
-      >
-        <SourceTag name={layerNames.base} kind="base" />
-      </a>
-      {step}
-      {!team && (
-        <>
-          <a
-            href={href("settings", {
-              page: "profiles",
-              rest: layerHashes.defaults,
-            })}
-            className="rounded-md hover:opacity-80"
-          >
-            <SourceTag name={layerNames.defaults} kind="defaults" />
+      {layers.map((layer) => (
+        <Fragment key={layer.id}>
+          <a href={layer.href} className="rounded-md hover:opacity-80">
+            <SourceTag name={layer.name} kind={layer.kind} />
           </a>
           {step}
-        </>
-      )}
+        </Fragment>
+      ))}
       {disabled ? (
         <span className={chipClass}>
           {profiles.find(({ id }) => id === value)?.name ?? "Nothing else"}

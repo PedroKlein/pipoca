@@ -11,6 +11,7 @@ import {
   plural,
   Row,
   Rows,
+  Section,
   useConfirm,
 } from "@pipoca/ui";
 import { type ReactElement, useState } from "react";
@@ -20,7 +21,7 @@ import { href, navigate, scopedHref } from "../../router";
 import { layerFolder, profileFolder } from "./folder";
 import { LayerOverview, ProfileOverviewOf } from "./targets";
 import { SettingsSlot } from "../settings-slot";
-import { layerHashes, type Layer, layerNames, chipClass } from "./layers";
+import { layerHashes, type Layer, useLayers, chipClass } from "./layers";
 import { Editor } from "./editor";
 import { ProfileTabs } from "./tabs";
 import { BuildsOn } from "./builds-on";
@@ -41,7 +42,13 @@ export function ProfilesPage({
     useQuery("profiles.list", team ? { query: { scope: "team" } } : undefined)
       .data ?? [];
 
-  const [id = "", tab = "overview"] = selected.split("/");
+  const { names, listed, advanced, about } = useLayers();
+  const landing = selected === "" && !team;
+
+  const [id = "", tab = "overview"] = (
+    landing ? layerHashes.defaults : selected
+  ).split("/");
+
   const profile = profiles.find((each) => each.id === id);
   const root = scopedHref(team, "profiles");
 
@@ -50,6 +57,9 @@ export function ProfilesPage({
     : (Object.keys(layerHashes) as Layer[]).find(
         (each) => layerHashes[each] === id,
       );
+
+  const chips =
+    layer === undefined || listed.includes(layer) ? listed : [...listed, layer];
 
   // The editor starts again when its files change, so it doesn't keep this.
   const [savedId, setSavedId] = useState<string>();
@@ -69,7 +79,7 @@ export function ProfilesPage({
       description={
         team
           ? "The team owns these. Everyone can pick them for team work, and only admins change them. They build on the Server base and never load anyone's My defaults."
-          : "How Pi behaves in a Session: what it knows, the skills and tools it has. A Profile is a Pi agent folder, like your ~/.pi/agent. Every Profile sits on the Server base and your My defaults. Edits reach a Session the next time it starts."
+          : `How Pi behaves in a Session: what it knows, the skills and tools it has. A Profile is a Pi agent folder, like your ~/.pi/agent. Every Profile sits on ${listed.map((each) => names[each]).join(" and ")}. Edits reach a Session the next time it starts.`
       }
       actions={
         <a
@@ -84,6 +94,23 @@ export function ProfilesPage({
     >
       {(!team || selected !== "") && (
         <nav aria-label="Profiles" className="flex flex-wrap gap-2">
+          {!team &&
+            chips.map((each) => (
+              <a
+                key={each}
+                href={href("settings", {
+                  page: "profiles",
+                  rest: layerHashes[each],
+                })}
+                aria-current={id === layerHashes[each] ? "page" : undefined}
+                className={chipClass}
+              >
+                {each === "base" && !admin && (
+                  <Icon name="lock" className="size-3.5" />
+                )}
+                {names[each]}
+              </a>
+            ))}
           {profiles.map((each) => (
             <a
               key={each.id}
@@ -97,23 +124,6 @@ export function ProfilesPage({
               {each.source && <Badge state="offline">Synced</Badge>}
             </a>
           ))}
-          {!team &&
-            (Object.keys(layerHashes) as Layer[]).map((each) => (
-              <a
-                key={each}
-                href={href("settings", {
-                  page: "profiles",
-                  rest: layerHashes[each],
-                })}
-                aria-current={id === layerHashes[each] ? "page" : undefined}
-                className={chipClass}
-              >
-                {each === "base" && !admin && (
-                  <Icon name="lock" className="size-3.5" />
-                )}
-                {layerNames[each]}
-              </a>
-            ))}
         </nav>
       )}
       <ErrorText size="caption">{buildOn.error}</ErrorText>
@@ -176,7 +186,26 @@ export function ProfilesPage({
       {selected === "new" && (
         <Editor key="new" profiles={profiles} team={team} />
       )}
-      {selected === "" && !team && <Import />}
+      {landing && <Import />}
+      {landing && advanced.length > 0 && (
+        <Section title="Advanced">
+          <Rows label="Advanced">
+            {advanced.map((each) => (
+              <Row key={each} title={names[each]} description={about[each]}>
+                <a
+                  href={href("settings", {
+                    page: "profiles",
+                    rest: layerHashes[each],
+                  })}
+                  className={buttonClass({})}
+                >
+                  Open
+                </a>
+              </Row>
+            ))}
+          </Rows>
+        </Section>
+      )}
       {selected === "" && team && profiles.length > 0 && (
         <TeamProfiles profiles={profiles} root={root} admin={admin} />
       )}

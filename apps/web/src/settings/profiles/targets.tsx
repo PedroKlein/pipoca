@@ -12,32 +12,45 @@ import { href, scopedHref } from "../../router";
 import { layerFolder, profileFolder } from "./folder";
 import {
   type Layer,
-  layerAbout,
   layerMarks,
   layerHashes,
-  layerNames,
   layerRoutes,
+  useLayers,
 } from "./layers";
 import { type BelowLayer, ProfileOverview } from "./overview";
 
-// The Server base and, for a person's own work, their My defaults.
-function useLayersBelow(withDefaults: boolean): readonly BelowLayer[] {
+// The Server base and, for a person's own work, their own layer.
+export function useLayersBelow(withDefaults: boolean): readonly BelowLayer[] {
+  const { names, advanced } = useLayers();
+  const tucked = advanced.includes("base");
   const base = useQuery(layerRoutes.base).data;
+
+  const files = useQuery("settings.baseProfile.files", undefined, {
+    enabled: tucked,
+  }).data;
+
+  const shown = !tucked || (files !== undefined && files.length > 0);
 
   const defaults = useQuery(layerRoutes.defaults, undefined, {
     enabled: withDefaults,
   }).data;
 
   return [
-    ...(base ? [layerBelow("base", base)] : []),
-    ...(withDefaults && defaults ? [layerBelow("defaults", defaults)] : []),
+    ...(base && shown ? [layerBelow("base", names.base, base)] : []),
+    ...(withDefaults && defaults
+      ? [layerBelow("defaults", names.defaults, defaults)]
+      : []),
   ];
 }
 
-function layerBelow(layer: Layer, content: ProfileContent): BelowLayer {
+function layerBelow(
+  layer: Layer,
+  name: string,
+  content: ProfileContent,
+): BelowLayer {
   return {
     id: layerHashes[layer],
-    name: layerNames[layer],
+    name,
     kind: layer,
     folder: layerFolder(layer),
     href: href("settings", { page: "profiles", rest: layerHashes[layer] }),
@@ -93,7 +106,7 @@ export function ProfileOverviewOf({
   );
 }
 
-// The Server base or My defaults, with the same page as a Profile
+// The Server base or a person's own layer, with the same page as a Profile
 // (ADR 0074). Only admins change the Server base.
 export function LayerOverview({
   layer,
@@ -101,6 +114,7 @@ export function LayerOverview({
   readonly layer: Layer;
 }): ReactElement | null {
   const { admin } = useMe();
+  const { names } = useLayers();
   const content = useQuery(layerRoutes[layer]).data;
   const below = useLayersBelow(false).filter(() => layer === "defaults");
 
@@ -113,7 +127,7 @@ export function LayerOverview({
       <ProfileOverview
         target={{
           id: layerHashes[layer],
-          name: layerNames[layer],
+          name: names[layer],
           folder: layerFolder(layer),
           content,
           editable: layer === "defaults" || admin,
@@ -135,8 +149,9 @@ export function LayerOverview({
 
 // Who a layer reaches, at the top of its page.
 function LayerHeader({ layer }: { readonly layer: Layer }): ReactElement {
-  const { admin } = useMe();
-  const base = layer === "base";
+  const { admin, team: shared } = useMe();
+  const { names, about } = useLayers();
+  const base = layer === "base" && shared;
   const people = useTeammates({ enabled: base });
 
   const team = useQuery(
@@ -154,14 +169,14 @@ function LayerHeader({ layer }: { readonly layer: Layer }): ReactElement {
           layerMarks[layer],
         )}
       >
-        {initialsOf(layerNames[layer])}
+        {initialsOf(names[layer])}
       </span>
       <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-1">
         <span className="text-ui font-medium text-fg-strong">
-          {layerNames[layer]}
+          {names[layer]}
         </span>
         <span className="text-label text-fg-dim">
-          {layerAbout[layer]}
+          {about[layer]}
           {base && !admin && " Only admins change it."}
         </span>
       </div>

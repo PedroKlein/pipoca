@@ -1,4 +1,4 @@
-import { defineWeb, useLoaded, useApi } from "@pipoca/plugins/web";
+import { defineWeb, useLoaded, useApi, useViewer } from "@pipoca/plugins/web";
 import {
   Badge,
   Button,
@@ -14,7 +14,7 @@ import { type Profile, errorText } from "@pipoca/protocol";
 import { logins } from "../plugin";
 import type { Account } from "../src/model";
 import { ConnectForm, ConnectionCard } from "./connect";
-import { layerName } from "./layers";
+import { useLayerName } from "./layers";
 import { ProfileLogins } from "./profile";
 import { modelStep, sharedKeysStep } from "./setup";
 import { SharedKeysStep } from "./shared-keys";
@@ -64,15 +64,16 @@ function SharedKeys(): ReactElement | null {
 
 function layerPlace(
   layer: Account["logins"][number]["layer"],
-  profiles: readonly Profile[],
+  name: string,
+  team: boolean,
 ): string {
-  if (layer === "base") {
-    return "from the Server base, for everyone";
+  if (layer === "base" && team) {
+    return `from the ${name}, for everyone`;
   }
 
-  return layer === "defaults"
+  return layer === "base" || layer === "defaults"
     ? "in every Profile"
-    : `only in ${layerName(layer, profiles)}`;
+    : `only in ${name}`;
 }
 
 const typeLabels = {
@@ -95,6 +96,8 @@ function Accounts(): ReactElement | null {
     { topics: ["profiles"] },
   );
 
+  const { team } = useViewer();
+  const layerName = useLayerName(profiles);
   const [choosing, setChoosing] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -180,12 +183,12 @@ function Accounts(): ReactElement | null {
                   </Badge>
                 </>
               }
-              description={`${typeLabels[login.type]}, ${layerPlace(login.layer, profiles)}`}
+              description={`${typeLabels[login.type]}, ${layerPlace(login.layer, layerName(login.layer), team)}`}
             >
               {(login.layer !== "base" || value.admin) && (
                 <Button
                   variant="ghost"
-                  aria-label={`Log out of ${login.provider} in ${layerName(login.layer, profiles)}`}
+                  aria-label={`Log out of ${login.provider} in ${layerName(login.layer)}`}
                   onClick={() => {
                     void api
                       .delete(

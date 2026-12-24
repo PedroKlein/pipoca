@@ -7,6 +7,7 @@ import {
   plural,
   TextInput,
 } from "@pipoca/ui";
+import { useLayerNames } from "@pipoca/plugins/web";
 import type { ListedProfile, RepositoryManifest } from "@pipoca/protocol";
 import { type ReactElement, useState } from "react";
 import { request } from "../data/client";
@@ -29,7 +30,7 @@ interface Found {
 }
 
 // Starts the person's own setup from a team Profile, an existing Pi setup
-// item by item into My defaults, or a repository (ADR 0063). Pi's defaults is an
+// item by item into their own layer, or a repository (ADR 0063). Pi's defaults is an
 // answer too, so the step always has one and no Skip (ADR 0072).
 export function ProfileStep({
   found: own,
@@ -44,6 +45,7 @@ export function ProfileStep({
     own === undefined ? "clean" : "folder",
   );
 
+  const into = useLayerNames().defaults;
   const [picked, setPicked] = useState(own);
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   const [url, setUrl] = useState("");
@@ -182,8 +184,7 @@ export function ProfileStep({
             {picked !== undefined && (
               <>
                 <p className="text-label text-fg-dim">
-                  Goes into{" "}
-                  <span className="font-medium text-fg">My defaults</span>,
+                  Goes into <span className="font-medium text-fg">{into}</span>,
                   yours alone, under every Profile of yours. Packages and MCP
                   servers are added to what's there, never replace it. The
                   server's shared Default stays as it is.
@@ -201,11 +202,11 @@ export function ProfileStep({
                         },
                       });
 
-                      return `Imported ${plural(kept, "item")} into My defaults.`;
+                      return `Imported ${plural(kept, "item")} into ${into}.`;
                     });
                   }}
                 >
-                  Import {plural(kept, "item")} into My defaults
+                  Import {plural(kept, "item")} into {into}
                 </Button>
               </>
             )}

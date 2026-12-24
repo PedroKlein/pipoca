@@ -41,6 +41,7 @@ A Session's Profile sits on layers ([ADR 0063](../adr/0063-settings-and-first-ru
 
 1. **Server base**: the admins' Profile under every Session on the server, personal and team ([ADR 0044](../adr/0044-base-profile.md)). Everyone else sees it read-only.
 2. **My defaults**: your own layer under all your personal Sessions. Setup's "Make Pi yours" fills it.
+   On a personal install it's called **Your Pi setup** and opens first in Settings > Profiles. The Server base is under **Advanced** there, and shows in a Profile's layers only once it holds something.
 3. **The Profiles it builds on**, if any. A Profile can build on another one.
 4. **The Profile itself.**
 
