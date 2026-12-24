@@ -1,6 +1,6 @@
 import type { Scoped, SettingsGroup } from "@pipoca/plugins/web";
-import { Icon, Page } from "@pipoca/ui";
-import type { ReactElement, ReactNode } from "react";
+import { Page } from "@pipoca/ui";
+import type { ReactElement } from "react";
 import { PeoplePage } from "./people/people";
 import { PluginBoundary } from "../plugin-boundary";
 import { enabledPlugins, PluginSettings, pluginTitle } from "../plugins";
@@ -23,7 +23,7 @@ export function pluginPages(group: SettingsGroup): readonly Entry[] {
   );
 }
 
-// The pages the whole server shares, which Team setup shows too (ADR 0064).
+// The pages the whole server shares, for personal and team work alike.
 export function serverPages(team: boolean): readonly Entry[] {
   const pages: readonly Entry[] = [
     { page: "people", label: "People", only: "team" },
@@ -39,42 +39,12 @@ export function serverPages(team: boolean): readonly Entry[] {
   return pages.filter(showsFor(team));
 }
 
-// The link to a server page in Settings, or in Team setup.
-export function serverPageHref(team: boolean, page: string, rest = ""): string {
-  return team
-    ? href("teamSetup", {
-        section: "server",
-        rest: rest === "" ? page : `${page}/${rest}`,
-      })
-    : href("settings", { page, rest });
-}
-
-// Says a page is the server's, the same one the other area shows.
-export function SharedNote({
-  children,
-}: {
-  readonly children: ReactNode;
-}): ReactElement {
-  return (
-    <p
-      role="note"
-      className="mx-auto mt-4 flex w-full max-w-page items-center gap-2 px-4 text-caption text-fg-dim md:px-12"
-    >
-      <Icon name="settings" />
-      <span>{children}</span>
-    </p>
-  );
-}
-
-// One of the server's pages, in Settings or in Team setup.
 export function ServerPageView({
   page,
   rest,
-  team,
 }: {
   readonly page: string;
   readonly rest: string;
-  readonly team: boolean;
 }): ReactElement {
   switch (page) {
     case "people":
@@ -89,7 +59,7 @@ export function ServerPageView({
       return (
         <IntegrationsPage
           tab={rest}
-          tabHref={(tab) => serverPageHref(team, page, tab)}
+          tabHref={(tab) => href("settings", { page, rest: tab })}
         />
       );
   }

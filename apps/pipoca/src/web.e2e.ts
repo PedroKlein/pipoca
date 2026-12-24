@@ -10996,7 +10996,7 @@ test("drops a plugin's parts from open team work once an admin keeps it out", as
   await usageHeader.waitFor({ state: "attached" });
 });
 
-test("keeps team work inside the team's area, with the server's pages shared from Team setup", async () => {
+test("keeps team work inside the team's area, with the server's pages in Settings", async () => {
   await page.goto(server.url.href);
 
   const signedIn = (await page.context().cookies()).find(({ name }) =>
@@ -11070,20 +11070,13 @@ test("keeps team work inside the team's area, with the server's pages shared fro
 
   await page.goto(new URL("/#team/setup", server.url).href);
 
-  await page
-    .getByRole("navigation", { name: "Team setup" })
-    .getByRole("link", { name: "Server plugins", exact: true })
-    .click();
+  await page.getByRole("link", { name: "People and server settings" }).click();
 
-  await page.waitForURL("**/#team/setup/server/plugins");
-  await page.getByRole("note").getByText("Server-wide").waitFor();
-  await page.getByRole("navigation", { name: "Team setup" }).waitFor();
-
-  await page.goto(new URL("/#settings/plugins", server.url).href);
+  await page.waitForURL("**/#settings/people");
 
   await page
-    .getByRole("note")
-    .getByRole("link", { name: "open it there" })
+    .getByRole("navigation", { name: "Settings" })
+    .getByRole("link", { name: "People" })
     .waitFor();
 }, 30_000);
 

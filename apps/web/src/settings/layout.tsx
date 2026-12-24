@@ -23,10 +23,8 @@ import { TokensPage } from "./tokens/tokens";
 import {
   type Entry,
   pluginPages,
-  serverPageHref,
   ServerPageView,
   serverPages,
-  SharedNote,
 } from "./server-pages";
 
 interface Group {
@@ -143,7 +141,7 @@ export function SettingsLayout({
     }
 
     if (shared !== undefined) {
-      return <ServerPageView page={open} rest={rest} team={false} />;
+      return <ServerPageView page={open} rest={rest} />;
     }
 
     const part = enabledPlugins().find(
@@ -216,19 +214,6 @@ export function SettingsLayout({
         </a>
       }
     >
-      {team && shared !== undefined && (
-        <SharedNote>
-          Server-wide, for personal and team work alike. Team setup shows this
-          same page:{" "}
-          <a
-            href={serverPageHref(true, shared.page)}
-            className="text-fg underline"
-          >
-            open it there
-          </a>
-          .
-        </SharedNote>
-      )}
       {content()}
     </AreaLayout>
   );

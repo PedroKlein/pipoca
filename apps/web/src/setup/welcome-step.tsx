@@ -63,8 +63,11 @@ export function WelcomeStep({
           <Icon name="check" className="text-fg-dim" />
           <span>
             Server setup is done. Change any of it later in{" "}
-            <a href={href("teamSetup")} className="underline">
-              Team setup
+            <a
+              href={href("settings", { page: "people" })}
+              className="underline"
+            >
+              Settings
             </a>
             .
           </span>

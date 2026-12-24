@@ -1,17 +1,10 @@
 import { Page, Tabs } from "@pipoca/ui";
 import type { ReactElement, ReactNode } from "react";
-import { useMe } from "../data/hooks";
 import { EnvironmentsPage } from "../settings/environments/environments";
 import { PluginBoundary } from "../plugin-boundary";
 import { enabledPlugins } from "../plugins";
 import { ProfilesPage } from "../settings/profiles/profiles";
 import { href } from "../router";
-import {
-  serverPageHref,
-  ServerPageView,
-  serverPages,
-  SharedNote,
-} from "../settings/server-pages";
 import { HubLayout, TeamNaming, TeamPlugins } from "./setup-parts";
 
 interface Entry {
@@ -39,9 +32,8 @@ function screens() {
   );
 }
 
-// What team work runs on and its rules, which only admins change, and the
-// server's own pages that personal Settings shows too, as tabs inside the
-// team workspace (ADRs 0064 and 0067).
+// What team work runs on and its rules, which only admins change, as tabs
+// inside the team workspace (ADRs 0064 and 0067).
 export function TeamSetup({
   section: given,
   rest,
@@ -49,9 +41,7 @@ export function TeamSetup({
   readonly section: string;
   readonly rest: string;
 }): ReactElement {
-  const { team } = useMe();
   const plugins = screens();
-  const server = serverPages(team);
   const section = given === "" ? "profiles" : given;
 
   const entries: readonly Entry[] = [
@@ -62,36 +52,10 @@ export function TeamSetup({
     ...plugins.filter(({ group }) => group === "rules"),
     { section: "layout", label: "Hub layout" },
     { section: "name", label: "Name" },
-    ...server.map(({ page, label }) => ({
-      section: "server",
-      rest: page,
-      label: page === "plugins" ? "Server plugins" : label,
-    })),
   ];
-
-  const [page = "", ...more] = rest.split("/");
 
   const content = (): ReactNode => {
     switch (section) {
-      case "server":
-        return (
-          server.some((entry) => entry.page === page) && (
-            <>
-              <SharedNote>
-                Server-wide, for personal and team work alike. It&apos;s the
-                same page as in{" "}
-                <a
-                  href={serverPageHref(false, page)}
-                  className="text-fg underline"
-                >
-                  Settings
-                </a>
-                , so a change shows in both.
-              </SharedNote>
-              <ServerPageView page={page} rest={more.join("/")} team />
-            </>
-          )
-        );
       case "environments":
         return <EnvironmentsPage team selected={rest} />;
       case "plugins":
@@ -141,6 +105,16 @@ export function TeamSetup({
         }))}
       />
       <div className="mt-10">{content()}</div>
+      <p className="mt-10 text-label text-fg-dim">
+        What personal and team work share is in{" "}
+        <a
+          href={href("settings", { page: "people" })}
+          className="text-fg underline"
+        >
+          People and server settings
+        </a>
+        .
+      </p>
     </Page>
   );
 }
