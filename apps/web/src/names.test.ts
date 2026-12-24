@@ -1,6 +1,13 @@
 import { expect, test } from "bun:test";
 import type { Session } from "@pipoca/protocol";
-import { ago, describe, sessionBadge, shortName, workspaceName } from "./names";
+import {
+  ago,
+  describe,
+  sessionBadge,
+  sessionTitle,
+  shortName,
+  workspaceName,
+} from "./names";
 
 const session = (change: Partial<Session>): Session => ({
   id: "s",
@@ -114,6 +121,15 @@ test("names a workspace by its folder or repository", () => {
       ],
     }),
   ).toBe("api +1");
+});
+
+test("a session without a folder or title is a new session in an empty folder", () => {
+  const workspace = { kind: "repositories", repositories: [], branch: "b" };
+  const empty = session({ workspace: workspace as Session["workspace"] });
+
+  expect(sessionTitle(empty)).toBe("New session");
+  expect(shortName(empty.workspace)).toBe("an empty folder");
+  expect(sessionTitle({ ...empty, title: "Sketch" })).toBe("Sketch");
 });
 
 test("says how long ago something happened", () => {

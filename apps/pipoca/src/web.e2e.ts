@@ -4822,7 +4822,10 @@ test("shows why a session didn't start in full and starts it again", async () =>
     `package ${kit} failed to install: `,
   );
 
-  expect(await page.locator("#status").textContent()).toBe("failed");
+  // The badge says it, so the words are left to screen readers.
+  const status = page.locator("#status");
+  expect(await status.textContent()).toBe("failed");
+  expect((await status.boundingBox())?.width).toBeLessThanOrEqual(1);
 
   const box = await notice.boundingBox();
 

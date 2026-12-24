@@ -8,9 +8,12 @@ const removalText = {
   kept: "unpushed work",
 } as const;
 
-// A Session without a title goes by its folder or repository.
-export function sessionTitle(session: Session): string {
-  return session.title ?? shortName(session.workspace);
+// A Session without a title goes by its folder or repository, if it has one.
+export function sessionTitle({ title, workspace }: Session): string {
+  const empty =
+    workspace.kind === "repositories" && workspace.repositories.length === 0;
+
+  return title ?? (empty ? "New session" : shortName(workspace));
 }
 
 export function describe(session: Session): string {
@@ -107,7 +110,7 @@ export function shortName(workspace: Workspace): string {
       return lastSegment(workspace.repository);
     case "repositories": {
       const [first, ...rest] = workspace.repositories;
-      const name = first ? lastSegment(first.repository) : "repositories";
+      const name = first ? lastSegment(first.repository) : "an empty folder";
 
       return rest.length === 0 ? name : `${name} +${String(rest.length)}`;
     }
