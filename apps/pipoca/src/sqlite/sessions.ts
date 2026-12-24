@@ -45,6 +45,7 @@ interface SessionRow {
   status: SessionStatus;
   generation: number;
   created_at: number;
+  last_used_at: number;
   interrupted_at: number | null;
   error: string | null;
   archived_at: number | null;
@@ -98,6 +99,7 @@ export function sessionStore(
         : row.status,
     generation: row.generation,
     createdAt: iso(row.created_at),
+    lastUsedAt: iso(row.last_used_at),
     interruptedAt: isoOrNull(row.interrupted_at),
     error: row.error,
     archivedAt: isoOrNull(row.archived_at),
@@ -116,11 +118,11 @@ export function sessionStore(
     (statement.all(...params) as unknown as SessionRow[]).map(toSession);
 
   const insertSession = db.prepare(
-    "insert into sessions (id, environment_id, plugin, plugin_key, runner, profile_id, workspace, model_provider, model_id, system_prompt, first_message, thinking, title, status, generation, created_at, interrupted_at, error, archived_at, workspace_removal, workspace_kept_reason, started_by, acts_as_plugin, acts_as, agent, proposes) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "insert into sessions (id, environment_id, plugin, plugin_key, runner, profile_id, workspace, model_provider, model_id, system_prompt, first_message, thinking, title, status, generation, created_at, last_used_at, interrupted_at, error, archived_at, workspace_removal, workspace_kept_reason, started_by, acts_as_plugin, acts_as, agent, proposes) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
 
   const updateSession = db.prepare(
-    "update sessions set runner = ?, workspace = ?, status = ?, generation = ?, interrupted_at = ?, error = ?, archived_at = ?, workspace_removal = ?, workspace_kept_reason = ? where id = ?",
+    "update sessions set runner = ?, workspace = ?, status = ?, generation = ?, last_used_at = ?, interrupted_at = ?, error = ?, archived_at = ?, workspace_removal = ?, workspace_kept_reason = ? where id = ?",
   );
 
   const withProvider =
@@ -140,7 +142,7 @@ export function sessionStore(
          or (?4 = 'person'
            and environments.owner_user_id is not null
            and coalesce(sessions.started_by, environments.owner_user_id) = ?5))
-     order by sessions.created_at desc`,
+     order by sessions.last_used_at desc, sessions.created_at desc`,
   );
 
   const selectVoices = db.prepare(
@@ -246,6 +248,7 @@ export function sessionStore(
         storedStatus(s.status),
         s.generation,
         ms(s.createdAt),
+        ms(s.lastUsedAt),
         msOrNull(s.interruptedAt),
         s.error,
         msOrNull(s.archivedAt),
@@ -264,6 +267,7 @@ export function sessionStore(
         JSON.stringify(s.workspace),
         storedStatus(s.status),
         s.generation,
+        ms(s.lastUsedAt),
         msOrNull(s.interruptedAt),
         s.error,
         msOrNull(s.archivedAt),

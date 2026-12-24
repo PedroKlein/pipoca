@@ -1,5 +1,6 @@
 import type { Answer, Prompt, Question } from "@pipoca/protocol";
 import { Button, Icon, TextArea } from "@pipoca/ui";
+import { useKept } from "@pipoca/plugins/web";
 import { type ReactElement, useState } from "react";
 import type { Explanation } from "../feed";
 import {
@@ -18,6 +19,11 @@ import { NumberInput } from "./number-input";
 
 type QuestionsPrompt = Extract<Prompt, { kind: "questions" }>;
 
+const blank: {
+  readonly states: Readonly<Record<string, QuestionState>>;
+  readonly note: string;
+} = { states: {}, note: "" };
+
 export function QuestionsForm({
   prompt,
   explanations,
@@ -35,11 +41,8 @@ export function QuestionsForm({
 }): ReactElement {
   const { questions } = prompt;
   const [current, setCurrent] = useState(0);
-  const [note, setNote] = useState("");
 
-  const [states, setStates] = useState<Readonly<Record<string, QuestionState>>>(
-    () => Object.fromEntries(questions.map((q) => [q.id, initialState(q)])),
-  );
+  const [{ states, note }, setFilled] = useKept(`answers ${prompt.id}`, blank);
 
   const [waiting, setWaiting] = useState<Readonly<Record<string, number>>>({});
   const question = questions[current];
@@ -49,7 +52,12 @@ export function QuestionsForm({
     states[q.id] ?? initialState(q);
 
   const change = (q: Question, next: QuestionState): void => {
-    setStates({ ...states, [q.id]: next });
+    setFilled({ note, states: { ...states, [q.id]: next } });
+  };
+
+  const answer = (value: Answer): void => {
+    setFilled(blank);
+    onAnswer(value);
   };
 
   const asking: Asking = {
@@ -106,7 +114,9 @@ export function QuestionsForm({
           questions={questions}
           stateOf={stateOf}
           note={note}
-          onNote={setNote}
+          onNote={(next) => {
+            setFilled({ states, note: next });
+          }}
           onOpen={setCurrent}
         />
       )}
@@ -125,7 +135,7 @@ export function QuestionsForm({
           <Button
             variant="primary"
             onClick={() => {
-              onAnswer(answersOf(questions, states, note));
+              answer(answersOf(questions, states, note));
             }}
           >
             Submit
@@ -143,7 +153,7 @@ export function QuestionsForm({
         <Button
           variant="ghost"
           onClick={() => {
-            onAnswer(null);
+            answer(null);
           }}
         >
           Cancel
