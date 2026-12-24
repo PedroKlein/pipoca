@@ -30,7 +30,7 @@ export async function modelsFile(
   // Sessions on one Profile share its folder, even from their containers.
   if (before !== content) {
     const temporary = `${path}.${randomUUID()}.tmp`;
-    await writeFile(temporary, content);
+    await writeFile(temporary, content, { mode: 0o600 });
     await rename(temporary, path);
   }
 
