@@ -8866,14 +8866,10 @@ test("makes a deck with the person's own design system, which keeps its copy unt
 
   await opened.waitFor();
 
-  await page.evaluate(
-    "Promise.all(document.querySelector('[role=menu]').getAnimations().map((each) => each.finished)).then(() => undefined)",
-  );
-
-  const menu = await opened.boundingBox();
-
-  expect(menu?.x).toBeGreaterThanOrEqual(16);
-  expect((menu?.x ?? 0) + (menu?.width ?? 0)).toBeLessThanOrEqual(390 - 16);
+  await page.waitForFunction(`{
+    const { left, right } = document.querySelector("[role=menu]").getBoundingClientRect();
+    left >= 16 && right <= 390 - 16;
+  }`);
 
   await page.keyboard.press("Escape");
 
