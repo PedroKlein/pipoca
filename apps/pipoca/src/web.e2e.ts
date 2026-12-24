@@ -1966,7 +1966,7 @@ test("home asks for a model when there is none, and keeps what was typed", async
   await dialog.getByRole("button", { name: "Save key" }).click();
 
   await dialog.waitFor({ state: "hidden" });
-  await form.getByRole("button", { name: "Model", exact: true }).waitFor();
+  await form.getByRole("button", { name: /^Model: / }).waitFor();
 
   expect(await task.inputValue()).toBe("Fix the failing tests");
 
@@ -5045,6 +5045,9 @@ test("runs a routine by hand with the inputs its form asks for", async () => {
     ),
     fauxAssistantMessage([fauxText("looked")]),
   ]);
+
+  await page.goto(`${server.url.href}#plugin/routines/gone`);
+  await page.getByRole("heading", { name: "Routine not found" }).waitFor();
 
   await page.goto(`${server.url.href}#plugin/routines/new`);
   await page.getByRole("button", { name: "Write JSON" }).click();
@@ -9569,6 +9572,9 @@ test("opens Settings as its own page, grouped by who each page is for", async ()
   await tabs.getByRole("link", { name: "Slack" }).click();
   await page.getByRole("button", { name: "Add a Slack bot" }).waitFor();
 
+  await page.goto(new URL("/#settings/no-such-page", server.url).href);
+  await page.getByRole("heading", { name: "Page not found" }).waitFor();
+
   await menu.getByRole("link", { name: "Back to Pipoca" }).click();
   await page.locator("#plugin-nav").waitFor();
 });
@@ -9904,7 +9910,7 @@ test("opens the team hub from the sidebar and lists team work anyone can pick up
 
   expect(
     (await page.getByRole("button", { name: "Model" }).textContent())?.trim(),
-  ).toBe("Default model");
+  ).toBe("Model: Default model");
 
   await page
     .getByRole("main")

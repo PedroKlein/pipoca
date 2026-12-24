@@ -4,6 +4,7 @@ import {
   Avatar,
   Badge,
   cn,
+  EmptyState,
   Icon,
   linkCardClass,
   Page,
@@ -160,7 +161,14 @@ export function SettingsLayout({
       );
     }
 
-    return <GeneralPage />;
+    return (
+      <Page title="Page not found">
+        <EmptyState>
+          Nothing in Settings has this address. It may be the page of a plugin
+          that is off.
+        </EmptyState>
+      </Page>
+    );
   };
 
   return (

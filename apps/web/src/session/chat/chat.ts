@@ -85,6 +85,7 @@ interface Entry {
     readonly isError?: boolean;
     readonly details?: unknown;
     readonly errorMessage?: string;
+    readonly stopReason?: string;
     readonly model?: string;
     readonly command?: string;
     readonly output?: string;
@@ -197,7 +198,11 @@ function entryItems(entry: Entry): readonly ChatItem[] {
         ),
         ...(message.errorMessage === undefined
           ? []
-          : [{ role: "error", text: message.errorMessage } as const]),
+          : [
+              message.stopReason === "aborted"
+                ? ({ role: "note", text: "Stopped" } as const)
+                : ({ role: "error", text: message.errorMessage } as const),
+            ]),
       ];
     case "toolResult":
       return [
@@ -375,6 +380,27 @@ function addWork(parts: TurnPart[], work: Work): void {
   }
 }
 
+// Pi asks the model again after an error, and each failed try is an item of
+// its own. Only an error that ended the turn is one; what came before it says
+// that Pi tried again.
+function foldRetries(items: readonly ChatItem[]): readonly ChatItem[] {
+  const ended = items.findLastIndex(
+    ({ role }) => role !== "note" && role !== "result",
+  );
+
+  return items.flatMap((item, at): readonly ChatItem[] => {
+    if (item.role !== "error" || at === ended) {
+      return [item];
+    }
+
+    const next = items[at + 1];
+
+    return next?.role === "error" && next.text === item.text && at + 1 < ended
+      ? []
+      : [{ role: "note", text: `${item.text}\nPi tried again.` }];
+  });
+}
+
 // Groups the items from one user message to the next. Text after the last
 // tool call is the answer.
 export function turns(
@@ -432,8 +458,10 @@ export function turns(
       notice,
       images,
       started,
-      items: inTurn,
+      items: all,
     }) => {
+      const inTurn = foldRetries(all);
+
       const lastTool = inTurn.findLastIndex(
         (item) => item.role === "tool" || item.role === "result",
       );

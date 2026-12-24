@@ -782,6 +782,7 @@ function ProjectList({
             ? "Everyone on the team can see and steer it."
             : "Only you work on it."
         }
+        initialFocus="input[name=name]"
         sheet
       >
         {creating && (
@@ -982,6 +983,12 @@ function CreateForm({
       return typeof value === "string" ? value.trim() : "";
     };
 
+    if (repositories.length === 0) {
+      setError("Add a repository first.");
+
+      return;
+    }
+
     setCreating(true);
     setError(undefined);
 
@@ -1115,11 +1122,7 @@ function CreateForm({
         <Button variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        <Button
-          variant="primary"
-          type="submit"
-          disabled={creating || repositories.length === 0}
-        >
+        <Button variant="primary" type="submit" disabled={creating}>
           Create Project
         </Button>
       </div>

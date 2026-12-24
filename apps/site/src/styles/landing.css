@@ -12,10 +12,10 @@ html[data-theme] {
   --accent: #1a1712;
   --on-accent: #faf7f0;
   --tint: rgb(26 23 18 / 0.06);
-  --working: #086a78;
+  --working: #07626f;
   --waiting: #9a5800;
-  --done: #17784b;
-  --failed: #c42f2b;
+  --done: #14683f;
+  --failed: #b02823;
   --working-tint: rgb(8 106 120 / 0.1);
   --waiting-tint: rgb(154 88 0 / 0.1);
   --done-tint: rgb(23 120 75 / 0.1);

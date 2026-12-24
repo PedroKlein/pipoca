@@ -398,7 +398,6 @@ export function ModelPicker({
       <button
         ref={trigger}
         type="button"
-        aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => {
@@ -417,7 +416,10 @@ export function ModelPicker({
             : "h-8 rounded-full border border-line bg-elevated px-3 text-label text-fg shadow-xs hover:border-line-strong aria-expanded:border-line-focus",
         )}
       >
-        <span className="truncate">{children}</span>
+        <span className="truncate">
+          <span className="sr-only">{label}: </span>
+          {children}
+        </span>
         <Icon name="chevron-down" className="size-3 shrink-0 text-fg-dim" />
       </button>
       {open && (
