@@ -132,17 +132,21 @@ export function peopleStore(db: DatabaseSync, clock: Clock): PeopleStore {
   const inviteColumns =
     "select id, email, admin, created_by, created_at, expires_at, uses from invites";
 
-  // An invite with an email is used up once someone joins with it.
+  // An invite with an email is used up once someone joins with it, and only
+  // an admin with access lets anyone in.
+  const usable =
+    "expires_at > ? and (email is null or uses = 0) and created_by in (select id from users where admin = 1 and access_ended_at is null)";
+
   const selectInvites = db.prepare(
-    `${inviteColumns} where expires_at > ? and (email is null or uses = 0) order by created_at`,
+    `${inviteColumns} where ${usable} order by created_at`,
   );
 
   const selectInviteByToken = db.prepare(
-    `${inviteColumns} where token_hash = ? and expires_at > ? and (email is null or uses = 0)`,
+    `${inviteColumns} where token_hash = ? and ${usable}`,
   );
 
   const selectInviteByEmail = db.prepare(
-    `${inviteColumns} where email = ? and expires_at > ? and uses = 0 order by created_at desc`,
+    `${inviteColumns} where email = ? and ${usable} order by created_at desc`,
   );
 
   const deleteInvite = db.prepare("delete from invites where id = ?");
