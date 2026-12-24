@@ -1185,9 +1185,8 @@ function fenced(shown: readonly string[], more: string | undefined): string {
 }
 
 // A folder's files by their paths in it, with forward slashes, leaving out
-// dotfiles, what's in dot folders, and links.
-// A folder's files by path, leaving out dotfiles and every link: a linked
-// file or folder may point outside it, or back into it.
+// dotfiles, what's in dot folders and every link: a linked file or folder may
+// point outside it, or back into it.
 async function filesIn(folder: string, under = ""): Promise<string[]> {
   const entries = await readdir(join(folder, under), { withFileTypes: true });
   const found: string[] = [];
