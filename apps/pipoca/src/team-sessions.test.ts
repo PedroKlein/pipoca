@@ -679,6 +679,53 @@ test("whoever started team work makes it view-only or limits it to named people"
   expect(await listed(cys)).toEqual([session.id]);
 });
 
+test("an open preview stops answering once its Session is limited to others", async () => {
+  const anas = await ana();
+  const bos = await member("bo");
+  const team = await teamSetup();
+
+  const session = await json<Session>(
+    server.as(anas)("/api/sessions", {
+      body: {
+        team: true,
+        environment: team.environment,
+        profile: team.profile,
+        workspace: workspace(),
+      },
+    }),
+  );
+
+  const opened = await server.as(bos)(
+    `/api/sessions/${session.id}/previews/3000`,
+    { headers: { host: `localhost:${server.url.port}` }, redirect: "manual" },
+  );
+
+  const admit = new URL(opened.headers.get("location") ?? "");
+
+  const admitted = await fetch(
+    new URL(`${admit.pathname}${admit.search}`, server.url),
+    { redirect: "manual", headers: { host: admit.host } },
+  );
+
+  const cookie = admitted.headers.get("set-cookie")?.split(";")[0] ?? "";
+
+  const visit = async (): Promise<string> =>
+    (await fetch(server.url, { headers: { host: admit.host, cookie } })).text();
+
+  // No runner has the Session, so the page itself isn't there either way.
+  const before = await visit();
+
+  await server.as(anas)(`/api/sessions/${session.id}`, {
+    method: "PATCH",
+    body: { access: { kind: "named", people: [] } },
+  });
+
+  const refusal = "Open this preview from its Session in Pipoca again.";
+
+  expect(before).not.toBe(refusal);
+  expect(await visit()).toBe(refusal);
+});
+
 test("an admin lists work they can't open as an outline, without what was first asked", async () => {
   const anas = await ana();
   const team = await teamSetup();
