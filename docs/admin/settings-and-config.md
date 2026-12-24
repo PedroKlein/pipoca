@@ -25,7 +25,8 @@ The kernel keeps these keys, which no plugin id can take:
 {
   "server": {
     "sessionDays": 30,
-    "runnerTokenDays": 30
+    "runnerTokenDays": 30,
+    "checkForUpdates": true
   },
   "team": { "name": "Acme", "messagesRead": 40 },
   "plugins": { "slack": { "personal": true, "team": false } },
@@ -37,7 +38,7 @@ The kernel keeps these keys, which no plugin id can take:
 }
 ```
 
-- `server` sets how long a browser stays signed in, how long a runner token lasts unused, and how often Profiles and templates that follow a repository sync.
+- `server` sets how long a browser stays signed in, how long a runner token lasts unused, and whether the server [looks for new releases](upgrading.md#hear-of-a-new-release).
 - `team.messagesRead` is how many of the team's messages since its last turn Pi reads.
 - `plugins` turns each plugin on or off (`personal`) and in team work (`team`). See [Plugins](plugins.md).
 - `hub` holds the team hub's pages, `newcomers` what new people get, and `templates` the [Environment templates](environments.md#templates).

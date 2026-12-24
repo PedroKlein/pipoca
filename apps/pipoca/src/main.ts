@@ -24,6 +24,7 @@ import { help, overview, version } from "./help";
 import { installedTurnedOn } from "./config";
 import { installedPlugins } from "./installed";
 import { unpackPiFiles } from "./pi-files";
+import { runsAs } from "./runs-as";
 import { restartExitCode, supervise, supervised } from "./restart";
 import { stderrLog } from "./log";
 import { parseSecretKey } from "./sqlite/secret-box";
@@ -34,7 +35,7 @@ import {
   installedServices,
   installService,
   olderService,
-  olderServiceCommand,
+  serviceCommand,
   uninstallService,
 } from "./service";
 import { errorText, hostPortOf, type ProfileFiles } from "@pipoca/protocol";
@@ -261,6 +262,12 @@ switch (command) {
           log,
           installedTurnedOn(configDir, log, lockedConfig),
         ),
+      },
+      updates: {
+        releases:
+          process.env["PIPOCA_RELEASE_LIST"] ??
+          "https://api.github.com/repos/PedroKlein/pipoca/releases?per_page=30",
+        runsAs: await runsAs(process.env),
       },
       ...(supervised(process.env) && {
         restart: () => {
@@ -498,7 +505,7 @@ switch (command) {
 
     // The one service an older pipoca installed for any command gives way
     // only to the service that runs the same thing.
-    const older = await olderServiceCommand();
+    const older = await serviceCommand(olderService);
 
     const olderName =
       older === undefined ? undefined : commandServiceName(older);

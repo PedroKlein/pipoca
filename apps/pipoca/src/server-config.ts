@@ -5,6 +5,8 @@ import type { Log, ServerUse } from "@pipoca/protocol";
 const serverOptions = Config.object({
   sessionDays: Type.Number({ exclusiveMinimum: 0, default: 30 }),
   runnerTokenDays: Type.Number({ exclusiveMinimum: 0, default: 30 }),
+  // Asks GitHub once a day for a newer Pipoca (ADR 0092).
+  checkForUpdates: Type.Boolean({ default: true }),
   // Who the server is for, which an admin picks in its setup (ADR 0072).
   usedBy: Type.Optional(Type.Enum(["me", "team"])),
 });

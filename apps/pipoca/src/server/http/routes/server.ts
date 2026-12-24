@@ -1,7 +1,8 @@
-import { BadRequest, HttpError } from "@pipoca/plugins";
+import { BadRequest, HttpError, NotFound } from "@pipoca/plugins";
 import { VERSION as piVersion } from "@earendil-works/pi-coding-agent";
 import { version as serverVersion } from "../../../../package.json";
 import { mcpHandler } from "../../../mcp";
+import type { Releases } from "../../../releases";
 import type { ApiDeps, Group } from "../deps";
 import type { Handlers } from "../router";
 
@@ -15,6 +16,7 @@ export function serverRoutes({
   changes,
   checkStore,
   restart,
+  releases,
   log,
   url,
 }: ApiDeps): Handlers<"health" | "mcp" | "changes" | Group<"server">> {
@@ -35,6 +37,14 @@ export function serverRoutes({
     mcp: async ({ request }) => mcp(request),
     changes: ({ caller }) =>
       changes.stream((end) => people.connected(caller.id, end)),
+    "server.update": () => known(releases).found(),
+    "server.update.check": async () => {
+      const newer = known(releases);
+
+      await newer.check();
+
+      return newer.found();
+    },
     "server.restart": ({ body: { force } }) => {
       if (restart === undefined) {
         throw new BadRequest(
@@ -63,4 +73,12 @@ export function serverRoutes({
       return undefined;
     },
   };
+}
+
+function known(releases: Releases | undefined): Releases {
+  if (releases === undefined) {
+    throw new NotFound("This server doesn't look for new releases.");
+  }
+
+  return releases;
 }

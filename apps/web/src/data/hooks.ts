@@ -49,6 +49,7 @@ const topicsOf: Readonly<Partial<Record<QueryKey, readonly string[]>>> = {
   "settings.baseProfile.files": ["profiles"],
   "people.list": ["people"],
   "invites.list": ["invites"],
+  "server.update": ["server", "config"],
   "plugins.list": ["plugins"],
   "plugins.files": ["plugins"],
   "plugins.config": ["plugins"],

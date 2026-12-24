@@ -10,6 +10,7 @@ import { ConfigurationPage } from "./configuration/configuration";
 import { PluginsPage } from "./plugins/plugins";
 import { IntegrationsPage } from "./integrations/integrations";
 import { PrivateHostsPage } from "./private-hosts/private-hosts";
+import { UpdatesPage } from "./updates/updates";
 
 // A page of Settings, by its part of the address after settings/.
 export interface Entry extends Scoped {
@@ -34,6 +35,7 @@ export function serverPages(team: boolean): readonly Entry[] {
       : []),
     { page: "plugins", label: "Plugins" },
     { page: "configuration", label: "Configuration" },
+    { page: "updates", label: "Updates" },
   ];
 
   return pages.filter(showsFor(team));
@@ -53,6 +55,8 @@ export function ServerPageView({
       return <PluginsPage />;
     case "configuration":
       return <ConfigurationPage />;
+    case "updates":
+      return <UpdatesPage />;
     case "private-hosts":
       return <PrivateHostsPage />;
     case "integrations":

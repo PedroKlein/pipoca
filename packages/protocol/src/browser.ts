@@ -748,6 +748,46 @@ export const health = Type.Object({
   started: Type.String(),
 });
 
+const release = Type.Object({
+  version: Type.String(),
+  // Markdown.
+  notes: Type.String(),
+  url: Type.String(),
+  publishedAt: nullable(Type.String()),
+});
+
+export type Release = Wire<typeof release>;
+
+// The desktop app, a service pipoca installed, Homebrew, a container, or a
+// command someone runs.
+const runsAs = Type.Enum([
+  "app",
+  "service",
+  "homebrew",
+  "container",
+  "command",
+]);
+
+export type RunsAs = Wire<typeof runsAs>;
+
+// The Pipoca this server runs and what is newer (ADR 0092).
+export const serverUpdate = Type.Object({
+  version: Type.String(),
+  runsAs,
+  // False when server.checkForUpdates turns it off.
+  checks: Type.Boolean(),
+  checkedAt: nullable(Type.String()),
+  // Why the last check failed, if it did.
+  error: nullable(Type.String()),
+  // The newest first.
+  newer: Type.Array(release),
+  // One of them raises the minor version, so its notes may ask for more than
+  // an update.
+  needsSteps: Type.Boolean(),
+});
+
+export type ServerUpdate = Wire<typeof serverUpdate>;
+
 export const restartRequest = Type.Object({
   force: Type.Optional(Type.Boolean()),
 });

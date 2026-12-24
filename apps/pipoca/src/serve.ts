@@ -15,6 +15,7 @@ import {
   apiPath,
   type Clock,
   type Log,
+  type RunsAs,
   systemClock,
   systemTimer,
   type Timer,
@@ -38,6 +39,7 @@ import { newcomerSetup } from "./newcomers";
 import { networkRouter } from "./network";
 import { privateHostList } from "./private-hosts";
 import { type RelayData, relayBroker } from "./relays";
+import { releases } from "./releases";
 import { setups } from "./setups";
 import { serverConfig, useServerFor } from "./server-config";
 import { teamSettings } from "./team";
@@ -70,6 +72,7 @@ import { openStore, type Store } from "./sqlite/store";
 import { terminalBroker } from "./terminals";
 
 const updateCheckMs = 6 * 60 * 60_000;
+const releaseCheckMs = 24 * 60 * 60_000;
 const outboxSweepMs = 5000;
 
 export interface ServeOptions {
@@ -133,6 +136,9 @@ export interface ServeOptions {
   // Exits so that whatever runs the server starts it again. Without it the
   // server can't restart itself.
   readonly restart?: () => void;
+  // Where Pipoca's releases are listed, and how this server was put here.
+  // Without it the server doesn't look for a newer one.
+  readonly updates?: { readonly releases: string; readonly runsAs: RunsAs };
   // Seconds a connection may go quiet before the server closes it; 30 when
   // unset.
   readonly idleTimeout?: number;
@@ -594,6 +600,25 @@ export function serve(options: ServeOptions): {
     void pluginHost.checkUpdates();
   }, updateCheckMs);
 
+  const newReleases =
+    options.updates &&
+    releases({
+      url: options.updates.releases,
+      runsAs: options.updates.runsAs,
+      enabled: () => ownConfig().checkForUpdates,
+      now: clock.now,
+      changed: () => {
+        changes.publish("server");
+      },
+      log: options.log,
+    });
+
+  void newReleases?.check();
+
+  const checkingReleases = setInterval(() => {
+    void newReleases?.check();
+  }, releaseCheckMs);
+
   const flushingOutbox = setInterval(() => {
     sessions.flushOutbox();
   }, outboxSweepMs);
@@ -612,6 +637,7 @@ export function serve(options: ServeOptions): {
     checkStore: store.check,
     log: options.log,
     url: options.url,
+    releases: newReleases,
     restart: options.restart && {
       busy: () =>
         sessions
@@ -832,6 +858,7 @@ export function serve(options: ServeOptions): {
     url: server.url,
     stop: async () => {
       clearInterval(checkingUpdates);
+      clearInterval(checkingReleases);
       clearInterval(flushingOutbox);
       sessions.close();
       agentStop.abort();

@@ -16,6 +16,7 @@ import type { NewcomerSetup } from "../../newcomers";
 import type { NetworkRouter } from "../../network";
 import type { PrivateHostList } from "../../private-hosts";
 import type { Team } from "../../team";
+import type { Releases } from "../../releases";
 import type { Callers } from "./router";
 
 interface ServerRestart {
@@ -57,6 +58,7 @@ export interface ApiDeps {
   // The server's public URL, from --url.
   readonly url?: URL | undefined;
   readonly restart?: ServerRestart | undefined;
+  readonly releases?: Releases | undefined;
   readonly templates?: Templates | undefined;
   readonly config?: ConfigFiles | undefined;
   readonly hub?: Hub | undefined;

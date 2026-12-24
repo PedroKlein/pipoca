@@ -10,9 +10,10 @@ export interface AreaItem {
   readonly current?: boolean;
   // A number at the end of the line, such as how many there are.
   readonly count?: number;
-  // On the phone menu: a few words on what it holds, and a chip such as On.
-  readonly hint?: string;
+  // A chip such as On.
   readonly status?: ReactNode;
+  // On the phone menu: a few words on what it holds.
+  readonly hint?: string;
 }
 
 export interface AreaGroup {
@@ -131,6 +132,7 @@ export function AreaLayout({
                       {item.count}
                     </span>
                   )}
+                  {item.status}
                 </a>
               ))}
             </div>

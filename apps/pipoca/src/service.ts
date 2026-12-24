@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
+import { realPath } from "./real-path";
 
 // What one version before named services installed, for every command.
 export const olderService = "pipoca";
@@ -126,13 +127,26 @@ export async function installedServices(): Promise<readonly Service[]> {
     });
 }
 
-// The command the older unit runs, to tell which named one replaces it.
-export async function olderServiceCommand(): Promise<
-  readonly string[] | undefined
-> {
+// Whether a unit runs a server with the binary.
+export async function serviceRunning(binary: string): Promise<boolean> {
+  const commands = await Promise.all(
+    (await installedServices()).map(async ({ name }) => serviceCommand(name)),
+  );
+
+  return commands.some(
+    (command) =>
+      command?.[0] !== undefined &&
+      realPath(command[0]) === realPath(binary) &&
+      command[1] === "server",
+  );
+}
+
+export async function serviceCommand(
+  name: string,
+): Promise<readonly string[] | undefined> {
   const { folder, file } = manager();
 
-  const text = await readFile(join(folder, file(olderService)), "utf8").catch(
+  const text = await readFile(join(folder, file(name)), "utf8").catch(
     () => undefined,
   );
 

@@ -9,6 +9,12 @@ At start the server brings the database up to date in place, so data survives an
 
 Pipoca is young, and versions can still break things. Read the [release notes](https://github.com/PedroKlein/pipoca/releases) before you upgrade, and back up the database, its key and the config folder first.
 
+## Hear of a new release
+
+The server asks GitHub for new releases once a day. Admins see a newer one in Settings, **Updates**, with its release notes and how to update a server that was installed like theirs, and can ask the assistant about it ([ADR 0092](../adr/0092-server-updates.md)). The request says nothing about your server. To turn it off, set `checkForUpdates` to `false` under `server` in the [config file](settings-and-config.md#the-config-file).
+
+A patch release, such as 0.1.8 after 0.1.7, never asks you to do anything besides update. One that does raises the minor version, and its notes say what to do.
+
 ## How
 
 - **Homebrew**: `brew upgrade pipoca`, then start `pipoca up` again, or restart the service.
