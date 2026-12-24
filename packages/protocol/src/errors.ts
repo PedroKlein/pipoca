@@ -84,11 +84,14 @@ export type ApiError = Wire<typeof apiError>;
 const unreachable =
   /^(Failed to fetch|Load failed|NetworkError when attempting to fetch resource)/;
 
+export const unreachableText =
+  "Pipoca can't be reached. Check your connection and try again.";
+
 // What to tell a person about a failure: an Error's message, or the thrown
 // value itself.
 export function errorText(reason: unknown): string {
   if (reason instanceof TypeError && unreachable.test(reason.message)) {
-    return "Pipoca can't be reached. Check your connection and try again.";
+    return unreachableText;
   }
 
   return reason instanceof Error ? reason.message : String(reason);

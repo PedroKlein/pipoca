@@ -870,9 +870,15 @@ test("shows what a send failed with beside the message box, and says when the co
     await page.reload();
     await page.getByText("Connection lost").waitFor();
 
+    await page.route(commands, async (route) => route.abort());
+    await box.fill("still there?");
+    await box.press("Enter");
+    await problem.waitFor();
+
     await page.unroute(events);
     await page.locator("#chat").getByText("got it").waitFor();
     expect(await page.getByText("Connection lost").count()).toBe(0);
+    expect(await problem.count()).toBe(0);
   } finally {
     await page.unroute(commands);
     await page.unroute(events);
@@ -2547,7 +2553,7 @@ test("signs a person out in every browser from General", async () => {
 
     const other = await second.newPage();
     await other.goto(server.url.href);
-    await other.getByLabel("Name").fill("dora");
+    await other.getByLabel("Username").fill("dora");
     await other.getByLabel("Password").fill("correct horse");
     await other.getByRole("button", { name: "Sign in" }).click();
     await other.getByRole("button", { name: "New session" }).waitFor();
@@ -3408,7 +3414,7 @@ test("turns someone's access off, which signs them out where they are, and on ag
     const tab = await context.newPage();
 
     const signIn = async (): Promise<void> => {
-      await tab.getByLabel("Name").fill("bea");
+      await tab.getByLabel("Username").fill("bea");
       await tab.getByLabel("Password").fill("correct horse");
       await tab.getByRole("button", { name: "Sign in" }).click();
     };
@@ -5236,6 +5242,19 @@ test("writes a routine from a starter, runs it by hand and opens its run", async
   await page
     .locator('#chat li[data-role="assistant"]', { hasText: "three new issues" })
     .waitFor();
+
+  // A phone has no room for every column, but shows how the last run went.
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto(`${server.url.href}#plugin/routines`);
+
+  const state = page
+    .getByRole("row", { name: /Summarise new issues/ })
+    .getByText("Done")
+    .filter({ visible: true });
+
+  const box = await state.boundingBox();
+  expect((box?.x ?? Infinity) + (box?.width ?? 0)).toBeLessThan(393);
+  await page.setViewportSize({ width: 1280, height: 720 });
 }, 30_000);
 
 test("runs a routine by hand with the inputs its form asks for", async () => {
@@ -9622,7 +9641,7 @@ test("signs out and back in with the password", async () => {
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await page.getByRole("heading", { name: "Sign in" }).waitFor();
 
-  await page.getByLabel("Name").fill("pedro");
+  await page.getByLabel("Username").fill("pedro");
   await page.getByLabel("Password").fill("wrong password");
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("alert").filter({ hasText: "Wrong name" }).waitFor();
@@ -9641,7 +9660,7 @@ test("opens the link someone followed once they sign in with a password or singl
     tab.setDefaultTimeout(10_000);
 
     await tab.goto(link);
-    await tab.getByLabel("Name").fill("pedro");
+    await tab.getByLabel("Username").fill("pedro");
     await tab.getByLabel("Password").fill("correct horse");
     await tab.getByRole("button", { name: "Sign in" }).click();
     await tab.getByRole("heading", { name: "General" }).waitFor();
@@ -9947,7 +9966,7 @@ test("signs in in the browser for the desktop app and hands it a link only it ca
   tab.setDefaultTimeout(10_000);
 
   await tab.goto(new URL(`/#app/${challenge}`, server.url).href);
-  await tab.getByLabel("Name").fill("pedro");
+  await tab.getByLabel("Username").fill("pedro");
   await tab.getByLabel("Password").fill("correct horse");
   await tab.getByRole("button", { name: "Sign in" }).click();
 

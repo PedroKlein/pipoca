@@ -106,6 +106,46 @@ test("lists the team's watched pull requests on the hub, each with its repositor
   expect(item?.textContent).toContain("1 failed");
 });
 
+test("with no host yet, an admin gets the way to add one and others hear who does", async () => {
+  const shown = async (admin: boolean): Promise<HTMLElement> => {
+    const page = renderPart(
+      web,
+      "settings.accounts",
+      {},
+      {
+        fetch: async (asking) =>
+          Promise.resolve(
+            Response.json(
+              asking.endsWith("/account")
+                ? { admin, hosts: [], connections: [] }
+                : { default: null, hosts: [] },
+            ),
+          ),
+      },
+    );
+
+    await until(async () => {
+      await act(async () => new Promise((done) => setTimeout(done, 10)));
+
+      return page.textContent.includes("No hosts yet");
+    });
+
+    return page;
+  };
+
+  const admins = await shown(true);
+
+  expect(
+    admins.querySelector("a[href='#settings/git-hosts']")?.textContent,
+  ).toBe("Git hosts");
+
+  const others = await shown(false);
+
+  expect(others.textContent).toContain(
+    "An admin adds the hosts people can connect.",
+  );
+});
+
 test("lets the person pick the email to commit as on each host they connected, beside the default", async () => {
   const sent: unknown[] = [];
   const asked: string[] = [];
