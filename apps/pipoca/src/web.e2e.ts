@@ -11183,6 +11183,23 @@ test("a solo install opens on home without a wizard, and its setup steps open ov
       .click();
 
     await left.getByText("Connect a code host").waitFor({ state: "hidden" });
+
+    // Their own layer is their Pi setup, and the server base is tucked away
+    // until it holds something.
+    await tab.goto(new URL("/#settings/profiles", own.url).href);
+    const profiles = tab.getByRole("navigation", { name: "Profiles" });
+    const setup = profiles.getByRole("link", { name: "Your Pi setup" });
+
+    expect(await setup.getAttribute("aria-current")).toBe("page");
+    expect(await tab.getByRole("list", { name: "Layers" }).count()).toBe(0);
+    expect(await profiles.getByText("Server base").count()).toBe(0);
+
+    await tab
+      .getByRole("list", { name: "Advanced" })
+      .getByRole("link", { name: "Open" })
+      .click();
+
+    await profiles.getByRole("link", { name: "Server base" }).waitFor();
   } finally {
     await context.close();
     await own.stop();

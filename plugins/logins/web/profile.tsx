@@ -13,7 +13,7 @@ import {
 import { type ReactElement, useState } from "react";
 import type { Account, Connectable, LoginLayer } from "../src/model";
 import { ConnectForm, ConnectionCard } from "./connect";
-import { layerName } from "./layers";
+import { useLayerName } from "./layers";
 
 interface Line {
   readonly kind: "model" | "mcp";
@@ -50,6 +50,7 @@ export function ProfileLogins({
     "providers",
   );
 
+  const layerName = useLayerName(profiles ?? []);
   const [choosing, setChoosing] = useState<string>();
   const [error, setError] = useState<string>();
 
@@ -196,7 +197,7 @@ export function ProfileLogins({
                 {line.kind === "mcp" && <Badge state="offline">MCP</Badge>}
               </>
             }
-            description={describe(line, profiles)}
+            description={describe(line, layerName)}
           >
             <Segmented
               label={`${line.name} login`}
@@ -221,7 +222,10 @@ const typeLabels = {
   api_key: "API key",
 } as const;
 
-function describe(line: Line, profiles: readonly Profile[]): string {
+function describe(
+  line: Line,
+  layerName: (layer: LoginLayer) => string,
+): string {
   if (!line.own && line.from === undefined) {
     return "Not signed in";
   }
@@ -229,7 +233,7 @@ function describe(line: Line, profiles: readonly Profile[]): string {
   const where =
     line.from === undefined || line.own
       ? "its own login"
-      : `from ${layerName(line.from, profiles)}`;
+      : `from ${layerName(line.from)}`;
 
   return line.type === undefined
     ? where.charAt(0).toUpperCase() + where.slice(1)

@@ -20,6 +20,7 @@ The merge also differs from ADR 0044 in two places. A Profile's `APPEND_SYSTEM.m
 ### Every layer gets the Profile editor
 
 - The base and My defaults use the same page as a Profile, with every section and tab (decided 2026-11-07). The base's page says it sits under every Session on the server, and only admins change it. Everyone else sees it read-only.
+- Amended 2026-12-24: a personal install calls My defaults "Your Pi setup", and lists the base under Advanced and in a Profile's layers only once it holds something. One person owns both there, so telling them apart up front only asks them to learn a word. What is stored doesn't change, and the names come back when more people use the server.
 - The base holds no subscription sign-ins, only shared API keys, as ADR 0063 already says.
 
 ### What wins

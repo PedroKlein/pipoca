@@ -1,19 +1,26 @@
+import { useLayerNames } from "@pipoca/plugins/web";
 import type { Profile } from "@pipoca/protocol";
 import type { LoginLayer } from "../src/model";
 
-export function layerName(
-  layer: LoginLayer,
+export function useLayerName(
   profiles: readonly Profile[],
-): string {
-  if (layer === "base") {
-    return "Server base";
-  }
+): (layer: LoginLayer) => string {
+  const names = useLayerNames();
 
-  if (layer === "defaults") {
-    return "My defaults";
-  }
+  return (layer) => {
+    if (layer === "base" || layer === "defaults") {
+      return names[layer];
+    }
 
-  const id = layer.slice("profile:".length);
+    const id = layer.slice("profile:".length);
 
-  return profiles.find((profile) => profile.id === id)?.name ?? id;
+    return profiles.find((profile) => profile.id === id)?.name ?? id;
+  };
+}
+
+// Where a person's own API keys go when they don't pick a layer. On a server
+// just for its person that is the base, so the server's own work runs on them
+// too.
+export function ownKeyLayer(team: boolean): "base" | "defaults" {
+  return team ? "defaults" : "base";
 }

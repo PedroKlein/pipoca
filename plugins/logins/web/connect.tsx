@@ -1,6 +1,6 @@
 import { errorText } from "@pipoca/protocol";
 import { logins } from "../plugin";
-import { useLoaded, useApi } from "@pipoca/plugins/web";
+import { useLoaded, useApi, useViewer } from "@pipoca/plugins/web";
 import {
   Button,
   cardClass,
@@ -12,6 +12,7 @@ import {
   TextInput,
 } from "@pipoca/ui";
 import { type ReactElement, type SubmitEvent, useState } from "react";
+import { ownKeyLayer } from "./layers";
 import type { Connectable, Connection, ConnectionPrompt } from "../src/model";
 
 export type Send = (call: Promise<unknown>) => void;
@@ -122,7 +123,14 @@ export function ConnectForm({
   );
 
   const [providerId, setProviderId] = useState(fixed);
+  const { team } = useViewer();
   const [chosenLayer, setChosenLayer] = useState(layer ?? "defaults");
+  const choosesLayer = admin && team && layer === undefined;
+
+  const layerFor = (type: unknown): string =>
+    layer === undefined && !team && type === "api_key"
+      ? ownKeyLayer(team)
+      : chosenLayer;
 
   if (providers === undefined) {
     return null;
@@ -146,7 +154,7 @@ export function ConnectForm({
         api.post("save", {
           provider: provider.id,
           credential: { type: "api_key", key: form.get("key") },
-          layer: chosenLayer,
+          layer: layerFor("api_key"),
         }),
       );
 
@@ -157,7 +165,7 @@ export function ConnectForm({
       api.post("connect", {
         provider: provider?.id,
         type: form.get("type"),
-        layer: chosenLayer,
+        layer: layerFor(form.get("type")),
       }),
     );
   };
@@ -184,7 +192,7 @@ export function ConnectForm({
           </Select>
         </Field>
       )}
-      {admin && layer === undefined && (
+      {choosesLayer && (
         <Field label="For">
           <Select
             value={chosenLayer}

@@ -24,6 +24,7 @@ import {
   errorText,
 } from "@pipoca/protocol";
 import { type ReactElement, type SubmitEvent, useState } from "react";
+import { ownKeyLayer } from "./layers";
 import type { Account, Connectable } from "../src/model";
 import { ConnectionCard, PasteKey, useSend } from "./connect";
 import { SharedKeysStep } from "./shared-keys";
@@ -106,9 +107,7 @@ function ModelStep({ solo }: SetupStepProps): ReactElement | null {
     return null;
   }
 
-  // On a server just for its person, their API keys go on the base, so
-  // the server's own work runs on them too.
-  const keyLayer = solo && account.admin ? "base" : "defaults";
+  const keyLayer = ownKeyLayer(!solo);
 
   const mine = account.logins.filter(
     ({ layer }) => layer === "defaults" || (solo && layer === "base"),

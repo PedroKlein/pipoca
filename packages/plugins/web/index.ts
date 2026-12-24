@@ -20,6 +20,7 @@ import { topicOf, useScope } from "./shell";
 
 export { ConfigForm } from "./config-form";
 export { ModelField, pickerModels, providerName } from "./models";
+export { useLayerNames } from "./layers";
 export { useKept } from "./kept";
 export { hashParts, useOverlay } from "./overlay";
 export { RepositoryField } from "./repositories";
