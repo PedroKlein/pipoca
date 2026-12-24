@@ -5,6 +5,7 @@ import { seed, useMe, useQuery } from "../data/hooks";
 import { href, navigate } from "../router";
 import { type WizardStep, useDone } from "./step";
 import { holds, usePiSetup } from "./pi-setup";
+import { whatComes } from "./profile-import";
 import { StepDialog } from "./step-dialog";
 import { personSteps } from "./steps";
 
@@ -120,7 +121,7 @@ function Reminder({
       title={brings ? "Bring your Pi setup" : step.step.heading}
       description={
         brings
-          ? `Found in ~/.pi/agent: ${holds(brings)}. Logins stay behind.`
+          ? `Found in ~/.pi/agent: ${holds(brings)}. ${whatComes}`
           : step.step.summary
       }
     >

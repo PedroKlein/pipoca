@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import {
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
@@ -11440,6 +11441,100 @@ test("a solo install opens on home without a wizard, and its setup steps open ov
       .click();
 
     await profiles.getByRole("link", { name: "Server base" }).waitFor();
+  } finally {
+    await context.close();
+    await own.stop();
+  }
+}, 30_000);
+
+test("a solo install offers a Pi setup that is only a models.json, and adds its providers to those already saved", async () => {
+  const socket = join(root, "solo-models", "pipoca.sock");
+  const piFolder = join(root, "solo-models", "agent");
+
+  const provider = (apiKey: string): object => ({
+    baseUrl: "http://localhost:1/v1",
+    api: "openai-completions",
+    apiKey,
+    models: [{ id: "small" }],
+  });
+
+  const providers = {
+    proxy: provider("sk-proxy"),
+    ollama: provider("ollama"),
+  };
+
+  await mkdir(piFolder, { recursive: true });
+
+  await writeFile(
+    join(piFolder, "models.json"),
+    `{ // As Pi reads it\n"providers": ${JSON.stringify(providers)}, }`,
+  );
+
+  const own = serve({
+    port: 0,
+    database: ":memory:",
+    configDir: join(root, "solo-models", "config"),
+    solo: { name: "pedro", socket, piFolder },
+    log: () => undefined,
+  });
+
+  const context = await browser.newContext();
+
+  try {
+    const { url } = (await (
+      await fetch("http://localhost/link", { method: "POST", unix: socket })
+    ).json()) as { url: string };
+
+    const tab = await context.newPage();
+    tab.setDefaultTimeout(10_000);
+    await tab.goto(url);
+
+    const offer = tab
+      .getByRole("region", { name: "Finish setting up" })
+      .getByRole("listitem")
+      .filter({ hasText: "Bring your Pi setup" });
+
+    await offer.getByText("2 model providers").waitFor();
+    await offer.getByText("stored encrypted").waitFor();
+    await offer.getByRole("link", { name: "Review" }).click();
+
+    await tab.evaluate(
+      async (body) =>
+        fetch("/api/me/profile-defaults/files/models.json", {
+          method: "PUT",
+          body,
+        }),
+      JSON.stringify({ providers: { mine: provider("sk-mine") } }),
+    );
+
+    const holds = tab.getByRole("list", { name: "What the folder holds" });
+    await holds.getByText("Models · 2 of 2").waitFor();
+    await holds.getByRole("button", { name: "ollama" }).click();
+    await tab.getByRole("button", { name: /^Import 1 item into/ }).click();
+    await tab.getByRole("status").getByText("Imported 1 item").waitFor();
+
+    const saved: unknown = await tab.evaluate(async () =>
+      (await fetch("/api/me/profile-defaults/files/models.json")).json(),
+    );
+
+    expect(saved).toEqual({
+      providers: {
+        mine: provider("$MODEL_KEY_MINE"),
+        proxy: provider("$MODEL_KEY_PROXY"),
+      },
+    });
+
+    const [keys = ""] = (
+      await readdir(join(root, "solo-models", "config"), { recursive: true })
+    ).filter((path) => path.endsWith("model-keys.json"));
+
+    expect(
+      Object.keys(
+        JSON.parse(
+          await readFile(join(root, "solo-models", "config", keys), "utf8"),
+        ) as object,
+      ),
+    ).toEqual(["MODEL_KEY_MINE", "MODEL_KEY_PROXY"]);
   } finally {
     await context.close();
     await own.stop();

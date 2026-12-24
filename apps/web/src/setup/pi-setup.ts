@@ -35,6 +35,7 @@ const counted = [
   ["Prompts", "prompt"],
   ["Extensions", "extension"],
   ["MCP servers", "MCP server"],
+  ["Models", "model provider"],
 ] as const;
 
 export function holds({ items }: Picked): string {
