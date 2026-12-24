@@ -34,11 +34,12 @@ async function scripted(name: string, version = "1.0.0"): Promise<string> {
     }),
   );
 
-  const packed = Bun.spawnSync(["npm", "pack", "--ignore-scripts"], {
+  const packed = Bun.spawn(["npm", "pack", "--ignore-scripts"], {
     cwd: folder,
+    stderr: "ignore",
   });
 
-  return join(folder, packed.stdout.toString().trim());
+  return join(folder, (await packed.stdout.text()).trim());
 }
 
 function ranBy(name: string): string {
