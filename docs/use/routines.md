@@ -12,7 +12,7 @@ For one-off reminders inside a Session, Pi uses a wake-up instead: see [Sessions
 ## Make one
 
 - **Ask any Session.** Its `routines` tool restates the routine in plain words and asks you before it creates, changes or deletes one, and a new routine runs once at once as a test. A routine's own runs can't make routines.
-- **On the Routines page**, with a form that lists the events the enabled plugins publish and their fields.
+- **On the Routines page**, with a form that lists the events the enabled plugins publish and their fields. The starters open in the same form, and **Edit** on a routine's page opens it with what you saved. **Edit as JSON** covers what the form has no chip for.
 - **By hand.** A routine is a JSON file of yours in the server's config folder, at `routines/<your user id>/<name>.json`. The server reads it again when it changes.
 
 ## What a routine holds

@@ -34,7 +34,7 @@ import type { RoutineDetail, RoutineView, WakeUp } from "../src/model";
 import type { Routine } from "../src/routine";
 import { RoutineApproval } from "./approval";
 import { ChainStrip, OutputSection, RunsTable, useChain } from "./chain";
-import { NewRoutine } from "./create";
+import { EditRoutine, NewRoutine } from "./create";
 import {
   changes,
   groupPage,
@@ -48,6 +48,7 @@ import { GroupPage, GroupPicker } from "./groups";
 import { RoutineList, TeamRoutinesScreen } from "./list";
 import { ReachWarning } from "./reach";
 import { placeholderIn, starters } from "./starters";
+import { objectOf } from "./sentence";
 import { placeWords, shortTime, whenWords } from "./words";
 
 // Routines, a Session's pending wake-ups above its composer, and the notice
@@ -189,7 +190,7 @@ function RoutinePage({
   const creating = name === "new";
   const [editing, setEditing] = useState(creating);
   const starter = starters.findIndex((each) => each.name === start);
-  const [asJson, setAsJson] = useState(starter >= 0);
+  const [asJson, setAsJson] = useState(false);
   const [failure, setFailure] = useState<string>();
   const path = `${scope.prefix}routines/${encodeURIComponent(name)}`;
 
@@ -231,6 +232,7 @@ function RoutinePage({
     return (
       <NewRoutine
         prefix={scope.prefix}
+        starter={starters[starter]}
         onJson={() => {
           setAsJson(true);
         }}
@@ -430,29 +432,42 @@ function RoutinePage({
       <ErrorText size="inherit" className="mt-3 text-ui">
         {failure}
       </ErrorText>
-      {editing && (creating || routine !== undefined) && (
-        <Editor
-          api={api}
+      {editing && routine?.routine !== undefined && (
+        <EditRoutine
           scope={scope}
-          name={creating ? undefined : name}
-          initialName={starters[starter]?.name ?? ""}
-          group={routine?.group ?? ""}
-          text={
-            routine?.routine === undefined
-              ? (routine?.file ?? startText(Math.max(starter, 0)))
-              : `${JSON.stringify(routine.routine, null, 2)}\n`
-          }
-          onSaved={(saved) => {
+          name={name}
+          routine={objectOf(routine.routine)}
+          group={routine.group ?? ""}
+          onDone={(changed) => {
             setEditing(false);
 
-            if (creating) {
-              location.hash = pageAt(`${scope.prefix}${saved}`);
-            } else {
+            if (changed) {
               reload();
             }
           }}
         />
       )}
+      {editing &&
+        (creating ||
+          (routine !== undefined && routine.routine === undefined)) && (
+          <Editor
+            api={api}
+            scope={scope}
+            name={creating ? undefined : name}
+            initialName={starters[starter]?.name ?? ""}
+            group={routine?.group ?? ""}
+            text={routine?.file ?? startText(Math.max(starter, 0))}
+            onSaved={(saved) => {
+              setEditing(false);
+
+              if (creating) {
+                location.hash = pageAt(`${scope.prefix}${saved}`);
+              } else {
+                reload();
+              }
+            }}
+          />
+        )}
       {routine !== undefined && (
         <ChainStrip scope={scope} routine={routine} chain={chain} />
       )}

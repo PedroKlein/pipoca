@@ -4996,6 +4996,8 @@ test("writes a routine from a starter, runs it by hand and opens its run", async
 
   await page.goto(`${server.url.href}#plugin/routines`);
   await page.getByRole("link", { name: /^Issue to pull request/ }).click();
+  await page.getByRole("region", { name: "Draft" }).waitFor();
+  await page.getByRole("button", { name: "Write JSON" }).click();
 
   expect(await page.getByLabel("Name").inputValue()).toBe(
     "issue-to-pull-request",
