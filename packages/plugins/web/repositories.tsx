@@ -1,5 +1,6 @@
 import {
   checkoutName,
+  type Environment,
   type RepositoryChoice,
   repositoryHost,
 } from "@pipoca/protocol";
@@ -55,6 +56,25 @@ function placeOption(where: string, found?: RepoOption): RepoOption {
   };
 }
 
+interface Folders {
+  readonly label: string;
+  readonly paths: readonly string[];
+}
+
+// The folders to pick from on an Environment, none where its machines share
+// no folders, such as pods.
+export function foldersOn(
+  environment: Environment | undefined,
+): Folders | undefined {
+  return environment === undefined ||
+    environment.runnersFrom?.sharesFolders === false
+    ? undefined
+    : {
+        label: `Folders on ${environment.name}`,
+        paths: environment.folders,
+      };
+}
+
 // Picks repositories on the git hosts the person reaches, or for team work
 // the ones the team's bots reach, and folders on the Environment.
 export function RepositoryField({
@@ -77,8 +97,7 @@ export function RepositoryField({
   readonly selected: readonly string[];
   // Repositories and folders used last, newest first.
   readonly recent: readonly string[];
-  readonly folders?:
-    { readonly label: string; readonly paths: readonly string[] } | undefined;
+  readonly folders?: Folders | undefined;
   readonly team: boolean;
   readonly placeholder?: string;
   readonly repositoriesOnly?: boolean;

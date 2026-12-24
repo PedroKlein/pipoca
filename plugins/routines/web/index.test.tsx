@@ -897,6 +897,17 @@ test("a new group's form saves its title, repositories, budget, on-call lists an
     page.querySelector("button[aria-label='Repositories']")?.textContent,
   ).toBe("shop, api");
 
+  // A group holds only repositories, so a folder can't be typed.
+  await typeInto(
+    page.querySelector("input[aria-label='Repositories']"),
+    "/work/shop",
+  );
+
+  expect(
+    page.querySelector("[role='dialog'][aria-label='Repositories']")
+      ?.textContent,
+  ).toContain("Nothing matches.");
+
   await typeInto(field("Daily budget"), "25");
   await typeInto(field("On call"), "triage: Ana, Bo\nnights: Bo");
   await typeInto(field("Editors"), "Ana, Bo");

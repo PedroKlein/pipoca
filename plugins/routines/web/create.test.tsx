@@ -125,6 +125,7 @@ function known({ url }: Asked): unknown {
       {
         id: "env-faraday",
         name: "faraday",
+        folders: ["/work/shop"],
         reaches: [],
         models: [{ provider: "faux", id: "faux-deep", name: "Faux deep" }],
         hiddenModels: [],
@@ -583,6 +584,24 @@ test("only a routine an event starts can work in the event's repository", async 
     shown.querySelector<HTMLSelectElement>("select[aria-label='Works in']")
       ?.value,
   ).toBe("event-repository");
+});
+
+test("a routine that clones can pick a folder of its Environment", async () => {
+  const { shown } = page();
+
+  await click(
+    shown,
+    "Pick step by step",
+    () => shown.querySelector("[role='radiogroup']") !== null,
+  );
+
+  await click(shown, "Next: what it does");
+  await click(shown, "Repository");
+  await click(shown, "Folders on faraday");
+
+  expect(
+    shown.querySelector("[role='option'][aria-label='shop']")?.textContent,
+  ).toBe("shop/work/shop");
 });
 
 test("an event is picked as chips whose menus hold what it has, and Only if opens the whole trigger with its recent events", async () => {

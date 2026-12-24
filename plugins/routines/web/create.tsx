@@ -1,4 +1,5 @@
 import {
+  foldersOn,
   href as pageHref,
   ModelField,
   pickerModels,
@@ -1473,6 +1474,11 @@ function WorkspaceFields({
   const workspace = objectOf(work["workspace"]);
   const kind = stringOf(workspace["kind"]);
   const repository = stringOf(workspace["repository"]);
+  const environments = useEnvironments(team) ?? [];
+
+  const environment =
+    environments.find(({ id }) => id === work["environment"]) ??
+    environments[0];
 
   const setWorkspace = (next: Json): void => {
     onChange(put(work, "workspace", next));
@@ -1504,6 +1510,7 @@ function WorkspaceFields({
             label="Repository"
             selected={repository === "" ? [] : [repository]}
             recent={[]}
+            folders={foldersOn(environment)}
             team={team}
             onChange={(picked) => {
               setWorkspace({ ...workspace, repository: picked.at(-1) ?? "" });

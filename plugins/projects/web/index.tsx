@@ -9,6 +9,7 @@ import {
   useLoaded,
   useNow,
   defineWeb,
+  foldersOn,
   ModelField,
   pickerModels,
   RepositoryField,
@@ -1036,6 +1037,7 @@ function CreateForm({
               label="Repositories"
               selected={repositories}
               recent={recentPlaces(sessions, runsOn?.id)}
+              folders={foldersOn(runsOn)}
               team={team}
               onChange={setRepositories}
             >
@@ -1877,6 +1879,7 @@ function Settings({
             label="Repositories"
             selected={repositories}
             recent={project.repositories}
+            folders={foldersOn(environment)}
             team={project.team}
             onChange={setRepositories}
           >
