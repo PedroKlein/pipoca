@@ -115,7 +115,7 @@ It can also list what people made in plugins, such as routines and routine group
 
 The server reads the repository with your own git login on a host you connected, and reaches a private address only there.
 
-A Profile keeps where it came from. Its page looks for a newer version in that repository and shows every changed file, marking one that runs new code. **Take the new version** puts it in place of yours. If you edited yours, choose: **Replace mine** loses your edits, and **Add as a second Profile** keeps both. Pipoca doesn't merge the two, and nothing reaches your Sessions until you take it ([ADR 0091](../adr/0091-setup-repositories.md)).
+A Profile keeps where it came from. Its page looks for a newer version in that repository, as **Import** does for everything you took, and shows every changed file, marking one that runs new code. **Take the new version** puts it in place of yours. If you edited yours, choose: **Replace mine** loses your edits, and **Add as a second Profile** keeps both. Pipoca doesn't merge the two, and nothing reaches your Sessions until you take it ([ADR 0091](../adr/0091-setup-repositories.md)).
 
 ### Sharing your own
 

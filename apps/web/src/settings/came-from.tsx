@@ -29,26 +29,70 @@ export function CameFrom({
   readonly kind: "Profile" | "template";
   readonly source: RepositorySource;
   readonly load: () => Promise<NewerVersion>;
-  readonly take: (version: {
-    readonly commit: string;
-    readonly second: boolean;
-  }) => Promise<unknown>;
+  readonly take: (version: Taking) => Promise<unknown>;
 }): ReactElement {
-  const [putOff, setPutOff] = useState<string>();
-  const [compared, setCompared] = useState(false);
-  const [ask, asking] = useConfirm();
-
   const newer = useLoad(`newer ${kind} ${id} ${source.commit}`, load, {
     topics: ["profiles", "templates"],
   });
 
+  return (
+    <div className="mt-6">
+      <Notice
+        action={
+          newer.error !== undefined && (
+            <Button size="sm" onClick={newer.reload}>
+              Try again
+            </Button>
+          )
+        }
+      >
+        From <span className="font-mono">{source.path}</span> in{" "}
+        <span className="font-mono break-all">{source.url}</span> at{" "}
+        <span className="font-mono">{source.commit.slice(0, 7)}</span>
+        {source.takenAt !== undefined &&
+          `, taken on ${dayOf(source.takenAt)}`}.{" "}
+        {statusOf(newer.data && [newer.data], newer.error)}
+      </Notice>
+      {newer.data && (
+        <Newer
+          title="A newer version"
+          name={name}
+          kind={kind}
+          found={newer.data}
+          take={take}
+        />
+      )}
+    </div>
+  );
+}
+
+export interface Taking {
+  readonly commit: string;
+  readonly second: boolean;
+}
+
+// The changes of a newer version and what a person can do with them, or
+// nothing when there are none.
+export function Newer({
+  title,
+  name,
+  kind,
+  found,
+  take,
+}: {
+  readonly title: string;
+  readonly name: string;
+  readonly kind: "Profile" | "template";
+  readonly found: NewerVersion;
+  readonly take: (version: Taking) => Promise<unknown>;
+}): ReactElement {
+  const [putOff, setPutOff] = useState<string>();
+  const [compared, setCompared] = useState(false);
+  const [ask, asking] = useConfirm();
   const taking = useAction(take);
-  const found = newer.data;
 
   const shown =
-    found !== undefined && found.files.length > 0 && found.commit !== putOff
-      ? found
-      : undefined;
+    found.files.length > 0 && found.commit !== putOff ? found : undefined;
 
   const replace = async (version: NewerVersion): Promise<void> => {
     const sure =
@@ -66,26 +110,10 @@ export function CameFrom({
   };
 
   return (
-    <div className="mt-6">
-      <Notice
-        action={
-          newer.error !== undefined && (
-            <Button size="sm" onClick={newer.reload}>
-              Try again
-            </Button>
-          )
-        }
-      >
-        From <span className="font-mono">{source.path}</span> in{" "}
-        <span className="font-mono break-all">{source.url}</span> at{" "}
-        <span className="font-mono">{source.commit.slice(0, 7)}</span>
-        {source.takenAt !== undefined &&
-          `, taken on ${new Date(source.takenAt).toLocaleDateString([], { day: "numeric", month: "long" })}`}
-        . {statusOf(found, newer.error)}
-      </Notice>
+    <>
       {shown && (
         <Section
-          title="A newer version"
+          title={title}
           description={
             <>
               at <span className="font-mono">{shown.commit.slice(0, 7)}</span>
@@ -166,12 +194,19 @@ export function CameFrom({
         </Section>
       )}
       {asking}
-    </div>
+    </>
   );
 }
 
-function statusOf(
-  found: NewerVersion | undefined,
+export function dayOf(time: string): string {
+  return new Date(time).toLocaleDateString([], {
+    day: "numeric",
+    month: "long",
+  });
+}
+
+export function statusOf(
+  found: readonly NewerVersion[] | undefined,
   error: string | undefined,
 ): string {
   if (error !== undefined) {
@@ -182,7 +217,7 @@ function statusOf(
     return "Looking for a newer version…";
   }
 
-  return found.files.length === 0
+  return found.every(({ files }) => files.length === 0)
     ? "This is the newest version."
     : "Nothing below reaches your Sessions until you take it.";
 }
