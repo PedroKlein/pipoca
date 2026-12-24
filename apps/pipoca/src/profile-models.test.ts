@@ -277,6 +277,24 @@ test("a copy of a Profile keeps its keys", async () => {
   ).toEqual({ MODEL_KEY_PROXY: "one" });
 });
 
+test("a copy of a Profile keeps a key written into its folder by hand", async () => {
+  const folder = await profile("Work");
+  await put(folder, modelsJson({ apiKey: "one" }));
+
+  await writeFile(
+    join(root, "config", "profiles", "work", "models.json"),
+    modelsJson({ apiKey: "two" }),
+  );
+
+  const copy = await json<Profile>(
+    server.api("/api/profiles", { body: { from: "work" } }),
+  );
+
+  expect(
+    (await started(`/api/profiles/${copy.id}`))?.environment.variables,
+  ).toEqual({ MODEL_KEY_PROXY: "two" });
+});
+
 test("a Session answers with a model of its Profile's models.json, next to the machine's own", async () => {
   const asked: (string | null)[] = [];
 
