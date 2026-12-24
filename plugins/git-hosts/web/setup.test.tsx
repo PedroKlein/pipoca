@@ -282,6 +282,11 @@ test("your setup on a team with no host says so, and takes going on without one 
 });
 
 test("your setup on a server just for you adds hosts too", async () => {
+  expect(web.setup).toMatchObject([
+    { audience: "server", only: "team" },
+    { audience: "person" },
+  ]);
+
   const { page } = step(
     "person",
     {

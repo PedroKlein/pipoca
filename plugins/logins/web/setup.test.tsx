@@ -378,6 +378,11 @@ test("a person finds a provider by name, and adds a package for one Pi doesn't k
 });
 
 test("on a server just for its person, their keys are the shared ones too", async () => {
+  expect(web.setup).toMatchObject([
+    { audience: "server", only: "team" },
+    { audience: "person" },
+  ]);
+
   const { page, sent } = await drawn(stepFor("person"), {
     solo: true,
     logins: [login("pi-4", "base")],
