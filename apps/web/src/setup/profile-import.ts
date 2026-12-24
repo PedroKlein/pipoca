@@ -15,9 +15,13 @@ export const groups = [
   "Extensions",
   "Packages",
   "MCP servers",
+  "Models",
 ] as const;
 
 type Group = (typeof groups)[number];
+
+export const whatComes =
+  "Logins and history stay behind. Keys in models.json come along and are stored encrypted.";
 
 export interface Picked {
   // Paths inside the agent folder, with the picked folder's name left out.
@@ -25,6 +29,8 @@ export interface Picked {
   readonly items: readonly Item[];
   readonly packages: readonly unknown[];
   readonly mcpServers: Readonly<Record<string, unknown>>;
+  // The model providers in models.json, by id.
+  readonly providers: Readonly<Record<string, unknown>>;
   readonly settings: Readonly<Record<string, unknown>>;
 }
 
@@ -68,19 +74,38 @@ function itemOf(path: string): Item | undefined {
 async function jsonFile(
   file: File | undefined,
 ): Promise<Readonly<Record<string, unknown>>> {
-  if (file === undefined) {
-    return {};
-  }
+  return file === undefined ? {} : (parsed(await file.text()) ?? {});
+}
+
+// Pi reads models.json with line comments and trailing commas.
+function parsed(text: string): Readonly<Record<string, unknown>> | undefined {
+  const plain = text
+    .replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*/g, "$1")
+    .replace(/("(?:\\.|[^"\\])*")|,(\s*[}\]])/g, "$1$2");
 
   try {
-    const value: unknown = JSON.parse(await file.text());
-
-    return typeof value === "object" && value !== null
-      ? (value as Record<string, unknown>)
-      : {};
+    return record(JSON.parse(plain));
   } catch {
-    return {};
+    return undefined;
   }
+}
+
+const record = (value: unknown): Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null
+    ? (value as Record<string, unknown>)
+    : {};
+
+// The providers a saved models.json has, which an import must not lose.
+export function savedProviders(text: string): Existing["providers"] {
+  const file = parsed(text);
+
+  if (file === undefined) {
+    throw new Error(
+      "Your saved models.json isn't valid JSON, so nothing was imported. Fix it in Settings, Profiles first.",
+    );
+  }
+
+  return record(file["providers"]);
 }
 
 // The files a browser's folder picker gives, by their paths inside it.
@@ -120,12 +145,13 @@ export async function pickedOf(
     });
   }
 
-  const mcp = (await jsonFile(files.get("mcp.json")))["mcpServers"];
+  const mcpServers = record(
+    (await jsonFile(files.get("mcp.json")))["mcpServers"],
+  );
 
-  const mcpServers =
-    typeof mcp === "object" && mcp !== null
-      ? (mcp as Record<string, unknown>)
-      : {};
+  const providers = record(
+    (await jsonFile(files.get("models.json")))["providers"],
+  );
 
   for (const name of Object.keys(mcpServers)) {
     items.set(`mcp/${name}`, {
@@ -135,11 +161,20 @@ export async function pickedOf(
     });
   }
 
+  for (const name of Object.keys(providers)) {
+    items.set(`models/${name}`, {
+      id: `models/${name}`,
+      group: "Models",
+      label: name,
+    });
+  }
+
   return {
     files,
     items: [...items.values()],
     packages: listed,
     mcpServers,
+    providers,
     settings,
   };
 }
@@ -149,16 +184,16 @@ export interface Existing {
   readonly packages: readonly unknown[];
   readonly settings: Readonly<Record<string, unknown>>;
   readonly mcpServers: Readonly<Record<string, unknown>>;
+  readonly providers: Readonly<Record<string, unknown>>;
 }
 
-const nothing: Existing = { packages: [], settings: {}, mcpServers: {} };
-
 // The picked folder's files without what the person left out, with
-// settings.json and mcp.json rewritten to match and added to what is there.
+// settings.json, mcp.json and models.json rewritten to match and added to what
+// is there.
 export async function filesToImport(
   picked: Picked,
   left: ReadonlySet<string>,
-  existing: Existing = nothing,
+  existing: Existing,
 ): Promise<Record<string, string>> {
   const files: Record<string, string> = {};
 
@@ -171,6 +206,7 @@ export async function filesToImport(
     if (
       path === "settings.json" ||
       path === "mcp.json" ||
+      path === "models.json" ||
       (item !== undefined && left.has(item.id))
     ) {
       continue;
@@ -200,17 +236,33 @@ export async function filesToImport(
     );
   }
 
+  const keptOf = (
+    entries: Readonly<Record<string, unknown>>,
+    kind: string,
+  ): Readonly<Record<string, unknown>> =>
+    Object.fromEntries(
+      Object.entries(entries).filter(([name]) => !left.has(`${kind}/${name}`)),
+    );
+
   const mcpServers = {
     ...existing.mcpServers,
-    ...Object.fromEntries(
-      Object.entries(picked.mcpServers).filter(
-        ([name]) => !left.has(`mcp/${name}`),
-      ),
-    ),
+    ...keptOf(picked.mcpServers, "mcp"),
   };
 
   if (Object.keys(mcpServers).length > 0) {
     files["mcp.json"] = encode(JSON.stringify({ mcpServers }, null, 2));
+  }
+
+  const added = keptOf(picked.providers, "models");
+
+  if (Object.keys(added).length > 0) {
+    files["models.json"] = encode(
+      JSON.stringify(
+        { providers: { ...existing.providers, ...added } },
+        null,
+        2,
+      ),
+    );
   }
 
   return files;

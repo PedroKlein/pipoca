@@ -11,7 +11,7 @@ A Profile is a Pi agent folder, like your `~/.pi/agent`: packages, instructions,
 
 ## Make one
 
-- **Import** from a folder, such as your `~/.pi/agent` (logins and Session history stay behind), from an exported `.tar.gz`, or from a git repository that holds a Profile folder.
+- **Import** from a folder, such as your `~/.pi/agent` (logins and Session history stay behind, while [keys in `models.json`](#keys-in-modelsjson) come along), from an exported `.tar.gz`, or from a git repository that holds a Profile folder.
 - **New Profile** starts empty: plain Pi.
 - **Ask the assistant** to build one. A thread builds it as a folder in its workspace and installs it once you allow it ([The assistant](assistant.md)).
 
