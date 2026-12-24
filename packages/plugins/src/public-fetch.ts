@@ -11,13 +11,19 @@ for (const [network, prefix] of [
   ["127.0.0.0", 8],
   ["169.254.0.0", 16],
   ["172.16.0.0", 12],
+  ["192.0.0.0", 24],
   ["192.168.0.0", 16],
+  ["240.0.0.0", 4],
 ] as const) {
   privateRanges.addSubnet(network, prefix, "ipv4");
+  // NAT64 writes every IPv4 address, public ones too, as IPv6 (RFC 6052).
+  privateRanges.addSubnet(`64:ff9b::${network}`, 96 + prefix, "ipv6");
 }
 
 for (const [network, prefix] of [
   ["::", 127],
+  ["64:ff9b:1::", 48],
+  ["2002::", 16],
   ["fc00::", 7],
   ["fe80::", 10],
 ] as const) {

@@ -2250,7 +2250,10 @@ export class Sessions {
           agent: session.agent,
           ...(session.proposes && { proposes: true }),
           ...this.#pluginsOf(session),
-          environment: this.#environmentOf(session, modelKeys),
+          environment: this.#environments.sessionEnvironment(
+            session.environmentId,
+          ),
+          modelKeys,
           ...this.#gitLoginsOf(session),
           // What this runner kept from an earlier run is older than what the
           // other runner pushed and uploaded since.
@@ -2258,22 +2261,6 @@ export class Sessions {
             next.runner !== runner.name && { fresh: true }),
         };
       });
-  }
-
-  // The Environment's own variable wins, so one Environment can use another
-  // key than the Profile's.
-  #environmentOf(
-    session: StoredSession,
-    modelKeys: Readonly<Record<string, string>>,
-  ): SessionEnvironment {
-    const environment = this.#environments.sessionEnvironment(
-      session.environmentId,
-    );
-
-    return {
-      ...environment,
-      variables: { ...modelKeys, ...environment.variables },
-    };
   }
 
   #pluginsOf(

@@ -194,27 +194,47 @@ test("every schedule due at the same minute runs, one after the other", async ()
       at,
       { ...at, cron: "0 9 * * 1-7", inputs: { scope: "week" } },
       { ...at, cron: "0 9 1-31 * *" },
+      { ...at, cron: "0 9 * 1-12 *", inputs: { scope: "month" } },
     ],
     do: { ...work, prompt: "Report on the {{inputs.scope}}." },
   });
 
   await t.clock.advance("24h");
 
-  expect(await outcomes(t, "report")).toEqual(["queued", "running"]);
+  const taken = async () =>
+    (await detail(t, "report")).runs.filter(
+      ({ outcome }) => outcome !== "skipped",
+    );
 
-  const daily = (await detail(t, "report")).runs[1];
+  const states = async () => (await taken()).map(({ outcome }) => outcome);
 
-  await t.tool(
-    "end_run",
-    { result: "done", summary: "-" },
-    { session: await t.attach(daily?.sessionId ?? "") },
-  );
+  const end = async () => {
+    const run = (await taken()).find(({ outcome }) => outcome === "running");
 
-  expect(await outcomes(t, "report")).toEqual(["running", "ok"]);
+    await t.tool(
+      "end_run",
+      { result: "done", summary: "-" },
+      { session: await t.attach(run?.sessionId ?? "") },
+    );
+  };
 
-  expect(sessionOf(await latest(t, "report")).firstMessage).toContain(
-    "Report on the week.",
-  );
+  expect(await states()).toEqual(["queued", "queued", "running"]);
+
+  // What still waits the next day isn't queued again.
+  await t.clock.advance("24h");
+  expect(await states()).toEqual(["queued", "queued", "running"]);
+
+  await end();
+  expect(await states()).toEqual(["queued", "running", "ok"]);
+  await end();
+  expect(await states()).toEqual(["running", "ok", "ok"]);
+
+  expect(
+    (await taken()).map(
+      (run) =>
+        /Report on the (\w+)/.exec(sessionOf(run).firstMessage ?? "")?.[1],
+    ),
+  ).toEqual(["month", "week", "day"]);
 });
 
 test("a run's time limit leaves out the time the server was off or its machine slept", async () => {

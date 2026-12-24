@@ -22,6 +22,7 @@ import {
 import {
   type Attachment,
   AttachedCard,
+  foldersOn,
   ModelField,
   pickerModels,
   RepositoryField,
@@ -526,10 +527,7 @@ export function NewSessionForm({
           team={team}
           repositoriesOnly={withFolders === undefined}
           {...(withFolders && {
-            folders: {
-              label: `Folders on ${withFolders.name}`,
-              paths: withFolders.folders,
-            },
+            folders: foldersOn(withFolders),
             placeholder: "Search, or paste a path or repository URL",
             ...(choices.where.some((where) => !isRepository(where)) && {
               footer: (

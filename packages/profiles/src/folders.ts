@@ -220,7 +220,10 @@ export class ProfileFolders {
   }
 
   copyModelKeys(from: string, to: string): void {
-    this.#keepModelKeys(to, [], this.ownModelKeys(from));
+    this.#keepModelKeys(to, [], {
+      ...this.ownModelKeys(from),
+      ...this.ownModelKeys(to),
+    });
   }
 
   #sealedKeys(id: string): Readonly<Record<string, string>> {

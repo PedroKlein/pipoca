@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import {
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
@@ -870,9 +871,15 @@ test("shows what a send failed with beside the message box, and says when the co
     await page.reload();
     await page.getByText("Connection lost").waitFor();
 
+    await page.route(commands, async (route) => route.abort());
+    await box.fill("still there?");
+    await box.press("Enter");
+    await problem.waitFor();
+
     await page.unroute(events);
     await page.locator("#chat").getByText("got it").waitFor();
     expect(await page.getByText("Connection lost").count()).toBe(0);
+    expect(await problem.count()).toBe(0);
   } finally {
     await page.unroute(commands);
     await page.unroute(events);
@@ -1963,6 +1970,13 @@ test("home asks for a model when there is none, and keeps what was typed", async
   await task.press("Enter");
 
   const dialog = page.getByRole("dialog", { name: "Connect a model" });
+  await dialog.getByLabel("Search providers").waitFor();
+
+  // Closed with nothing connected, there is still no model.
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await page.waitForResponse("**/api/ext/logins/account");
+  await form.getByRole("button", { name: "Connect a model" }).click();
   await dialog.getByLabel("Search providers").fill("faux");
   await dialog.getByRole("button", { name: "Add a key for faux" }).click();
   await dialog.getByLabel("faux key").fill("sk-faux-home");
@@ -1985,11 +1999,48 @@ test("home asks for a model when there is none, and keeps what was typed", async
   await page.unroute("**/api/environments");
 }, 20_000);
 
+test("an Environment says how many Sessions are open on it, whether or not Pi works in them", async () => {
+  await page.route("**/api/environments", async (route) => {
+    const real = (await (await route.fetch()).json()) as Environment[];
+
+    await route.fulfill({
+      json: real.map((each) => ({
+        ...each,
+        runners: each.runners.map((runner) => ({ ...runner, running: 2 })),
+      })),
+    });
+  });
+
+  await page.goto(server.url.href);
+  await openSettings("Environments");
+
+  await page
+    .getByRole("list", { name: "Your Environments" })
+    .getByText("2 Sessions open")
+    .waitFor();
+
+  await page.unroute("**/api/environments");
+});
+
 test("makes an Environment and shows its key once", async () => {
   await page.goto(server.url.href);
   await openSettings("Environments");
 
   await page.getByRole("button", { name: "New Environment" }).click();
+
+  await page
+    .getByText("Letters, digits, dots, dashes and underscores, no spaces.")
+    .waitFor();
+
+  await page.getByLabel("New Environment name").fill("Build box");
+  await page.getByRole("button", { name: "Create" }).click();
+
+  await page
+    .getByText(
+      "name takes letters, digits, dots, dashes and underscores, no spaces, up to 64",
+    )
+    .waitFor();
+
   await page.getByLabel("New Environment name").fill("builders");
   await page.getByRole("button", { name: "Create" }).click();
 
@@ -2012,6 +2063,40 @@ test("makes an Environment and shows its key once", async () => {
     .getByRole("list", { name: "Folders" })
     .getByText(root, { exact: true })
     .waitFor();
+});
+
+test("the server setup's packages and instructions keep what was typed when a save fails", async () => {
+  await page.route("**/api/settings/base-profile", async (route) =>
+    route.request().method() === "GET"
+      ? route.continue()
+      : route.fulfill({
+          status: 500,
+          json: { error: "internal", message: "The disk is gone." },
+        }),
+  );
+
+  await page.goto(
+    new URL("/#get-started/server:default-profile", server.url).href,
+  );
+
+  const failed = page.getByText("The disk is gone.");
+  const source = page.getByRole("textbox", { name: "Add a package" });
+  await source.fill("npm:one");
+  await page.getByRole("button", { name: "Add", exact: true }).first().click();
+  await failed.waitFor();
+  expect(await source.inputValue()).toBe("npm:one");
+
+  await page.getByRole("button", { name: "Write" }).click();
+  const instructions = page.getByLabel("Team instructions");
+  await instructions.fill("Be brief.");
+  const refused = page.waitForResponse((answer) => answer.status() === 500);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await refused;
+  await failed.waitFor();
+  expect(await instructions.inputValue()).toBe("Be brief.");
+
+  await page.unroute("**/api/settings/base-profile");
+  await page.goto(server.url.href);
 });
 
 test("finds a plugin by a word of its name or description", async () => {
@@ -2130,6 +2215,47 @@ test("a config file takes no typing until it has loaded", async () => {
   await page.getByText("Not valid JSON").waitFor();
 
   await page.unroute("**/api/settings/config/files/pipoca.json");
+});
+
+test("a config file that can't be read shows no other file's text, and can be tried again", async () => {
+  const folder = join(root, "config", "profiles", "notes");
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, "settings.json"), '{ "theme": "dark" }');
+
+  const failed = "**/api/settings/config/files/**";
+
+  await page.goto(server.url.href);
+  await openSettings("Configuration");
+  await page.getByText("Valid", { exact: true }).waitFor();
+
+  await page.route(failed, async (route) => {
+    await route.fulfill({
+      status: 500,
+      json: { error: "internal", message: "The disk is gone." },
+    });
+  });
+
+  const tree = page.getByRole("navigation", { name: "Config files" });
+  await tree.getByRole("button", { name: "profiles/" }).click();
+  await tree.getByRole("button", { name: "notes/" }).click();
+  await tree.getByRole("button", { name: "settings.json" }).click();
+
+  const file = page.getByRole("region", { name: "settings.json" });
+  const contents = file.getByLabel("settings.json contents");
+  await file.getByText("The disk is gone.").waitFor();
+
+  expect(await contents.inputValue()).toBe("");
+  expect(await file.getByText("Valid", { exact: true }).count()).toBe(0);
+
+  expect(
+    await page.getByRole("button", { name: "Download" }).isDisabled(),
+  ).toBe(true);
+
+  await page.unroute(failed);
+  await file.getByRole("button", { name: "Try again" }).click();
+  await file.getByText("Valid", { exact: true }).waitFor();
+  expect(await contents.inputValue()).toContain('"theme": "dark"');
+  await rm(folder, { recursive: true });
 });
 
 test("opens a shared Profile's file from the Configuration tree and saves it", async () => {
@@ -2428,7 +2554,7 @@ test("signs a person out in every browser from General", async () => {
 
     const other = await second.newPage();
     await other.goto(server.url.href);
-    await other.getByLabel("Name").fill("dora");
+    await other.getByLabel("Username").fill("dora");
     await other.getByLabel("Password").fill("correct horse");
     await other.getByRole("button", { name: "Sign in" }).click();
     await other.getByRole("button", { name: "New session" }).waitFor();
@@ -3289,7 +3415,7 @@ test("turns someone's access off, which signs them out where they are, and on ag
     const tab = await context.newPage();
 
     const signIn = async (): Promise<void> => {
-      await tab.getByLabel("Name").fill("bea");
+      await tab.getByLabel("Username").fill("bea");
       await tab.getByLabel("Password").fill("correct horse");
       await tab.getByRole("button", { name: "Sign in" }).click();
     };
@@ -4696,7 +4822,10 @@ test("shows why a session didn't start in full and starts it again", async () =>
     `package ${kit} failed to install: `,
   );
 
-  expect(await page.locator("#status").textContent()).toBe("failed");
+  // The badge says it, so the words are left to screen readers.
+  const status = page.locator("#status");
+  expect(await status.textContent()).toBe("failed");
+  expect((await status.boundingBox())?.width).toBeLessThanOrEqual(1);
 
   const box = await notice.boundingBox();
 
@@ -5117,6 +5246,19 @@ test("writes a routine from a starter, runs it by hand and opens its run", async
   await page
     .locator('#chat li[data-role="assistant"]', { hasText: "three new issues" })
     .waitFor();
+
+  // A phone has no room for every column, but shows how the last run went.
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto(`${server.url.href}#plugin/routines`);
+
+  const state = page
+    .getByRole("row", { name: /Summarise new issues/ })
+    .getByText("Done")
+    .filter({ visible: true });
+
+  const box = await state.boundingBox();
+  expect((box?.x ?? Infinity) + (box?.width ?? 0)).toBeLessThan(393);
+  await page.setViewportSize({ width: 1280, height: 720 });
 }, 30_000);
 
 test("runs a routine by hand with the inputs its form asks for", async () => {
@@ -5786,7 +5928,10 @@ test("opens team Projects in the team's area, wherever the link came from", asyn
   await page
     .getByRole("navigation", { name: "Team" })
     .getByRole("link", { name: /^Projects\s*1$/ })
-    .waitFor();
+    .click();
+
+  await page.waitForURL("**/#team/plugin/projects/projects");
+  await page.getByRole("heading", { name: "Team Projects" }).waitFor();
 
   await page.getByRole("button", { name: /^Concur Infra Automation/ }).click();
 
@@ -9500,7 +9645,7 @@ test("signs out and back in with the password", async () => {
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await page.getByRole("heading", { name: "Sign in" }).waitFor();
 
-  await page.getByLabel("Name").fill("pedro");
+  await page.getByLabel("Username").fill("pedro");
   await page.getByLabel("Password").fill("wrong password");
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("alert").filter({ hasText: "Wrong name" }).waitFor();
@@ -9519,7 +9664,7 @@ test("opens the link someone followed once they sign in with a password or singl
     tab.setDefaultTimeout(10_000);
 
     await tab.goto(link);
-    await tab.getByLabel("Name").fill("pedro");
+    await tab.getByLabel("Username").fill("pedro");
     await tab.getByLabel("Password").fill("correct horse");
     await tab.getByRole("button", { name: "Sign in" }).click();
     await tab.getByRole("heading", { name: "General" }).waitFor();
@@ -9825,7 +9970,7 @@ test("signs in in the browser for the desktop app and hands it a link only it ca
   tab.setDefaultTimeout(10_000);
 
   await tab.goto(new URL(`/#app/${challenge}`, server.url).href);
-  await tab.getByLabel("Name").fill("pedro");
+  await tab.getByLabel("Username").fill("pedro");
   await tab.getByLabel("Password").fill("correct horse");
   await tab.getByRole("button", { name: "Sign in" }).click();
 
@@ -9851,6 +9996,30 @@ test("signs in in the browser for the desktop app and hands it a link only it ca
   expect(signedIn.status).toBe(303);
 
   await context.close();
+});
+
+test("Settings opens from the setup's Welcome step, which waits behind it", async () => {
+  await page.route("**/api/me/setup", async (route) =>
+    route.fulfill({
+      json: { dismissed: [], finished: false, serverPending: false },
+    }),
+  );
+
+  await page.goto(new URL("/#get-started/welcome", server.url).href);
+  await page.reload();
+
+  const welcome = page.getByRole("heading", {
+    name: "Welcome to your team's Pipoca",
+  });
+
+  await welcome.waitFor();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("heading", { name: "People", level: 1 }).waitFor();
+  await page.goBack();
+  await welcome.waitFor();
+
+  await page.unroute("**/api/me/setup");
+  await page.goto(server.url.href);
 });
 
 test("team work starts before the team has a Profile, and says when it has no place to run", async () => {
@@ -11312,6 +11481,100 @@ test("a solo install opens on home without a wizard, and its setup steps open ov
       .click();
 
     await profiles.getByRole("link", { name: "Server base" }).waitFor();
+  } finally {
+    await context.close();
+    await own.stop();
+  }
+}, 30_000);
+
+test("a solo install offers a Pi setup that is only a models.json, and adds its providers to those already saved", async () => {
+  const socket = join(root, "solo-models", "pipoca.sock");
+  const piFolder = join(root, "solo-models", "agent");
+
+  const provider = (apiKey: string): object => ({
+    baseUrl: "http://localhost:1/v1",
+    api: "openai-completions",
+    apiKey,
+    models: [{ id: "small" }],
+  });
+
+  const providers = {
+    proxy: provider("sk-proxy"),
+    ollama: provider("ollama"),
+  };
+
+  await mkdir(piFolder, { recursive: true });
+
+  await writeFile(
+    join(piFolder, "models.json"),
+    `{ // As Pi reads it\n"providers": ${JSON.stringify(providers)}, }`,
+  );
+
+  const own = serve({
+    port: 0,
+    database: ":memory:",
+    configDir: join(root, "solo-models", "config"),
+    solo: { name: "pedro", socket, piFolder },
+    log: () => undefined,
+  });
+
+  const context = await browser.newContext();
+
+  try {
+    const { url } = (await (
+      await fetch("http://localhost/link", { method: "POST", unix: socket })
+    ).json()) as { url: string };
+
+    const tab = await context.newPage();
+    tab.setDefaultTimeout(10_000);
+    await tab.goto(url);
+
+    const offer = tab
+      .getByRole("region", { name: "Finish setting up" })
+      .getByRole("listitem")
+      .filter({ hasText: "Bring your Pi setup" });
+
+    await offer.getByText("2 model providers").waitFor();
+    await offer.getByText("stored encrypted").waitFor();
+    await offer.getByRole("link", { name: "Review" }).click();
+
+    await tab.evaluate(
+      async (body) =>
+        fetch("/api/me/profile-defaults/files/models.json", {
+          method: "PUT",
+          body,
+        }),
+      JSON.stringify({ providers: { mine: provider("sk-mine") } }),
+    );
+
+    const holds = tab.getByRole("list", { name: "What the folder holds" });
+    await holds.getByText("Models · 2 of 2").waitFor();
+    await holds.getByRole("button", { name: "ollama" }).click();
+    await tab.getByRole("button", { name: /^Import 1 item into/ }).click();
+    await tab.getByRole("status").getByText("Imported 1 item").waitFor();
+
+    const saved: unknown = await tab.evaluate(async () =>
+      (await fetch("/api/me/profile-defaults/files/models.json")).json(),
+    );
+
+    expect(saved).toEqual({
+      providers: {
+        mine: provider("$MODEL_KEY_MINE"),
+        proxy: provider("$MODEL_KEY_PROXY"),
+      },
+    });
+
+    const [keys = ""] = (
+      await readdir(join(root, "solo-models", "config"), { recursive: true })
+    ).filter((path) => path.endsWith("model-keys.json"));
+
+    expect(
+      Object.keys(
+        JSON.parse(
+          await readFile(join(root, "solo-models", "config", keys), "utf8"),
+        ) as object,
+      ),
+    ).toEqual(["MODEL_KEY_MINE", "MODEL_KEY_PROXY"]);
   } finally {
     await context.close();
     await own.stop();

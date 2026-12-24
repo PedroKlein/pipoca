@@ -9,6 +9,7 @@ import {
   useLoaded,
   useNow,
   defineWeb,
+  foldersOn,
   ModelField,
   pickerModels,
   RepositoryField,
@@ -659,7 +660,8 @@ function ProjectsPage({
   path,
   team = false,
 }: PageProps & { readonly team?: boolean }): ReactElement {
-  const [open = team ? projectList : "", ...rest] = path.split("/");
+  const [first = "", ...rest] = path.split("/");
+  const open = team && first === "" ? projectList : first;
 
   const go = (to: string): void => {
     location.hash = link(to, team);
@@ -1036,6 +1038,7 @@ function CreateForm({
               label="Repositories"
               selected={repositories}
               recent={recentPlaces(sessions, runsOn?.id)}
+              folders={foldersOn(runsOn)}
               team={team}
               onChange={setRepositories}
             >
@@ -1877,6 +1880,7 @@ function Settings({
             label="Repositories"
             selected={repositories}
             recent={project.repositories}
+            folders={foldersOn(environment)}
             team={project.team}
             onChange={setRepositories}
           >

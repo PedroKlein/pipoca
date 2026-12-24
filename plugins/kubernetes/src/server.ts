@@ -267,7 +267,13 @@ async function reconcile(
 
   for (const pod of all) {
     const environment = environments.find(({ id }) => id === pod.environmentId);
-    const reason = removalReason(pod, now);
+
+    const reason =
+      removalReason(pod, now) ??
+      (!pod.deleting && workspaceChecked(context, pod)
+        ? "its workspace is checked"
+        : undefined);
+
     if (environment === undefined) {
       continue;
     }
@@ -788,6 +794,17 @@ function digestOf(image: string | undefined): string | undefined {
   const digest = image?.slice(image.lastIndexOf("@") + 1);
 
   return digest?.startsWith("sha256:") === true ? digest : undefined;
+}
+
+// The pod of an archived Session has nothing left to do then, and would hold
+// the room of a new one until it is idle long enough.
+function workspaceChecked({ sessions }: Context, pod: RunnerPod): boolean {
+  const removal =
+    pod.sessionId === undefined
+      ? undefined
+      : sessions.get(pod.sessionId)?.workspaceRemoval;
+
+  return removal === "removed" || removal === "kept";
 }
 
 function removalReason(pod: RunnerPod, now: number): string | undefined {

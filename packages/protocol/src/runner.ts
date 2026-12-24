@@ -18,9 +18,12 @@ export const versionHeader = "pipoca-protocol";
 export const askedHeader = "pipoca-asked";
 
 // Runner and Environment names show in logs, container names and paths.
-export const runnerName = Type.String({
-  pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
-});
+export const runnerName = Type.Refine(
+  Type.String(),
+  (name) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name),
+  () =>
+    "takes letters, digits, dots, dashes and underscores, no spaces, up to 64",
+);
 
 // A runner joins the pool of the Environment whose key it holds, under a name
 // of its own, and gets a token for its other calls (ADR 0033).
@@ -126,6 +129,10 @@ const assignment = Type.Object({
   // required too, so a runner from before them doesn't start the Session.
   installedParts: Type.Optional(textMap),
   environment: sessionEnvironment,
+  // The keys sealed out of its Profile's models.json, by variable (ADR 0090),
+  // apart from the Environment's, which its setup script gets. Older servers
+  // leave it out.
+  modelKeys: Type.Optional(textMap),
   // The git hosts the Session's owner connected (ADR 0043). Older servers
   // leave it out.
   gitLogins: Type.Optional(Type.Array(gitLogin)),

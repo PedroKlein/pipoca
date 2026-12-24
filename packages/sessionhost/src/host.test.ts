@@ -1870,6 +1870,123 @@ test("starts a turn with what Pi's queue still holds after Stop when it is sent 
   });
 });
 
+test.each([
+  { ended: "stopped", stops: true },
+  { ended: "died", stops: false },
+])(
+  "queues again what Pi hadn't read when its Session $ended, with images, and nothing it had read",
+  async ({ stops }) => {
+    const { faux, models } = await fauxModels(root);
+    let read = "";
+
+    const data =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+    const untilStopped: FauxResponseFactory = async (_context, options) => {
+      await new Promise<void>((resolve) => {
+        options?.signal?.addEventListener("abort", () => {
+          resolve();
+        });
+      });
+
+      return fauxAssistantMessage([fauxText("")], { stopReason: "aborted" });
+    };
+
+    let release = (): void => undefined;
+
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    faux.setResponses([
+      async () => {
+        await gate;
+
+        return fauxAssistantMessage([fauxText("ok")]);
+      },
+      untilStopped,
+      (context) => {
+        read = JSON.stringify(
+          context.messages.filter(({ role }) => role === "user"),
+        );
+
+        return fauxAssistantMessage([fauxText("ok")]);
+      },
+    ]);
+
+    const start = async () => {
+      const fake = fakeStream();
+
+      const hosted = await hostSession(
+        sessionOptions(root, { models }),
+        fake.stream,
+        () => undefined,
+        noTerminal,
+      );
+
+      const queue = () => fake.events.findLast((e) => e.type === "queue");
+
+      return { fake, hosted, queue };
+    };
+
+    const first = await start();
+
+    first.fake.send({ actor: "user:local", type: "message", text: "first" });
+    await first.fake.waitFor(() => faux.state.callCount === 1);
+
+    for (const text of ["second", "third"]) {
+      first.fake.send({
+        actor: "user:local",
+        type: "message",
+        text,
+        images: [{ mimeType: "image/png", data }],
+        delivery: "followUp",
+      });
+    }
+
+    await first.fake.waitFor(() => first.queue()?.followUp.length === 2);
+    release();
+    await first.fake.waitFor(() => faux.state.callCount === 2);
+
+    if (stops) {
+      await first.hosted.stop();
+    }
+
+    const second = await start();
+
+    await second.fake.waitFor(() => second.queue() !== undefined);
+
+    expect(second.queue()).toEqual({
+      type: "queue",
+      steering: [],
+      followUp: ["third"],
+    });
+
+    second.fake.send({
+      actor: "user:local",
+      type: "unqueue",
+      delivery: "followUp",
+      text: "third",
+      sendNow: true,
+    });
+
+    await second.fake.waitFor(() => read !== "");
+    await second.hosted.stop();
+
+    expect(read.split("second")).toHaveLength(2);
+    expect(read.split("third")).toHaveLength(2);
+    expect(read.split('"type":"image"')).toHaveLength(3);
+
+    const third = await start();
+
+    await third.hosted.stop();
+
+    expect(third.queue()).toBeUndefined();
+
+    await first.hosted.stop();
+  },
+);
+
 test("gives a message taken back its images and the id it was asked with", async () => {
   const { faux, models } = await fauxModels(root);
   let release = (): void => undefined;

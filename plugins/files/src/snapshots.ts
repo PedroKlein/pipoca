@@ -46,6 +46,14 @@ export function snapshots(s: Context): {
   let restoring = Promise.resolve();
   let queued = false;
 
+  const failed =
+    (what: string) =>
+    (error: unknown): undefined => {
+      s.log(what, {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    };
+
   const git = async (
     path: string,
     args: readonly string[],
@@ -147,7 +155,10 @@ export function snapshots(s: Context): {
     names: readonly string[],
   ): Promise<readonly string[]> => {
     await mkdir(s.folder, { recursive: true });
+    await rm(archive, { force: true });
 
+    // Tar packs the rest when it can't read a file, or one changed meanwhile,
+    // such as a log a server goes on writing.
     await tar([
       "-czf",
       archive,
@@ -155,13 +166,7 @@ export function snapshots(s: Context): {
       "-C",
       cwd,
       ...names.map((name) => `./${name}`),
-    ]).catch((error: unknown) => {
-      // GNU tar's code for a file that changed while it was read, such as a
-      // log a server goes on writing.
-      if ((error as { code?: unknown }).code !== 1) {
-        throw error;
-      }
-    });
+    ]).catch(failed("some files beside the repositories not packed"));
 
     return (await tar(["-tzf", archive]))
       .split("\n")
@@ -235,13 +240,18 @@ export function snapshots(s: Context): {
 
     if (loose.length > 0) {
       const archive = join(s.folder, "snapshot.tar.gz");
-      const files = await archiveOf(archive, cwd, loose);
 
-      await keep(
-        looseFiles,
-        archive,
-        files.map((path) => ({ path, change: "new" })),
+      const files = await archiveOf(archive, cwd, loose).catch(
+        failed("files beside the repositories not packed"),
       );
+
+      if (files !== undefined) {
+        await keep(
+          looseFiles,
+          archive,
+          files.map((path) => ({ path, change: "new" })),
+        );
+      }
     }
 
     await s.api.put("session/snapshot", { checkouts: saved, skipped });
@@ -329,14 +339,6 @@ export function snapshots(s: Context): {
       await restored(looseFiles, restoreLoose(cwd));
     }
   };
-
-  const failed =
-    (what: string) =>
-    (error: unknown): void => {
-      s.log(what, {
-        error: error instanceof Error ? error.message : String(error),
-      });
-    };
 
   return {
     save: (cwd, checkouts) => {

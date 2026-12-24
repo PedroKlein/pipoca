@@ -16,10 +16,13 @@ import { NothingListed } from "../settings/profiles/nothing-listed";
 import { StepFooter } from "./footer";
 import {
   chosenFiles,
+  type Existing,
   groups,
   type Picked,
   pickedOf,
   filesToImport,
+  savedProviders,
+  whatComes,
 } from "./profile-import";
 
 type Choice = "team" | "folder" | "git" | "clean";
@@ -113,8 +116,8 @@ export function ProfileStep({
           "folder",
           "Bring my Pi setup",
           own === undefined
-            ? "Pick your ~/.pi/agent folder. Click anything to leave it out. Logins and history stay behind."
-            : "Found in ~/.pi/agent. Click anything to leave it out. Logins and history stay behind.",
+            ? `Pick your ~/.pi/agent folder. Click anything to leave it out. ${whatComes}`
+            : `Found in ~/.pi/agent. Click anything to leave it out. ${whatComes}`,
           <div className="flex flex-col gap-3">
             <FileButton
               className="self-start"
@@ -135,8 +138,8 @@ export function ProfileStep({
               >
                 {picked.items.length === 0 && (
                   <li className="px-4 py-3 text-label text-fg-dim">
-                    This folder holds no instructions, skills, packages or MCP
-                    servers.
+                    This folder holds no instructions, skills, packages, MCP
+                    servers or models.
                   </li>
                 )}
                 {groups.map((group) => {
@@ -185,16 +188,20 @@ export function ProfileStep({
               <>
                 <p className="text-label text-fg-dim">
                   Goes into <span className="font-medium text-fg">{into}</span>,
-                  yours alone, under every Profile of yours. Packages and MCP
-                  servers are added to what's there, never replace it. The
-                  server's shared Default stays as it is.
+                  yours alone, under every Profile of yours. Packages, MCP
+                  servers and models are added to what's there. An MCP server or
+                  model provider with the same name is replaced. The server's
+                  shared Default stays as it is.
                 </p>
                 <Button
                   variant="primary"
                   className="self-start"
                   onClick={() => {
                     run(async () => {
-                      const existing = await request("me.profileDefaults");
+                      const existing = {
+                        ...(await request("me.profileDefaults")),
+                        providers: await providersThere(),
+                      };
 
                       await request("me.profileDefaults.files.upload", {
                         body: {
@@ -308,6 +315,19 @@ export function ProfileStep({
       </p>
     </div>
   );
+}
+
+async function providersThere(): Promise<Existing["providers"]> {
+  const path = "models.json";
+  const files = await request("me.profileDefaults.files");
+
+  if (!files.some((file) => file.path === path)) {
+    return {};
+  }
+
+  const saved = await request("me.profileDefaults.file", { params: { path } });
+
+  return savedProviders(await saved.text());
 }
 
 function holdings({ path, holds }: ListedProfile): string {

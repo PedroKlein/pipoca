@@ -5,7 +5,7 @@
 
 ## Context
 
-A Project is one long-running goal with a coordinator Session and thread Sessions ([concepts.md](../concepts.md#project)). [vision.md](../vision.md#scope) puts Projects in v1. [ADR 0014](0014-concept-map-and-environments.md) places a Project next to Repositories and Environments, as a peer that Sessions point at. [ADR 0015](0015-plugins.md) makes features plugins on a small kernel. Projects is the first one, and Jobs and Workflows will follow the same way.
+A Project is one long-running goal with a coordinator Session and thread Sessions. [vision.md](../vision.md#scope) puts Projects in v1. [ADR 0014](0014-concept-map-and-environments.md) places a Project next to Repositories and Environments, as a peer that Sessions point at. [ADR 0015](0015-plugins.md) makes features plugins on a small kernel. Projects is the first one, and Jobs and Workflows will follow the same way.
 
 Claude Code Projects is the reference ([research](../research.md#claude-projects), [Claude Projects](https://code.claude.com/docs/en/claude-projects)):
 

@@ -354,6 +354,10 @@ function RoutineRow({
             {about.join(" · ")}
           </span>
         )}
+        {/* The table scrolls sideways on a phone, past its state column. */}
+        <span className="mt-1 flex max-w-44 min-w-0 items-center gap-2 sm:hidden">
+          {last()}
+        </span>
       </Cell>
       <Cell>
         {view.error === undefined ? (
@@ -366,7 +370,7 @@ function RoutineRow({
       </Cell>
       <Cell className="whitespace-nowrap">{next()}</Cell>
       <Cell>
-        <span className="flex max-w-36 min-w-0 items-center gap-2">
+        <span className="flex max-w-36 min-w-0 items-center gap-2 max-sm:hidden">
           {last()}
         </span>
         <ErrorText>{failure}</ErrorText>

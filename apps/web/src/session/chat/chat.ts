@@ -201,7 +201,10 @@ function entryItems(entry: Entry): readonly ChatItem[] {
           : [
               message.stopReason === "aborted"
                 ? ({ role: "note", text: "Stopped" } as const)
-                : ({ role: "error", text: message.errorMessage } as const),
+                : ({
+                    role: "error",
+                    text: refusal(message.errorMessage),
+                  } as const),
             ]),
       ];
     case "toolResult":
@@ -696,6 +699,30 @@ export function foldNotices(all: readonly Turn[]): readonly Turn[] {
   flush();
 
   return folded;
+}
+
+// What a model provider said, out of the JSON its answer came in, such as
+// 401 {"error":{"message":"invalid key"}}.
+function refusal(text: string): string {
+  const at = text.indexOf("{");
+
+  if (at === -1) {
+    return text;
+  }
+
+  try {
+    const body = JSON.parse(text.slice(at)) as Record<string, unknown>;
+    const inner = body["error"] ?? body;
+
+    const said =
+      typeof inner === "object" && "message" in inner ? inner.message : inner;
+
+    return typeof said === "string"
+      ? `${text.slice(0, at)}${refusal(said)}`
+      : text;
+  } catch {
+    return text;
+  }
 }
 
 function unanswered(turn: Turn): NoticeTag | undefined {

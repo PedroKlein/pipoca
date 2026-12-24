@@ -94,23 +94,31 @@ export function useLoad<T>(
   load: () => Promise<T>,
   { topics = [], everyMs, enabled = true }: QueryOptions = {},
 ): Query<T> {
-  const latest = useRef(load);
+  const latest = useRef({ key, load });
   const watched = topics.join(" ");
 
+  // Others who read a key may go on using its load once this moves on.
   useEffect(() => {
-    latest.current = load;
+    if (latest.current.key === key) {
+      latest.current.load = load;
+    } else {
+      latest.current = { key, load };
+    }
   });
 
   const subscribe = useCallback(
-    (listener: () => void) =>
-      store.subscribe(
+    (listener: () => void) => {
+      const own = latest.current;
+
+      return store.subscribe(
         key,
         {
-          load: async () => latest.current(),
+          load: async () => own.load(),
           topics: watched === "" ? [] : watched.split(" "),
         },
         listener,
-      ),
+      );
+    },
     [key, watched],
   );
 

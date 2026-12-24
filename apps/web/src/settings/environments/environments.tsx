@@ -202,7 +202,7 @@ function EnvironmentCard({
       </span>
       <AvailabilityBadge environment={environment} />
       <span className="hidden w-32 text-right text-label text-fg-dim sm:block">
-        {running === 0 ? "Idle" : `${plural(running, "Session")} running`}
+        {running === 0 ? "Idle" : `${plural(running, "Session")} open`}
       </span>
       <Icon name="chevron-right" className="size-4 text-fg-dim" />
     </a>
@@ -278,6 +278,10 @@ function NewEnvironment({
         </Select>
       )}
       <Button type="submit">Create</Button>
+      <p className="basis-full text-caption text-fg-dim">
+        Letters, digits, dots, dashes and underscores, no spaces. Any name works
+        once it&apos;s made.
+      </p>
       <ErrorText size="caption">{create.error}</ErrorText>
     </form>
   );

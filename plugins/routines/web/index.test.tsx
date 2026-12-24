@@ -349,7 +349,7 @@ test("the list shows each routine's place, chain, schedule, last run and action,
       (cell) => cell.textContent,
     ),
   ).toEqual([
-    "Triage new issuesacme/shop · feeds 1 routine · acts as pipoca-bot",
+    "Triage new issuesacme/shop · feeds 1 routine · acts as pipoca-botDoneLabelled 9",
     "Every weekday at 08:00 Berlin",
     new Date(view.nextAt).toLocaleString(undefined, {
       weekday: "short",
@@ -361,7 +361,7 @@ test("the list shows each routine's place, chain, schedule, last run and action,
   ]);
 
   expect(rows()[1]?.textContent).toBe(
-    "Deploy smoke testa SessionA signed POST to its webhookon webhookPausedPaused by youResume",
+    "Deploy smoke testa SessionPausedPaused by youA signed POST to its webhookon webhookPausedPaused by youResume",
   );
 
   await act(async () => {
@@ -896,6 +896,17 @@ test("a new group's form saves its title, repositories, budget, on-call lists an
   expect(
     page.querySelector("button[aria-label='Repositories']")?.textContent,
   ).toBe("shop, api");
+
+  // A group holds only repositories, so a folder can't be typed.
+  await typeInto(
+    page.querySelector("input[aria-label='Repositories']"),
+    "/work/shop",
+  );
+
+  expect(
+    page.querySelector("[role='dialog'][aria-label='Repositories']")
+      ?.textContent,
+  ).toContain("Nothing matches.");
 
   await typeInto(field("Daily budget"), "25");
   await typeInto(field("On call"), "triage: Ana, Bo\nnights: Bo");

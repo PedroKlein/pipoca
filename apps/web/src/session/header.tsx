@@ -1,6 +1,6 @@
 import type { Environment, Session } from "@pipoca/protocol";
 import { SessionPanelButton, SessionSection } from "@pipoca/plugins/web";
-import { Badge, Button, cn, Icon } from "@pipoca/ui";
+import { Badge, Button, cn, Icon, StatusDot } from "@pipoca/ui";
 import type { ReactElement, ReactNode } from "react";
 import { describe, sessionBadge, workspaceName } from "../names";
 import type { Feed } from "./feed";
@@ -33,6 +33,7 @@ export function Header({
   readonly menu: ReactNode;
 }): ReactElement {
   const { session } = feed;
+  const badge = session && sessionBadge(session);
 
   // Beside a page with a title of its own, the page keeps the only h1.
   const Heading = primary ? "h1" : "h2";
@@ -59,18 +60,21 @@ export function Header({
       <div className="flex min-w-16 flex-1 items-center gap-2">
         <Heading className="flex min-w-0 items-center gap-2 text-ui font-semibold text-fg-strong">
           {crumb}
-          <span
-            aria-hidden="true"
+          <StatusDot
+            tone={badge?.state}
             className={cn(
-              "size-2 shrink-0 rounded-full",
-              dotClass(feed.session),
+              badge?.state === "working" && "motion-safe:animate-pulse",
             )}
           />
           <span className="truncate">{title}</span>
         </Heading>
         <span
           id={primary ? "status" : undefined}
-          className="shrink-0 text-caption text-fg-dim max-sm:sr-only @max-lg:sr-only"
+          className={cn(
+            "shrink-0 text-caption text-fg-dim max-sm:sr-only @max-lg:sr-only",
+            // The badge beside it says so already.
+            badge?.state === "failed" && "sr-only",
+          )}
         >
           {session && describe(session)}
         </span>
@@ -86,23 +90,6 @@ export function Header({
       {primary && menu}
     </header>
   );
-}
-
-function dotClass(session: Session | undefined): string {
-  const badge = session && sessionBadge(session);
-
-  switch (badge?.state) {
-    case "working":
-      return "bg-working motion-safe:animate-pulse";
-    case "waiting":
-      return "bg-waiting";
-    case "failed":
-      return "bg-failed";
-    case "offline":
-      return "bg-line-strong";
-    case undefined:
-      return session?.archivedAt === null ? "bg-done" : "bg-line-strong";
-  }
 }
 
 // Where the Session runs and who opens it, as the panel's last section.

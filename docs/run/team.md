@@ -34,7 +34,7 @@ The server needs a supervisor that starts it again when it exits with code 75, a
 
 ## Set it up
 
-The first time it starts, the server logs a setup link (`open the setup link to create the first user`). Open it to create your user, who is the first admin; the link works once. Server setup then asks who the server is for, **A team**, and goes through what the server shares ([ADR 0072](../adr/0072-server-setup-and-personal-setup.md)):
+The first time it starts, the server logs a setup link (`open the setup link to create the first user`). Open it to create your user, who is the first admin; the link works once. Server setup then asks who the server is for, **A team**, and the team's name, then goes through what the server shares ([ADR 0072](../adr/0072-server-setup-and-personal-setup.md)):
 
 - **Plugins**: which built-in plugins stay on, and any to add.
 - **Server default Profile**: the base under every Session on the server, with the team's packages, skills and instructions. See [Profiles](../use/profiles.md#layers).
@@ -47,14 +47,14 @@ Then comes your own setup, which everyone does: your code hosts, your models and
 
 ## Add people
 
-- **Invite them** from Settings > People: an invite link for each email address, or one link anyone can join with, each with an expiry.
+- **Invite them** from Settings > People: an invite link for each email address, or one link anyone can join with, each with an expiry. It works while the admin who made it is still an admin with access.
 - **Sign them in with single sign-on** through any OpenID Connect provider, letting in the groups or emails you choose. See [Single sign-on](../admin/single-sign-on.md).
 
 A browser stays signed in for 30 days. Ten wrong passwords for a name from one address lock that name there until 15 minutes after the first of them, and 50 wrong passwords from one address, for any names, lock that address.
 
 ### Turn off someone's access
 
-When someone leaves, open **···** on their row in Settings > People and pick **Turn off access**. They are signed out everywhere, their access tokens are deleted, their machines are let go, their own Sessions stop and their routines pause. They get no more notifications. Everything they made stays, and so does their name on it. Team work they started goes on.
+When someone leaves, open **···** on their row in Settings > People and pick **Turn off access**. They are signed out everywhere, whatever they have open closes, terminals and previews included, their access tokens are deleted, their machines are let go, their own Sessions stop and their routines pause. They get no more notifications. Everything they made stays, and so does their name on it. Team work they started goes on.
 
 **Turn on access** in the same place lets them in again. Their machines can join again with the same key, a Session that was busy goes on where it stopped, and routines wait for their next time. They need new access tokens.
 

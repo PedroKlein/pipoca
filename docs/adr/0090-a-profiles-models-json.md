@@ -19,7 +19,7 @@ Pi reads `models.json` for endpoints it doesn't know, such as Ollama or a compan
 
 ### Keys are sealed and the file keeps a name
 
-- When the file is saved, imported or synced, a key written in it is replaced by a name, such as `$MODEL_KEY_OLLAMA`, and stored encrypted with the server's key ([ADR 0034](0034-providers-and-workspaces.md)). This covers `apiKey` and headers whose name says they are secret, such as `Authorization` or `X-Api-Key`.
+- When the file is saved, imported or synced, a key written in it is replaced by a name, such as `$MODEL_KEY_OLLAMA`, and stored encrypted with the server's key ([ADR 0034](0034-v2-deployment-and-credentials.md)). This covers `apiKey` and headers whose name says they are secret, such as `Authorization` or `X-Api-Key`.
 - The sealed keys are in `model-keys.json` in the Profile's folder on the server. It never shows on the Profile's page or in an export, and no machine gets it.
 - A key that already names a variable (`$NAME`) or runs a command (`!command`) stays as it is.
 - A machine gets the keys only when it starts a Session on the Profile, as variables of that Session, like an Environment's secrets. An Environment that sets a variable of the same name wins, so one Environment can use another key.

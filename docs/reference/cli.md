@@ -122,6 +122,7 @@ PIPOCA_KEY=<Environment key> pipoca agent [options]
 | `--folder <path>`            | A folder Sessions can work in. Repeat it for more.                               | The current folder                                                                      |
 | `--name <name>`              | This machine's name there.                                                       | Its host name                                                                           |
 | `--capacity <n>`             | How many Sessions run here at once.                                              |                                                                                         |
+| `--reach <host[:port]>`      | A private host the server may reach through this machine. Repeat it for more.    |                                                                                         |
 | `--exit-when-idle <seconds>` | Stop after this long with no Session.                                            |                                                                                         |
 | `--data-dir <path>`          | Where Sessions are kept.                                                         | `~/.pipoca/agent` for this machine's own server, `~/.pipoca/servers/<host>` for another |
 | `--extension <path>`         | A Pi extension every Session loads. Repeat it for more.                          |                                                                                         |

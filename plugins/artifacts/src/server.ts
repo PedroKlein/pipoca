@@ -182,6 +182,13 @@ export const server = defineServer(artifacts, (context) => {
       )
       .filter(({ user_id }) => sees(artifact, user_id));
 
+  // Whoever is already on it can be named even once their access is off.
+  const personNamed = (
+    name: string,
+    already: readonly string[],
+  ): string | undefined =>
+    already.find((id) => nameOf(id) === name) ?? people.byName(name)?.id;
+
   // Resolving the thread that asked Pi leaves the record a version
   // decided: the text as it is, unless Pi saved one. Pi resolving it
   // first may still publish the decision's save next.
@@ -757,14 +764,16 @@ export const server = defineServer(artifacts, (context) => {
         throw new NotFound(`no artifact ${params.id}`);
       }
 
-      const named = body.shares.map(({ name, role }) => {
-        const person = people.byName(name);
+      const already = shares(artifact.id).map(({ userId }) => userId);
 
-        if (person === undefined) {
+      const named = body.shares.map(({ name, role }) => {
+        const id = personNamed(name, already);
+
+        if (id === undefined) {
           throw new BadRequest(`no one is called ${name}`);
         }
 
-        return { id: person.id, role };
+        return { id, role };
       });
 
       store.transaction(() => {
@@ -1043,14 +1052,16 @@ export const server = defineServer(artifacts, (context) => {
     async ({ caller, params, body }) => {
       const artifact = steered(params.id, caller);
 
-      const named = body.reviewers.map((name) => {
-        const person = people.byName(name);
+      const already = reviewersOf(artifact).map(({ user_id }) => user_id);
 
-        if (person === undefined || !sees(artifact, person.id)) {
+      const named = body.reviewers.map((name) => {
+        const id = personNamed(name, already);
+
+        if (id === undefined || !sees(artifact, id)) {
           throw new BadRequest(`${name} can't see this artifact`);
         }
 
-        return person.id;
+        return id;
       });
 
       const doc = await docOf(artifact, caller.person.id);

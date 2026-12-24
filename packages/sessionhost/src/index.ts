@@ -9,6 +9,7 @@ export {
 } from "./host";
 export type { PreviewExchange } from "./pages";
 export { type ListedModels, modelLister, type SessionOptions } from "./session";
+export { runInstall } from "./install";
 export {
   installDependencies,
   installPackage,

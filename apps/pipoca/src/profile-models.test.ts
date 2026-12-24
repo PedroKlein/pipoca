@@ -148,7 +148,7 @@ test("keeps a key written in models.json sealed, and gives it only to a Session'
 
   expect(await everythingIn(join(root, "config"))).not.toContain("secret");
 
-  expect((await started(folder))?.environment.variables).toEqual({
+  expect((await started(folder))?.modelKeys).toEqual({
     MODEL_KEY_PROXY: "sk-secret",
     MODEL_KEY_PROXY_X_API_KEY: "hdr-secret",
   });
@@ -158,7 +158,7 @@ test("saving models.json again keeps its keys, replaces one that is written anew
   const folder = await profile("Work");
 
   const variables = async (): Promise<unknown> =>
-    (await started(folder))?.environment.variables;
+    (await started(folder))?.modelKeys;
 
   await put(folder, modelsJson({ apiKey: "one" }));
   const { providers } = await saved(folder);
@@ -193,7 +193,7 @@ test("leaves keys that name a variable or run a command as they are", async () =
   await put(folder, text);
 
   expect(JSON.stringify(await saved(folder))).toBe(text);
-  expect((await started(folder))?.environment.variables).toEqual({});
+  expect((await started(folder))?.modelKeys).toEqual({});
 });
 
 test("refuses a models.json it can't read, since it may hold a key", async () => {
@@ -204,7 +204,7 @@ test("refuses a models.json it can't read, since it may hold a key", async () =>
   expect(await response.text()).toContain("models.json isn't valid JSON");
 });
 
-test("adds up models.json and its keys across layers, and an Environment's own variable wins", async () => {
+test("adds up models.json and its keys across layers", async () => {
   const under = await profile("Under");
   const over = await profile("Over", "under");
 
@@ -217,24 +217,11 @@ test("adds up models.json and its keys across layers, and an Environment's own v
   await put(under, modelsJson({ apiKey: "under" }, "under"));
   await put(over, modelsJson({ apiKey: "over", baseUrl: "http://over/v1" }));
 
-  await poll();
-
-  const [environment] = await json<Environment[]>(
-    server.api("/api/environments"),
-  );
-
-  await json(
-    server.api(`/api/environments/${environment?.id ?? ""}`, {
-      method: "PATCH",
-      body: { secrets: { MODEL_KEY_MINE: "for this machine" } },
-    }),
-  );
-
   const start = await started(over);
 
-  expect(start?.environment.variables).toEqual({
+  expect(start?.modelKeys).toEqual({
     MODEL_KEY_BASE: "base",
-    MODEL_KEY_MINE: "for this machine",
+    MODEL_KEY_MINE: "mine",
     MODEL_KEY_UNDER: "under",
     MODEL_KEY_PROXY: "over",
   });
@@ -272,9 +259,27 @@ test("a copy of a Profile keeps its keys", async () => {
     server.api("/api/profiles", { body: { from: "work" } }),
   );
 
-  expect(
-    (await started(`/api/profiles/${copy.id}`))?.environment.variables,
-  ).toEqual({ MODEL_KEY_PROXY: "one" });
+  expect((await started(`/api/profiles/${copy.id}`))?.modelKeys).toEqual({
+    MODEL_KEY_PROXY: "one",
+  });
+});
+
+test("a copy of a Profile keeps a key written into its folder by hand", async () => {
+  const folder = await profile("Work");
+  await put(folder, modelsJson({ apiKey: "one" }));
+
+  await writeFile(
+    join(root, "config", "profiles", "work", "models.json"),
+    modelsJson({ apiKey: "two" }),
+  );
+
+  const copy = await json<Profile>(
+    server.api("/api/profiles", { body: { from: "work" } }),
+  );
+
+  expect((await started(`/api/profiles/${copy.id}`))?.modelKeys).toEqual({
+    MODEL_KEY_PROXY: "two",
+  });
 });
 
 test("a Session answers with a model of its Profile's models.json, next to the machine's own", async () => {
@@ -359,6 +364,11 @@ test("a Session answers with a model of its Profile's models.json, next to the m
     expect(
       await readFile(join(machine, "profiles", "work", "models.json"), "utf8"),
     ).toContain("$MODEL_KEY_PROXY");
+
+    const merged = join(machine, "profiles", "work", ".pipoca-models.json");
+
+    expect(await readFile(merged, "utf8")).toContain("here");
+    expect((await stat(merged)).mode & 0o777).toBe(0o600);
 
     await json(
       server.api(`/api/sessions/${session.id}`, {

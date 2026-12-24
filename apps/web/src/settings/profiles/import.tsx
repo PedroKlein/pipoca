@@ -13,6 +13,7 @@ import { type ReactElement, useState } from "react";
 import { request } from "../../data/client";
 import { useAction } from "../../data/hooks";
 import { href, navigate } from "../../router";
+import { whatComes } from "../../setup/profile-import";
 import { profileFolder, upload } from "./folder";
 import { NothingListed } from "./nothing-listed";
 
@@ -71,7 +72,7 @@ export function Import(): ReactElement {
               From a folder
             </span>
             <span className="text-caption text-fg-dim">
-              Such as your ~/.pi/agent. Logins and Session history stay behind.
+              Such as your ~/.pi/agent. {whatComes}
             </span>
           </div>
           <FileButton

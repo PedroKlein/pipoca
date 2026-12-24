@@ -26,7 +26,7 @@ Two more ideas fit later work: how LearnHarness delivers a background job's resu
 ### Plugins import only the SDK
 
 - Lint lets code under `plugins/` import only `@pi-cloud/plugins`, `@pi-cloud/plugins/web`, `@pi-cloud/protocol` and `@pi-cloud/ui` from Pi Cloud's packages, and no relative path that leaves its own plugin's folder.
-- This keeps the built-in plugins honest examples of what a third-party plugin can do ([docs/plugins.md](../plugins.md)).
+- This keeps the built-in plugins honest examples of what a third-party plugin can do ([Build plugins](../build-plugins/overview.md)).
 
 ### Change events instead of polling
 

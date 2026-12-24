@@ -125,6 +125,7 @@ function known({ url }: Asked): unknown {
       {
         id: "env-faraday",
         name: "faraday",
+        folders: ["/work/shop"],
         reaches: [],
         models: [{ provider: "faux", id: "faux-deep", name: "Faux deep" }],
         hiddenModels: [],
@@ -136,13 +137,16 @@ function known({ url }: Asked): unknown {
   return undefined;
 }
 
-function page(answers: (asked: Asked) => unknown = () => undefined) {
+function page(
+  answers: (asked: Asked) => unknown = () => undefined,
+  path = "new",
+) {
   const asked: Asked[] = [];
 
   const shown = renderPart(
     { ...web, slots },
     "page",
-    { path: "new" },
+    { path },
     {
       repositories: [
         {
@@ -174,6 +178,45 @@ function page(answers: (asked: Asked) => unknown = () => undefined) {
   );
 
   return { shown, asked };
+}
+
+// The form of a saved routine, opened from its page.
+async function editing(
+  routine: object,
+  answers: (asked: Asked) => unknown = () => undefined,
+) {
+  const opened = page(
+    (each) =>
+      answers(each) ??
+      (each.url.endsWith("/routines/fix")
+        ? {
+            name: "fix",
+            title: "Fix",
+            paused: null,
+            pausedUntil: null,
+            nextAt: null,
+            lastRun: null,
+            file: "{}",
+            routine,
+            runs: [],
+            spentToday: 0,
+            createdBy: null,
+            changedBy: null,
+            history: [],
+            fedBy: [],
+            feeds: [],
+          }
+        : undefined),
+    "fix",
+  );
+
+  await click(
+    opened.shown,
+    "Edit",
+    () => opened.shown.querySelector("[aria-label='Edit routine']") !== null,
+  );
+
+  return opened;
 }
 
 const typeInto = async (
@@ -585,6 +628,24 @@ test("only a routine an event starts can work in the event's repository", async 
   ).toBe("event-repository");
 });
 
+test("a routine that clones can pick a folder of its Environment", async () => {
+  const { shown } = page();
+
+  await click(
+    shown,
+    "Pick step by step",
+    () => shown.querySelector("[role='radiogroup']") !== null,
+  );
+
+  await click(shown, "Next: what it does");
+  await click(shown, "Repository");
+  await click(shown, "Folders on faraday");
+
+  expect(
+    shown.querySelector("[role='option'][aria-label='shop']")?.textContent,
+  ).toBe("shop/work/shop");
+});
+
 test("an event is picked as chips whose menus hold what it has, and Only if opens the whole trigger with its recent events", async () => {
   const { shown, asked } = page(({ method }) =>
     method === "PUT" ? {} : undefined,
@@ -726,4 +787,151 @@ test("an event is picked as chips whose menus hold what it has, and Only if open
       ],
     },
   });
+});
+
+test("an action a routine allows by its short name is shown and changed under that name", async () => {
+  const { shown, asked } = await editing(
+    { ...drafted, actions: { comment: 3 } },
+    ({ url }) =>
+      url.endsWith("/actions")
+        ? [
+            { type: "git-hosts.comment", title: "Comment" },
+            { type: "git-hosts.label", title: "Label" },
+          ]
+        : undefined,
+  );
+
+  const most = () =>
+    shown.querySelector<HTMLInputElement>(
+      "input[aria-label='Most Comment a run']",
+    );
+
+  await settled(() => most() !== null);
+  expect(most()?.value).toBe("3");
+
+  await act(async () => {
+    most()
+      ?.closest("li")
+      ?.querySelector<HTMLInputElement>("input[type='checkbox']")
+      ?.click();
+
+    await Promise.resolve();
+  });
+
+  await typeInto(
+    shown.querySelector("input[aria-label='Most Label a run']"),
+    "2",
+  );
+
+  await click(shown, "Save", () =>
+    asked.some(({ method }) => method === "PUT"),
+  );
+
+  expect(asked.find(({ method }) => method === "PUT")?.body).toEqual({
+    ...drafted,
+    actions: {
+      comment: { max: 3, approve: true },
+      "git-hosts.label": 2,
+    },
+  });
+});
+
+test("a title is typed in the JSON while the routine is edited as JSON", async () => {
+  const { shown } = await editing(drafted);
+
+  const title = () => shown.querySelector("input[aria-label='Title']");
+
+  expect(title()).not.toBeNull();
+  await click(shown, "Edit as JSON");
+  expect(title()).toBeNull();
+  await click(shown, "Edit as a sentence");
+  expect(title()).not.toBeNull();
+});
+
+test("a second field and a part of a dollar are typed key by key", async () => {
+  const { shown, asked } = await editing(drafted);
+
+  const type = async (label: string, texts: readonly string[]) => {
+    const field = shown.querySelector<HTMLInputElement>(
+      `input[aria-label='${label}']`,
+    );
+
+    for (const text of texts) {
+      await typeInto(field, text);
+      expect(field?.value).toBe(text);
+    }
+  };
+
+  await type("Same work", ["repository", "repository,", "repository, number"]);
+  await type("Daily spend", ["0", "0.", "0.5"]);
+
+  await click(shown, "Save", () =>
+    asked.some(({ method }) => method === "PUT"),
+  );
+
+  expect(asked.find(({ method }) => method === "PUT")?.body).toEqual({
+    ...drafted,
+    sameWork: { key: ["repository", "number"] },
+    limits: { dailySpend: 0.5 },
+  });
+});
+
+test("a routine's own trigger and workspace are named, also the kinds only JSON makes", async () => {
+  const { shown } = await editing({
+    ...drafted,
+    when: [{ kind: "watch", url: "https://acme.test/feed", every: "1h" }],
+    do: {
+      ...drafted.do,
+      workspace: { kind: "worktree", path: "/work/shop" },
+    },
+  });
+
+  const chosen = (label: string) =>
+    shown.querySelector<HTMLSelectElement>(`select[aria-label='${label}']`)
+      ?.selectedOptions[0]?.textContent;
+
+  await click(shown, "Change trigger: https://acme.test/feed changes");
+  expect(chosen("When it runs")).toBe("When an address changes");
+  await click(shown, "Change workspace: /work/shop");
+  expect(chosen("Works in")).toBe("A worktree of a folder");
+});
+
+test("a new routine's sentence is empty again once the routine is saved", async () => {
+  const describe = (shown: HTMLElement) =>
+    shown.querySelector<HTMLTextAreaElement>(
+      "textarea[aria-label='Describe the routine']",
+    );
+
+  const { shown } = page(({ method, url }) => {
+    if (method === "PUT") {
+      return {};
+    }
+
+    return url.includes("/drafts")
+      ? {
+          id: "d1",
+          sentence: "Docs",
+          state: "ready",
+          sessionId: "s1",
+          name: "docs",
+          routine: drafted,
+        }
+      : undefined;
+  });
+
+  await typeInto(describe(shown), "Docs");
+
+  await click(
+    shown,
+    "Draft it",
+    () => shown.querySelector("[aria-label='Draft']") !== null,
+  );
+
+  expect(describe(shown)?.value).toBe("Docs");
+
+  await settled(() => draftOf(shown).textContent.includes("Save and test"));
+  location.hash = "";
+  await click(draftOf(shown), "Save and test", () => location.hash !== "");
+
+  expect(describe(page().shown)?.value).toBe("");
 });

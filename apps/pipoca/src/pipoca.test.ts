@@ -170,12 +170,14 @@ async function environmentOf(provider: string): Promise<string> {
 async function createSession(
   provider: string,
   workspace: CreateSession["workspace"] = { kind: "folder", path: root },
+  profile?: string,
 ): Promise<Session> {
   return (await (
     await server.api("/api/sessions", {
       body: {
         environment: await environmentOf(provider),
         workspace,
+        ...(profile !== undefined && { profile }),
       },
     })
   ).json()) as Session;
@@ -1688,6 +1690,51 @@ test("runs the Environment's setup script once and gives its Sessions its variab
   });
 
   expect(JSON.stringify(environment)).not.toContain("s3cret");
+});
+
+test("runs the setup script once for every Profile, without their keys, which an Environment's own variable wins over", async () => {
+  const setupLog = join(root, "setup.log");
+
+  await updateEnvironment("laptop", {
+    setupScript: 'env > "$SETUP_LOG.$$"',
+    variables: { SETUP_LOG: setupLog, MODEL_KEY_OTHER: "own" },
+  });
+
+  for (const name of ["one", "two"]) {
+    await server.api("/api/profiles", { body: { name } });
+
+    await server.api(`/api/profiles/${name}/files/models.json`, {
+      method: "PUT",
+      body: {
+        providers: {
+          proxy: { apiKey: `s3cret ${name}` },
+          other: { apiKey: "s3cret" },
+        },
+      },
+    });
+
+    const session = await createSession("laptop", undefined, name);
+    await follow(session.id, status("idle"));
+
+    const terminal = await openTerminal(session.id);
+
+    terminal.socket.send(
+      encoder.encode("echo keys=$MODEL_KEY_PROXY,$MODEL_KEY_OTHER.\n"),
+    );
+
+    const keys = `keys=s3cret ${name},own.`;
+    expect(await terminal.output(keys)).toContain(keys);
+  }
+
+  const runs = (await readdir(root)).filter((file) =>
+    file.startsWith("setup.log."),
+  );
+
+  expect(runs).toHaveLength(1);
+
+  expect(await readFile(join(root, runs[0] ?? ""), "utf8")).not.toContain(
+    "s3cret",
+  );
 });
 
 test("marks a session failed with the output of its failed setup script", async () => {
@@ -4294,7 +4341,7 @@ test("runs each session in its own process and reloads it when the process dies"
   }
 }, 30_000);
 
-test("records a tool cut off by its host going down as interrupted, not by its exit code", async () => {
+test("records a tool cut off by its host going down as interrupted, not by its exit code, and keeps what was queued", async () => {
   const pidFile = join(root, "tool.pid");
   const model = fakeModelServer("done", `echo $$ > ${pidFile}; exec sleep 30`);
   const stopAgent = await startProcessAgent(model);
@@ -4328,6 +4375,20 @@ test("records a tool cut off by its host going down as interrupted, not by its e
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
 
+    const queued = (events: readonly SessionEvent[]) =>
+      events.some(
+        (e) =>
+          e.type === "live" &&
+          e.event.type === "queue" &&
+          e.event.followUp.includes("then this"),
+      );
+
+    await server.api(`/api/sessions/${session.id}/commands`, {
+      body: { type: "message", text: "then this", delivery: "followUp" },
+    });
+
+    await follow(session.id, queued);
+
     // systemd's KillMode=mixed and a pod's stop send SIGTERM only to the
     // main process, which stops its agent.
     const [sessionPid] = sessionPids(session.id);
@@ -4338,8 +4399,13 @@ test("records a tool cut off by its host going down as interrupted, not by its e
 
     await startProcessAgent(model);
 
-    const events = await follow(session.id, (seen) =>
-      seen.some((e) => e.type === "entry" && e.entry.includes('"toolResult"')),
+    const events = await follow(
+      session.id,
+      (seen) =>
+        queued(seen) &&
+        seen.some(
+          (e) => e.type === "entry" && e.entry.includes('"toolResult"'),
+        ),
     );
 
     const results = events.filter(

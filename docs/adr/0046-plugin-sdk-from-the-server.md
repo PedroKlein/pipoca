@@ -5,7 +5,7 @@
 
 ## Context
 
-Built-in plugins import `@pipoca/plugins` for their errors (`HttpError`, `BadRequest`, `NotFound`), body checks (`readJson`, `fieldsOf`) and admin check (`requireAdmin`). The package is a private workspace package, so an installed plugin couldn't import it: its server and Session parts are bundled from the plugin's own folder, and the package isn't on npm. [docs/plugins.md](../plugins.md) told outside authors to import only types, so they wrote their own errors and admin checks. Copying the error classes into a plugin didn't work either, since the server answers a thrown error with its status only when it is `instanceof` its own `HttpError`.
+Built-in plugins import `@pipoca/plugins` for their errors (`HttpError`, `BadRequest`, `NotFound`), body checks (`readJson`, `fieldsOf`) and admin check (`requireAdmin`). The package is a private workspace package, so an installed plugin couldn't import it: its server and Session parts are bundled from the plugin's own folder, and the package isn't on npm. `docs/plugins.md` told outside authors to import only types, so they wrote their own errors and admin checks. Copying the error classes into a plugin didn't work either, since the server answers a thrown error with its status only when it is `instanceof` its own `HttpError`.
 
 Web parts already avoid this. They get React, `@pipoca/ui` and `@pipoca/plugins/web` from the page they run in, through a global the shell sets ([ADR 0022](0022-plugin-model-v2.md#installing-third-party-plugins)).
 
