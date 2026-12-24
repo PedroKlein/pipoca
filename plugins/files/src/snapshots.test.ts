@@ -202,6 +202,47 @@ test("a new pod gets back what lay beside the repositories, with one Pi cloned i
   );
 });
 
+test("what can be saved is kept when files beside the repositories can't be packed", async () => {
+  const { t, host, pod } = await setUp();
+  const { cwd, part, start } = await pod({ beside: true });
+  const path = process.env["PATH"] ?? "";
+  const tar = execFileSync("which", ["tar"], { encoding: "utf8" }).trim();
+
+  const saved = async (script: string) => {
+    const bin = await mkdtemp(join(tmpdir(), "bin-"));
+
+    await writeFile(join(bin, "tar"), `#!/bin/sh\n${script}\n`, {
+      mode: 0o755,
+    });
+
+    process.env["PATH"] = `${bin}:${path}`;
+
+    try {
+      await part.event("agent_settled");
+      await part.event("session_shutdown");
+    } finally {
+      process.env["PATH"] = path;
+    }
+
+    const { snapshots } = await t.as("ana").get<{
+      snapshots: { checkout: string }[];
+    }>(`sessions/${host.id}/snapshots`);
+
+    return snapshots.map(({ checkout }) => checkout);
+  };
+
+  await start();
+  await writeFile(join(cwd, "app", "new.txt"), "new\n");
+  await writeFile(join(cwd, "notes.txt"), "notes\n");
+
+  // GNU tar packs the rest and exits with 2 when it can't read a file.
+  expect(
+    await saved(`${tar} "$@" || exit\n[ "$1" != -czf ] || exit 2`),
+  ).toEqual(["*", "app"]);
+
+  expect(await saved("exit 2")).toEqual(["app"]);
+});
+
 test("a checkout with nothing unfinished leaves no snapshot", async () => {
   const { t, host, pod } = await setUp();
   const first = await pod();
