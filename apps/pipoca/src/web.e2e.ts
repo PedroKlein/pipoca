@@ -2014,6 +2014,40 @@ test("makes an Environment and shows its key once", async () => {
     .waitFor();
 });
 
+test("the server setup's packages and instructions keep what was typed when a save fails", async () => {
+  await page.route("**/api/settings/base-profile", async (route) =>
+    route.request().method() === "GET"
+      ? route.continue()
+      : route.fulfill({
+          status: 500,
+          json: { error: "internal", message: "The disk is gone." },
+        }),
+  );
+
+  await page.goto(
+    new URL("/#get-started/server:default-profile", server.url).href,
+  );
+
+  const failed = page.getByText("The disk is gone.");
+  const source = page.getByRole("textbox", { name: "Add a package" });
+  await source.fill("npm:one");
+  await page.getByRole("button", { name: "Add", exact: true }).first().click();
+  await failed.waitFor();
+  expect(await source.inputValue()).toBe("npm:one");
+
+  await page.getByRole("button", { name: "Write" }).click();
+  const instructions = page.getByLabel("Team instructions");
+  await instructions.fill("Be brief.");
+  const refused = page.waitForResponse((answer) => answer.status() === 500);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await refused;
+  await failed.waitFor();
+  expect(await instructions.inputValue()).toBe("Be brief.");
+
+  await page.unroute("**/api/settings/base-profile");
+  await page.goto(server.url.href);
+});
+
 test("finds a plugin by a word of its name or description", async () => {
   await page.goto(server.url.href);
   await openSettings("Plugins");
