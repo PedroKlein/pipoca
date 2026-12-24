@@ -214,17 +214,17 @@ export function ProfileStep({
           "A repository with a pipoca.json at its root that says where its Pi config is.",
           <div>
             <ImportSetup
-              onImported={async ([first]) => {
-                if (first === undefined) {
-                  return;
+              onImported={([first]) => {
+                if (first !== undefined) {
+                  run(async () => {
+                    await request("profiles.update", {
+                      params: { id: first.id },
+                      body: { isDefault: true },
+                    });
+
+                    return `Made ${first.name} your default Profile.`;
+                  });
                 }
-
-                await request("profiles.update", {
-                  params: { id: first.id },
-                  body: { isDefault: true },
-                });
-
-                setDone(`Made ${first.name} your default Profile.`);
               }}
             />
           </div>,

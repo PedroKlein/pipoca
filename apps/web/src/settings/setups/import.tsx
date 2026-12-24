@@ -33,7 +33,7 @@ import { type ReactElement, useState } from "react";
 import { request } from "../../data/client";
 import { useAction } from "../../data/hooks";
 import { href, navigate, scopedHref } from "../../router";
-import { Answer } from "../../session/chat/markdown";
+import { renderMarkdown } from "../../session/chat/render-markdown";
 import { holds } from "../../setup/pi-setup";
 import { pickedOf } from "../../setup/profile-import";
 import { NothingListed } from "../profiles/nothing-listed";
@@ -94,27 +94,32 @@ export function ImportSetup({
 }: {
   readonly team?: boolean;
   // The Profiles made, with the picked ones first.
-  readonly onImported: (made: readonly Profile[]) => Promise<void> | void;
+  readonly onImported: (made: readonly Profile[]) => void;
 }): ReactElement {
   const [looked, setLooked] = useState<Looked>();
 
-  const look = useAction(async (url: string, name: string) => {
+  const look = useAction(async (from: string | File) => {
     setLooked(undefined);
+
+    const url =
+      typeof from === "string"
+        ? from
+        : (
+            await request("setups.uploads.create", {
+              headers: { "content-type": "application/gzip" },
+              body: from,
+            })
+          ).url;
+
     const setup = await request("setups.read", { query: { url } });
 
-    setLooked({ url, name, setup, summaries: await summariesOf(setup) });
-  });
-
-  const open = useAction(async (file: File) => {
-    const { url } = await request("setups.uploads.create", {
-      headers: { "content-type": "application/gzip" },
-      body: file,
+    setLooked({
+      url,
+      name: typeof from === "string" ? repositoryName(url) : from.name,
+      setup,
+      summaries: await summariesOf(setup),
     });
-
-    await look.run(url, file.name);
   });
-
-  const pending = look.pending || open.pending;
 
   return (
     <>
@@ -123,9 +128,8 @@ export function ImportSetup({
         onSubmit={(event) => {
           event.preventDefault();
           const given = new FormData(event.currentTarget).get("url");
-          const url = typeof given === "string" ? given.trim() : "";
 
-          void look.run(url, repositoryName(url));
+          void look.run(typeof given === "string" ? given.trim() : "");
         }}
         className="flex flex-col gap-1.5"
       >
@@ -144,15 +148,15 @@ export function ImportSetup({
             aria-describedby="setup-repository-hint"
             className="min-w-60 flex-1"
           />
-          <Button type="submit" disabled={pending}>
-            {pending ? "Looking…" : "Look inside"}
+          <Button type="submit" disabled={look.pending}>
+            {look.pending ? "Looking…" : "Look inside"}
           </Button>
           <FileButton
             accept=".gz,.tgz,application/gzip"
-            disabled={pending}
+            disabled={look.pending}
             onFiles={([file]) => {
               if (file) {
-                void open.run(file);
+                void look.run(file);
               }
             }}
           >
@@ -170,14 +174,17 @@ export function ImportSetup({
           </a>
           .
         </span>
-        <ErrorText size="caption">{open.error ?? look.error}</ErrorText>
+        <ErrorText size="caption">{look.error}</ErrorText>
       </form>
       {looked && (
         <Review
           key={`${looked.url} ${looked.setup.commit}`}
           looked={looked}
           team={team}
-          onImported={onImported}
+          onImported={(made) => {
+            setLooked(undefined);
+            onImported(made);
+          }}
           onCancel={() => {
             setLooked(undefined);
           }}
@@ -195,7 +202,7 @@ function Review({
 }: {
   readonly looked: Looked;
   readonly team: boolean;
-  readonly onImported: (made: readonly Profile[]) => Promise<void> | void;
+  readonly onImported: (made: readonly Profile[]) => void;
   readonly onCancel: () => void;
 }): ReactElement {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -211,7 +218,7 @@ function Review({
   const intro = introOf(readme ?? "");
 
   const bring = useAction(async () => {
-    await onImported(
+    onImported(
       await request("setups.import", {
         body: { url, commit, profiles: [...picked], team, versions },
       }),
@@ -349,7 +356,13 @@ function Review({
       >
         <DialogBody>
           {reading?.markdown !== undefined && (
-            <Answer text={reading.markdown} />
+            <div
+              className="prose"
+              // Markdown output escapes raw HTML and unsafe links.
+              dangerouslySetInnerHTML={{
+                __html: renderMarkdown(reading.markdown),
+              }}
+            />
           )}
           {reading?.files && <Files files={reading.files} />}
         </DialogBody>
@@ -359,7 +372,7 @@ function Review({
 }
 
 function ProfileRow({
-  profile: { name, runs },
+  profile: { name, runs, problem },
   summary,
   under,
   picked,
@@ -378,11 +391,12 @@ function ProfileRow({
       title={
         <Checkbox
           checked={picked}
+          disabled={problem !== null}
           onChange={onPick}
           label={
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
               {name}
-              {runs.length > 0 && (
+              {runs.some(({ kind }) => kind !== "unseen") && (
                 <Badge state="waiting">Runs code in Sessions</Badge>
               )}
             </span>
@@ -391,7 +405,7 @@ function ProfileRow({
       }
       description={
         <span className="block pl-6.5">
-          {summary}
+          {problem === null ? summary : `Can’t be imported: ${problem}`}
           {under && `. Builds on ${under.name}, which comes with it`}
         </span>
       }
@@ -435,7 +449,7 @@ function WhatRuns({
         <Rows label="What would run">
           {rows.map(({ profile, run }) => (
             <RunRow
-              key={`${profile.path} ${run.path} ${run.what ?? ""}`}
+              key={[profile.path, run.path, run.name, run.what].join(" ")}
               run={run}
               profile={profile.name}
               exact={
@@ -555,7 +569,7 @@ function Files({
 const npm = "https://www.npmjs.com/package/";
 
 function shownRun(
-  { kind, path, what = "", unpinned }: RunsCode,
+  { kind, path, name = "", what = "", unpinned }: RunsCode,
   profile: string,
   exact: string | undefined,
 ): {
@@ -574,7 +588,7 @@ function shownRun(
         description:
           from === "folder"
             ? `Package from a folder, in ${profile}`
-            : `Package from ${from}, in ${profile}`,
+            : `Package from ${from}, in ${profile}${hasExactVersion(source) ? "" : ". Import keeps the version that installs now"}`,
         page:
           from === "npm"
             ? `${npm}${unversioned.slice("npm:".length)}`
@@ -583,16 +597,12 @@ function shownRun(
     }
 
     case "server": {
-      const at = what.indexOf(": ");
-
       return {
-        title: `${what.slice(0, at)}${exact === undefined ? "" : ` ${packageVersion(exact).version ?? ""}`}`,
+        title: `${name}${exact === undefined ? "" : ` ${packageVersion(exact).version ?? ""}`}`,
         description: (
           <>
             MCP server in {profile}. Runs{" "}
-            <code className="font-mono text-mono-sm break-words">
-              {what.slice(at + 2)}
-            </code>
+            <code className="font-mono text-mono-sm break-words">{what}</code>
             {unpinned !== undefined &&
               exact === undefined &&
               ", which fetches the newest version each time"}
@@ -612,9 +622,17 @@ function shownRun(
         ),
       };
     case "extension":
-      return { title: path, description: `Extension in ${profile}` };
+      return {
+        title: what === "" ? path : what,
+        description: `Extension in ${profile}`,
+      };
     case "script":
       return { title: path, description: `Script in ${profile}` };
+    case "unseen":
+      return {
+        title: path,
+        description: `A file in ${profile} that Pipoca can’t show, such as an image`,
+      };
   }
 }
 

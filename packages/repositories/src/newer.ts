@@ -77,9 +77,35 @@ export function changedFiles(
 
 const maxText = 200_000;
 
+// Characters that take no space or turn text around, so what a person reads
+// isn't what Pi reads.
+const invisible =
+  /[\0\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u{E0000}-\u{E007F}]/gu;
+
 // A file as a page shows it before someone takes it.
 export function shownText(content: Buffer): string {
-  return content.length > maxText || content.includes(0)
-    ? `Not shown: ${String(content.length)} bytes, SHA-256 ${filesHash(new Map([["", content]]))}`
-    : content.toString("utf8");
+  return (
+    readable(content) ??
+    `Not shown: ${String(content.length)} bytes, SHA-256 ${filesHash(new Map([["", content]]))}`
+  );
+}
+
+// The text of a file with what is invisible spelled out, or undefined for one
+// that isn't text or is too long to read.
+export function readable(content: Buffer): string | undefined {
+  if (content.length > maxText) {
+    return undefined;
+  }
+
+  try {
+    return new TextDecoder("utf-8", { fatal: true })
+      .decode(content)
+      .replace(
+        invisible,
+        (char) =>
+          `[U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}]`,
+      );
+  } catch {
+    return undefined;
+  }
 }

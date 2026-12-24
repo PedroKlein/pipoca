@@ -93,7 +93,7 @@ A repository can share Profiles with a `pipoca.json` at its root that lists them
 }
 ```
 
-Open it in Settings, **Import**, by its https or ssh URL, or choose a `.tar.gz` of it that you downloaded. Looking inside runs nothing. You see the README, every file of each Profile, and what in the ones you pick would run in your Sessions: packages, extensions, scripts, MCP servers and commands. A package or MCP server without an exact version is marked, and **Set a version** keeps it at the one that installs now. Each Profile you import becomes one of yours to edit. Admins import for the team in Team setup, **Import**.
+Open it in Settings, **Import**, by its https or ssh URL, or choose a `.tar.gz` of it that you downloaded. Looking inside runs nothing. You see the README, every file of each Profile, and what in the ones you pick would run in your Sessions: packages, extensions, scripts, MCP servers and commands. A package or MCP server without an exact version is marked, and **Set a version** shows and keeps the one that installs now. Import does the same for a package you leave without one. Files no page can show are listed too, and invisible characters are spelled out. Each Profile you import becomes one of yours to edit. Admins import for the team in Team setup, **Import**.
 
 An entry can name the Profile it builds on by its path, such as `"buildsOn": "profiles/house-rules"`, and that one is imported with it.
 

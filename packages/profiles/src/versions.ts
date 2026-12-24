@@ -20,9 +20,13 @@ export function withVersions(
     }
   }
 
-  const versionOf = (source: string): string =>
-    Object.hasOwn(versions, source) ? (versions[source] ?? source) : source;
+  return rewritten(files, (source) =>
+    Object.hasOwn(versions, source) ? (versions[source] ?? source) : source,
+  );
+}
 
+// The files with every source of a package put through versionOf.
+function rewritten(files: Files, versionOf: (source: string) => string): Files {
   const next = new Map(files);
 
   edit(next, "settings.json", (settings) =>
@@ -57,6 +61,43 @@ export function withVersions(
   );
 
   return next;
+}
+
+// The exact versions some files have for what the others name without one, by
+// source, so a newer version from a repository keeps them.
+export function versionsKept(
+  from: Files,
+  to: Files,
+): Readonly<Record<string, string>> {
+  const exact = new Map(
+    sourcesIn(from)
+      .filter(hasExactVersion)
+      .map((source) => [packageIdentity(source), source]),
+  );
+
+  return Object.fromEntries(
+    sourcesIn(to).flatMap((source) => {
+      const kept = exact.get(packageIdentity(source));
+
+      return kept === undefined || hasExactVersion(source)
+        ? []
+        : [[source, kept] as const];
+    }),
+  );
+}
+
+function sourcesIn(files: Files): readonly string[] {
+  const sources: string[] = [];
+
+  const note = (source: string): string => {
+    sources.push(source);
+
+    return source;
+  };
+
+  rewritten(files, note);
+
+  return sources;
 }
 
 function withFetched(

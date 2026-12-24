@@ -36,7 +36,7 @@ test("finds everything in a Profile that runs", () => {
     ["package", "npm:pi-lint@1.0.0"],
     ["package", "./own"],
     ["command", "shellCommandPrefix: source x;"],
-    ["server", "docs: npx docs-mcp"],
+    ["server", "npx docs-mcp"],
     ["command", "!pass show key"],
     ["command", "!cat k"],
   ]);

@@ -1,8 +1,6 @@
-import { lstat, readFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import {
   ArchiveTooBig,
-  type ManifestEntry,
   type ModelInfo,
   type PiPackage,
   type Profile,
@@ -27,23 +25,23 @@ import { InvalidProfile } from "./invalid";
 import { modelsListed, withoutKeys } from "./model-keys";
 import { isRecord } from "./record";
 import { runsCode, runsNewCode } from "./runs-code";
-import { withVersions } from "./versions";
+import { versionsKept, withVersions } from "./versions";
 import {
   changedFiles,
   type Clone,
   type CloneOptions,
   filesHash,
+  InvalidRepository,
+  type ListedEntry,
   listedIn,
-  manifestFound,
   picked,
   repositoryFolder,
   shownText,
   readAt,
   readNewer,
-  withClone,
 } from "@pipoca/repositories";
 import { readFileSync } from "node:fs";
-import { folderEntries } from "./files";
+import { folderEntries, maxProfileBytes } from "./files";
 
 export interface ProfileStore {
   readonly defaultProfileId: (ownerId: string) => string;
@@ -79,8 +77,6 @@ type Result<T> =
   | { readonly ok: false; readonly reason: Rejection };
 
 // The file a repository shares a Profile in, at its root.
-const exportFile = "pipoca-profile.json";
-const maxExportBytes = 1024 * 1024;
 
 // Each user sees their own Profiles and the shared ones, which only admins
 // change, and picks their own default (ADR 0041).
@@ -591,78 +587,71 @@ export class Profiles {
     return created.value;
   }
 
-  // A repository with a Profile folder at its root, or an older one with a
-  // pipoca-profile.json, becomes a Profile the importer owns.
-  async importFromGit(
-    userId: string,
-    url: string,
-    clone: CloneOptions = {},
-  ): Promise<Profile> {
-    return withClone(
-      url,
-      async ({ dir }) => {
-        const file = join(dir, exportFile);
-        const info = await lstat(file).catch(() => undefined);
-        if (info?.isFile() === true && info.size <= maxExportBytes) {
-          return this.import(userId, parsedJson(await readFile(file, "utf8")));
-        }
-
-        return this.#createWith(
-          userId,
-          basename(url).replace(/\.git$/, ""),
-          folderFiles(dir, "."),
-        );
-      },
-      clone,
-    );
-  }
-
-  // The Profiles a repository's pipoca.json lists (ADR 0063), at the
-  // commit read.
-  async listed(
-    url: string,
-    clone: CloneOptions = {},
-  ): Promise<{
-    readonly found: boolean;
-    readonly commit: string;
-    readonly profiles: readonly ManifestEntry[];
-  }> {
-    return withClone(
-      url,
-      ({ dir, commit }) => ({
-        found: manifestFound(dir),
-        commit,
-        profiles: listedIn(dir, "profiles"),
-      }),
-      clone,
-    );
-  }
-
   // The Profiles a clone's pipoca.json lists, with every file and what in
   // them runs code (ADR 0091).
   reviewed(dir: string): readonly SetupProfile[] {
-    return listedIn(dir, "profiles").map(({ name, path, buildsOn }) => {
-      const files = folderFiles(dir, path);
+    const listed = listedIn(dir, "profiles");
+    let shown = 0;
 
-      return {
-        name,
-        path,
-        buildsOn: buildsOn ?? null,
-        files: [...files].map(([file, content]) => ({
-          path: file,
-          text: shownText(content),
-        })),
-        runs: [...runsCode(files)],
-      };
+    return listed.map(({ name, path, buildsOn }) => {
+      const entry = { name, path, buildsOn: buildsOn ?? null };
+
+      try {
+        withThoseUnder(listed, [path]);
+        const files = folderFiles(dir, path);
+
+        const texts = [...files].map(([file, content]) => {
+          const text = shownText(content);
+          shown += text.length;
+
+          return { path: file, text };
+        });
+
+        if (shown > maxProfileBytes) {
+          throw new InvalidRepository("the setup holds too much to show");
+        }
+
+        return {
+          ...entry,
+          files: texts,
+          runs: [...runsCode(files)],
+          problem: null,
+        };
+      } catch (error) {
+        if (
+          error instanceof InvalidRepository ||
+          error instanceof InvalidProfile
+        ) {
+          return { ...entry, files: [], runs: [], problem: error.message };
+        }
+
+        throw error;
+      }
     });
   }
 
+  // The packages without an exact version in the picked folders and those
+  // they build on.
+  loosePackages(dir: string, paths: readonly string[]): readonly string[] {
+    const listed = listedIn(dir, "profiles");
+
+    return [
+      ...new Set(
+        withThoseUnder(listed, paths)
+          .flatMap(({ path }) => runsCode(folderFiles(dir, path)))
+          .flatMap(({ kind, unpinned }) =>
+            kind === "package" && unpinned !== undefined ? [unpinned] : [],
+          ),
+      ),
+    ];
+  }
+
   // The picked folders of a clone, and those they build on, as Profiles of the
-  // person's or the team's, the picked ones first. Without a url they don't keep where they came
-  // from. Takes all of them or none.
+  // person's or the team's, the picked ones first. Without a url they don't
+  // keep where they came from. Takes all of them or none.
   importFrom(
     userId: string,
-    clone: Clone,
+    { dir, commit }: Clone,
     paths: readonly string[],
     {
       url,
@@ -674,54 +663,35 @@ export class Profiles {
       readonly versions?: Readonly<Record<string, string>> | undefined;
     },
   ): readonly Profile[] {
-    const { dir, commit } = clone;
-    const listed = listedIn(dir, "profiles");
     const made = new Map<string, Profile>();
 
-    const make = (path: string, above: readonly string[]): Profile => {
-      const before = made.get(path);
-
-      if (before) {
-        return before;
-      }
-
-      if (above.includes(path)) {
-        throw new InvalidProfile(`${path} builds on itself`);
-      }
-
-      const [entry] = picked(listed, [path]);
-
-      const under =
-        entry?.buildsOn === undefined
-          ? undefined
-          : make(entry.buildsOn, [...above, path]);
-
-      const files = folderFiles(dir, path);
-
-      const profile = this.#createWith(
-        userId,
-        entry?.name ?? path,
-        Object.keys(versions).length === 0
-          ? files
-          : withVersions(files, versions),
-        url === undefined ? undefined : { url, path, commit, takenAt: now() },
-        team,
-        files,
-      );
-
-      made.set(path, profile);
-
-      if (under) {
-        const buildsOn = this.#buildsOn(profile.id, profile.ownerId, under.id);
-        this.#folders.write(profile.id, { ...profile, buildsOn }, {});
-      }
-
-      return profile;
-    };
-
     try {
-      for (const path of paths) {
-        make(path, []);
+      for (const { name, path, buildsOn } of withThoseUnder(
+        listedIn(dir, "profiles"),
+        paths,
+      )) {
+        const profile = this.#createWith(
+          userId,
+          name,
+          withVersions(folderFiles(dir, path), versions),
+          url === undefined ? undefined : { url, path, commit, takenAt: now() },
+          team,
+        );
+
+        made.set(path, profile);
+
+        const under = buildsOn === undefined ? undefined : made.get(buildsOn);
+
+        if (under) {
+          this.#folders.write(
+            profile.id,
+            {
+              ...profile,
+              buildsOn: this.#buildsOn(profile.id, profile.ownerId, under.id),
+            },
+            {},
+          );
+        }
       }
     } catch (error) {
       for (const { id } of made.values()) {
@@ -738,29 +708,6 @@ export class Profiles {
 
     return [...pickedFirst].map(({ id }) =>
       this.#view(userId, this.#folders.read(id) ?? never(id)),
-    );
-  }
-
-  // Each picked folder becomes a Profile of the importer's, which keeps where
-  // it came from.
-  async importListed(
-    userId: string,
-    url: string,
-    paths: readonly string[],
-    clone: CloneOptions = {},
-  ): Promise<readonly Profile[]> {
-    return withClone(
-      url,
-      ({ dir, commit }) =>
-        picked(listedIn(dir, "profiles"), paths).map(({ name, path }) =>
-          this.#createWith(userId, name, folderFiles(dir, path), {
-            url,
-            path,
-            commit,
-            takenAt: now(),
-          }),
-        ),
-      clone,
     );
   }
 
@@ -783,7 +730,8 @@ export class Profiles {
     const found = await readNewer(
       source,
       ({ dir, commit }) => {
-        const files = new Map(folderFiles(dir, source.path));
+        const came = folderFiles(dir, source.path);
+        const files = new Map(withVersions(came, versionsKept(own, came)));
         const models = files.get(modelsFile);
 
         // As it would be here, with its keys sealed.
@@ -830,7 +778,13 @@ export class Profiles {
       source,
       commit,
       ({ dir }) => {
-        const files = folderFiles(dir, source.path);
+        const came = folderFiles(dir, source.path);
+
+        const files = withVersions(
+          came,
+          versionsKept(this.#contents(id), came),
+        );
+
         const { url, path } = source;
         const taken = { url, path, commit, takenAt: now() };
 
@@ -877,7 +831,7 @@ export class Profiles {
     );
   }
 
-  #cameFrom(id: string, source: RepositorySource, hash?: string): void {
+  #cameFrom(id: string, source: RepositorySource): void {
     const profile = this.#folders.read(id);
 
     if (profile) {
@@ -887,7 +841,7 @@ export class Profiles {
           ...profile,
           source: {
             ...source,
-            hash: hash ?? filesHash(this.#contents(id)),
+            hash: filesHash(this.#contents(id)),
           },
         },
         {},
@@ -935,8 +889,6 @@ export class Profiles {
     files: ReadonlyMap<string, Buffer>,
     source?: RepositorySource,
     team = false,
-    // As they came, when what is written differs.
-    came = files,
   ): Profile {
     const created = this.create(userId, { name, team }, team);
     if (!created.ok) {
@@ -947,11 +899,7 @@ export class Profiles {
       this.#folders.writeFiles(created.value.id, files);
 
       if (source) {
-        this.#cameFrom(
-          created.value.id,
-          source,
-          came === files ? undefined : filesHash(came),
-        );
+        this.#cameFrom(created.value.id, source);
       }
     } catch (error) {
       this.#folders.remove(created.value.id);
@@ -1100,14 +1048,6 @@ function ownerOf(
 // Only admins change shared and team Profiles.
 function mine(profile: StoredProfile, userId: string): boolean {
   return profile.ownerId === userId;
-}
-
-function parsedJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new InvalidProfile(`${exportFile} is not JSON`);
-  }
 }
 
 function fieldsOf(value: unknown): Record<string, unknown> {
@@ -1270,14 +1210,47 @@ function packageOf(value: unknown): PiPackage {
   };
 }
 
+// The listed entries at the paths and all those they build on, which come
+// before them.
+function withThoseUnder(
+  listed: readonly ListedEntry[],
+  paths: readonly string[],
+): readonly ListedEntry[] {
+  const coming = new Set<ListedEntry>();
+
+  const add = (path: string, above: readonly string[]): void => {
+    if (above.includes(path)) {
+      throw new InvalidProfile(`${path} builds on itself`);
+    }
+
+    for (const entry of picked(listed, [path])) {
+      if (entry.buildsOn !== undefined) {
+        add(entry.buildsOn, [...above, path]);
+      }
+
+      coming.add(entry);
+    }
+  };
+
+  for (const path of paths) {
+    add(path, []);
+  }
+
+  return [...coming];
+}
+
 // The files of a folder in a clone, which must stay inside it.
 function folderFiles(dir: string, path: string): ReadonlyMap<string, Buffer> {
   const folder = repositoryFolder(dir, path);
+  const entries = folderEntries(folder);
+
+  if (entries.reduce((sum, { size }) => sum + size, 0) > maxProfileBytes) {
+    throw new InvalidRepository(
+      `${path} is over ${String(maxProfileBytes / 1024 / 1024)} MB`,
+    );
+  }
 
   return new Map(
-    folderEntries(folder).map(({ path: file }) => [
-      file,
-      readFileSync(join(folder, file)),
-    ]),
+    entries.map(({ path: file }) => [file, readFileSync(join(folder, file))]),
   );
 }

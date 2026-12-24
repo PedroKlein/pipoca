@@ -23,7 +23,6 @@ export {
   type ListedTemplate,
   type ManifestEntry,
   type ModelChoices,
-  type RepositoryManifest,
   moveToTeam,
   type MoveToTeam,
   type Newcomers,

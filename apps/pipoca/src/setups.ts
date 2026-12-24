@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { unzipped } from "@pipoca/protocol";
+import { dirname, join, normalize } from "node:path";
+import { ArchiveTooBig, unzipped } from "@pipoca/protocol";
 import {
   type Clone,
   type CloneOptions,
@@ -12,7 +12,8 @@ import {
 
 const scheme = "upload:";
 const keptMs = 60 * 60_000;
-const maxBytes = 20 * 1024 * 1024;
+const maxFiles = 5_000;
+const maxUploadBytes = 20 * 1024 * 1024;
 
 export interface Setups {
   // Keeps the last export a person chose for an hour, for them alone, and
@@ -56,7 +57,7 @@ export function setups(now: () => number): Setups {
 
   return {
     keep: async (person, archive) => {
-      if (archive.byteLength > maxBytes) {
+      if (archive.byteLength > maxUploadBytes) {
         throw new InvalidRepository("A setup can't be over 20 MB.");
       }
 
@@ -121,16 +122,36 @@ async function filesOf(
 ): Promise<ReadonlyMap<string, File>> {
   const files = await unzipped(archive)
     .then(async (tar) => new Bun.Archive(tar).files())
-    .catch(() => {
-      throw new InvalidRepository("That file isn't a setup's .tar.gz.");
+    .catch((error: unknown) => {
+      throw new InvalidRepository(
+        error instanceof ArchiveTooBig
+          ? error.message
+          : "That file isn't a setup's .tar.gz.",
+      );
     });
 
-  const paths = [...files.keys()];
+  if (files.size > maxFiles) {
+    throw new InvalidRepository(
+      `That file holds more than ${String(maxFiles)} files.`,
+    );
+  }
 
-  if (
-    paths.some((path) => path.startsWith("/") || path.split("/").includes(".."))
-  ) {
-    throw new InvalidRepository("That file holds paths outside its folder.");
+  const paths = new Set([...files.keys()].map((path) => normalize(path)));
+
+  for (const path of paths) {
+    const parts = path.split("/");
+
+    if (
+      path.endsWith("/") ||
+      path === "." ||
+      path.startsWith("/") ||
+      parts.includes("..") ||
+      parts.some(
+        (_part, at) => at > 0 && paths.has(parts.slice(0, at).join("/")),
+      )
+    ) {
+      throw new InvalidRepository("That file holds paths that can't be files.");
+    }
   }
 
   return files;

@@ -3,9 +3,19 @@ import type { Wire } from "./wire";
 
 // Something in a Profile's files that runs on the machine of a Session.
 const runsCode = Type.Object({
-  kind: Type.Enum(["package", "extension", "script", "server", "command"]),
+  // Unseen is a file no page can show, such as an image.
+  kind: Type.Enum([
+    "package",
+    "extension",
+    "script",
+    "server",
+    "command",
+    "unseen",
+  ]),
   path: Type.String(),
-  // The package, command or MCP server. A file has only its path.
+  // The MCP server's name.
+  name: Type.Optional(Type.String()),
+  // The package or command. A file has only its path.
   what: Type.Optional(Type.String()),
   // The package it fetches at whatever version is newest, as a Pi source.
   unpinned: Type.Optional(Type.String()),
@@ -20,6 +30,8 @@ const setupProfile = Type.Object({
   buildsOn: Type.Union([Type.String(), Type.Null()]),
   files: Type.Array(Type.Object({ path: Type.String(), text: Type.String() })),
   runs: Type.Array(runsCode),
+  // Why it can't be imported, if it can't.
+  problem: Type.Union([Type.String(), Type.Null()]),
 });
 
 export type SetupProfile = Wire<typeof setupProfile>;

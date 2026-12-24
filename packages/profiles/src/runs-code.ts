@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import { hasExactVersion, type RunsCode } from "@pipoca/protocol";
+import { readable } from "@pipoca/repositories";
 import { isRecord } from "./record";
 
 type Files = ReadonlyMap<string, Buffer>;
@@ -38,8 +39,12 @@ export function runsCode(files: Files): readonly RunsCode[] {
       return [{ kind: "extension" as const, path }];
     }
 
-    return code.test(path) || content.subarray(0, 2).toString() === "#!"
-      ? [{ kind: "script" as const, path }]
+    if (code.test(path) || content.subarray(0, 2).toString() === "#!") {
+      return [{ kind: "script" as const, path }];
+    }
+
+    return readable(content) === undefined
+      ? [{ kind: "unseen" as const, path }]
       : [];
   });
 }
@@ -50,15 +55,16 @@ export function runsNewCode(before: Files, after: Files): boolean {
 
   return runsCode(after).some(
     (each) =>
-      !known.has(keyOf(each)) ||
-      (each.what === undefined &&
-        before.get(each.path)?.equals(after.get(each.path) ?? Buffer.of()) !==
-          true),
+      each.kind !== "unseen" &&
+      (!known.has(keyOf(each)) ||
+        (each.what === undefined &&
+          before.get(each.path)?.equals(after.get(each.path) ?? Buffer.of()) !==
+            true)),
   );
 }
 
-function keyOf({ kind, path, what }: RunsCode): string {
-  return JSON.stringify([kind, path, what]);
+function keyOf({ kind, path, name, what }: RunsCode): string {
+  return JSON.stringify([kind, path, name, what]);
 }
 
 function fromSettings(path: string, settings: unknown): readonly RunsCode[] {
@@ -113,7 +119,8 @@ function fromServers(path: string, value: unknown): readonly RunsCode[] {
             {
               kind: "server" as const,
               path,
-              what: `${name}: ${commandLine(server)}`,
+              name,
+              what: commandLine(server),
               ...loose(fetchedBy(server)),
             },
           ]

@@ -6,7 +6,7 @@ import type { ManifestEntry } from "@pipoca/protocol";
 export class InvalidRepository extends Error {}
 
 // A Profile can name the one it builds on, by its path (ADR 0091).
-interface ListedEntry extends ManifestEntry {
+export interface ListedEntry extends ManifestEntry {
   readonly buildsOn?: string;
 }
 
@@ -14,6 +14,7 @@ interface ListedEntry extends ManifestEntry {
 const manifestFile = "pipoca.json";
 
 const maxManifestBytes = 256 * 1024;
+const maxEntries = 100;
 
 // Whether a clone has a pipoca.json at its root.
 export function manifestFound(dir: string): boolean {
@@ -27,7 +28,7 @@ export function listedIn(
   dir: string,
   kind: "profiles" | "templates",
 ): readonly ListedEntry[] {
-  return entriesIn(dir, kind).map((entry) => {
+  const listed = entriesIn(dir, kind).map((entry) => {
     const { name, path, buildsOn } = entry;
 
     if (
@@ -46,6 +47,14 @@ export function listedIn(
       ...(typeof buildsOn === "string" && { buildsOn: insidePath(buildsOn) }),
     };
   });
+
+  if (new Set(listed.map(({ path }) => path)).size < listed.length) {
+    throw new InvalidRepository(
+      `${kind} in ${manifestFile} lists the same path twice`,
+    );
+  }
+
+  return listed;
 }
 
 function entriesIn(
@@ -70,6 +79,12 @@ function entriesIn(
   if (!Array.isArray(entries) || !entries.every(isRecord)) {
     throw new InvalidRepository(
       `${kind} in ${manifestFile} must be a list of objects`,
+    );
+  }
+
+  if (entries.length > maxEntries) {
+    throw new InvalidRepository(
+      `${kind} in ${manifestFile} lists more than ${String(maxEntries)}`,
     );
   }
 

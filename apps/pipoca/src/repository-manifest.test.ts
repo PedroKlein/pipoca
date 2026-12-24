@@ -18,7 +18,7 @@ import type {
   ManifestEntry,
   NewerVersion,
   Profile,
-  RepositoryManifest,
+  Setup,
 } from "@pipoca/protocol";
 import { definePlugin, defineServer } from "@pipoca/plugins";
 import { type GitHost, gitHost } from "./testdata/git-host";
@@ -92,14 +92,14 @@ test("fetches from a private address only from a host the person has a git login
     `/api/repositories/manifest?url=${encodeURIComponent(url)}`,
   );
 
-  const imported = await loginless.api("/api/profiles", {
-    body: { source: { url } },
-  });
+  const looked = await loginless.api(
+    `/api/setups?url=${encodeURIComponent(url)}`,
+  );
 
   await loginless.close();
 
   expect(refused.status).toBe(400);
-  expect(imported.status).toBe(400);
+  expect(looked.status).toBe(400);
 
   const missing = await server.api(
     `/api/repositories/manifest?url=${encodeURIComponent(url.replace("team", "missing"))}`,
@@ -170,11 +170,11 @@ test("clones over ssh for a person with none of the server's ssh setup", async (
   const loginless = testServer({ configDir: join(root, "loginless") });
 
   try {
-    const imported = await loginless.api("/api/profiles", {
-      body: { source: { url: "ssh://git@git.example.com/team.git" } },
-    });
+    const looked = await loginless.api(
+      `/api/setups?url=${encodeURIComponent("ssh://git@git.example.com/team.git")}`,
+    );
 
-    expect(imported.status).toBe(400);
+    expect(looked.status).toBe(400);
   } finally {
     process.env["PATH"] = path;
 
@@ -241,29 +241,7 @@ test("imports the Profiles a repository's pipoca.json lists, and takes a newer v
     "profiles/docs/AGENTS.md": "Write docs.",
   });
 
-  const listed = await json<RepositoryManifest>(
-    server.api(`/api/repositories/manifest?url=${encodeURIComponent(url)}`),
-  );
-
-  expect(listed.found).toBe(true);
-  expect(listed.commit).toMatch(/^[0-9a-f]{40}$/);
-
-  expect(listed.profiles).toEqual([
-    {
-      name: "Team review",
-      path: "profiles/review",
-    },
-    {
-      name: "Team docs",
-      path: "profiles/docs",
-    },
-  ]);
-
-  const review = await json<Profile>(
-    server.api("/api/profiles", {
-      body: { source: { url, path: "profiles/review" } },
-    }),
-  );
+  const review = await importedFrom(url, "profiles/review");
 
   expect([review.name, review.agentsMd]).toEqual([
     "Team review",
@@ -359,6 +337,40 @@ test("imports the Profiles a repository's pipoca.json lists, and takes a newer v
   ]);
 });
 
+test("keeps the versions set on import when it takes a newer version", async () => {
+  const url = await repository({
+    "pipoca.json": JSON.stringify({ profiles: [{ name: "One", path: "one" }] }),
+    "one/AGENTS.md": "One.",
+    "one/settings.json": JSON.stringify({ packages: ["npm:pi-lint"] }),
+    "one/models.json": JSON.stringify({
+      providers: { acme: { apiKey: "sk-secret" } },
+    }),
+  });
+
+  const { id } = await importedFrom(url, "one", {
+    "npm:pi-lint": "npm:pi-lint@2.0.0",
+  });
+
+  const newer = async () =>
+    json<NewerVersion>(server.api(`/api/profiles/${id}/newer`));
+
+  expect(await newer()).toMatchObject({ edited: false, files: [] });
+
+  await change(url, { "one/AGENTS.md": "One, better." });
+  const found = await newer();
+
+  expect(found).toMatchObject({ edited: false, runsCode: false });
+  expect(found.files.map(({ path }) => path)).toEqual(["AGENTS.md"]);
+
+  const taken = await json<Profile>(
+    server.api(`/api/profiles/${id}/newer`, { body: { commit: found.commit } }),
+  );
+
+  expect(taken.agentsMd).toBe("One, better.");
+  expect(taken.packages).toEqual(["npm:pi-lint@2.0.0"]);
+  expect(await newer()).toMatchObject({ edited: false, files: [] });
+});
+
 test("a Profile and a template that followed a repository are as they came, until someone edits them", async () => {
   const url = await repository({
     "pipoca.json": JSON.stringify({
@@ -442,9 +454,7 @@ test("only who may edit a Profile sees and takes its newer version", async () =>
     "one/AGENTS.md": "One.",
   });
 
-  const { id } = await json<Profile>(
-    server.api("/api/profiles", { body: { source: { url, path: "one" } } }),
-  );
+  const { id } = await importedFrom(url, "one");
 
   const own = await json<Profile>(
     server.api("/api/profiles", { body: { name: "Own" } }),
@@ -462,11 +472,9 @@ test("refuses a folder the manifest doesn't list or that leaves the repository",
     }),
   });
 
-  const listed = await server.api(
-    `/api/repositories/manifest?url=${encodeURIComponent(url)}`,
-  );
+  const looked = await server.api(`/api/setups?url=${encodeURIComponent(url)}`);
 
-  expect(listed.status).toBe(400);
+  expect(looked.status).toBe(400);
 
   const other = await repository(
     {
@@ -479,8 +487,10 @@ test("refuses a folder the manifest doesn't list or that leaves the repository",
     "other",
   );
 
-  const unlisted = await server.api("/api/profiles", {
-    body: { source: { url: other, path: "secret" } },
+  const { commit: at } = await setupAt(other);
+
+  const unlisted = await server.api("/api/setups", {
+    body: { url: other, commit: at, profiles: ["secret"] },
   });
 
   expect(unlisted.status).toBe(400);
@@ -647,6 +657,30 @@ test("keeps a template's pod settings out of its repository's hands", async () =
   expect(saved.settings).toMatchObject({ maxPods: 2, podPatch: {} });
 });
 
+async function setupAt(url: string): Promise<Setup> {
+  return json(server.api(`/api/setups?url=${encodeURIComponent(url)}`));
+}
+
+async function importedFrom(
+  url: string,
+  path: string,
+  versions?: Readonly<Record<string, string>>,
+): Promise<Profile> {
+  const { commit: at } = await setupAt(url);
+
+  const [made] = await json<readonly Profile[]>(
+    server.api("/api/setups", {
+      body: { url, commit: at, profiles: [path], versions },
+    }),
+  );
+
+  if (made === undefined) {
+    throw new Error("nothing was imported");
+  }
+
+  return made;
+}
+
 async function repository(
   files: Readonly<Record<string, string>>,
   name = "team",
@@ -717,19 +751,3 @@ async function commit(
 }
 
 // Git's own smart HTTP server, run as a CGI program for each request.
-test("says whether a repository has a pipoca.json at all, apart from one that lists no Profiles", async () => {
-  const bare = await repository({ "README.md": "dotfiles" }, "bare");
-
-  const empty = await repository(
-    { "pipoca.json": JSON.stringify({ templates: [] }) },
-    "empty",
-  );
-
-  const read = async (url: string) =>
-    json<RepositoryManifest>(
-      server.api(`/api/repositories/manifest?url=${encodeURIComponent(url)}`),
-    );
-
-  expect(await read(bare)).toMatchObject({ found: false, profiles: [] });
-  expect(await read(empty)).toMatchObject({ found: true, profiles: [] });
-});

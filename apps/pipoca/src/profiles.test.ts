@@ -611,22 +611,12 @@ test("imports from git only over https or ssh", async () => {
   await run("git", ["init", "--quiet", repository]);
 
   for (const url of [repository, `file://${repository}`, "-u", "http://x/y"]) {
-    const response = await server.api("/api/profiles", {
-      body: { source: { url } },
-    });
+    const response = await server.api(
+      `/api/setups?url=${encodeURIComponent(url)}`,
+    );
 
     expect({ url, status: response.status }).toEqual({ url, status: 400 });
   }
-
-  const notText = await server.api("/api/profiles", {
-    body: { source: { url: 5 } },
-  });
-
-  expect(await notText.json()).toEqual({
-    error: "invalid",
-    message: "source.url must be string",
-    field: "source.url",
-  });
 });
 
 test("a Session whose Profile was deleted can't come back", async () => {

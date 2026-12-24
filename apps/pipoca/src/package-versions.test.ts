@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { definePlugin, defineServer } from "@pipoca/plugins";
-import type { Profile, ProfileContent } from "@pipoca/protocol";
+import type { Profile, ProfileContent, Setup } from "@pipoca/protocol";
 import { type GitHost, gitHost } from "./testdata/git-host";
 import { json, testServer, type TestServer } from "./testdata/harness";
 
@@ -187,6 +187,34 @@ test("says which version a package installs and whether a newer one is out", asy
   });
 
   expect(await found("./own")).toEqual({ exact: "./own", newer: null });
+});
+
+test("writes down the version of a package a setup brings without one", async () => {
+  const archive = await new Bun.Archive(
+    {
+      "pipoca.json": JSON.stringify({ profiles: [{ name: "Kit", path: "a" }] }),
+      "a/settings.json": JSON.stringify({ packages: ["npm:pi-lint"] }),
+    },
+    { compress: "gzip" },
+  ).bytes();
+
+  const { url } = await json<{ url: string }>(
+    fetch(new URL("/api/setups/uploads", server.url), {
+      method: "POST",
+      headers: { cookie: await server.signedIn() },
+      body: archive,
+    }),
+  );
+
+  const { commit } = await json<Setup>(
+    server.api(`/api/setups?url=${encodeURIComponent(url)}`),
+  );
+
+  const [made] = await json<readonly Profile[]>(
+    server.api("/api/setups", { body: { url, commit, profiles: ["a"] } }),
+  );
+
+  expect(made?.packages).toEqual(["npm:pi-lint@2.0.0"]);
 });
 
 test("keeps a package as written when nothing answers for it, or its name isn't one", async () => {

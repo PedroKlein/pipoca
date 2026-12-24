@@ -159,7 +159,6 @@ export function environmentRoutes({
 // templates (ADR 0049).
 export function templateRoutes({
   templates,
-  profiles,
   plugins,
   log,
 }: ApiDeps): Handlers<Group<"environmentTemplates"> | Group<"repositories">> {
@@ -245,18 +244,14 @@ export function templateRoutes({
 
       return undefined;
     },
-    // Read once for both kinds, so a person picks Profiles and admins
-    // templates from the same answer.
-    "repositories.manifest": async ({ query: { url }, caller }) => {
-      const clone = await checkFetchable(url, `person:${caller.id}`, plugins);
-
-      const [listedProfiles, listedTemplates] = await Promise.all([
-        profiles.listed(url, clone),
-        templates?.listed(url, clone) ?? [],
-      ]);
-
-      return { ...listedProfiles, templates: listedTemplates };
-    },
+    "repositories.manifest": async ({ query: { url }, caller }) => ({
+      templates: [
+        ...((await templates?.listed(
+          url,
+          await checkFetchable(url, `person:${caller.id}`, plugins),
+        )) ?? []),
+      ],
+    }),
   };
 }
 
