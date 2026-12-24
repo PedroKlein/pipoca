@@ -11451,6 +11451,7 @@ test("a solo install opens on home without a wizard, and its setup steps open ov
     await dialog.getByLabel("Search providers").waitFor();
     await tab.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
+    await tab.waitForURL(({ hash }) => !hash.includes("get-started"));
 
     expect(await model.getByRole("button").count()).toBe(0);
 
