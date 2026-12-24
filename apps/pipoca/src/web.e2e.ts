@@ -10852,7 +10852,7 @@ test("says when a restart cut Pi off, until something is asked again", async () 
   await asks(1, 0, "Fix the build");
   await says(1, "running");
   await page.goto(new URL(`/#${session.id}`, server.url).href);
-  await page.locator("#status", { hasText: "running" }).waitFor();
+  await page.locator("#chat").getByText("Fix the build").waitFor();
 
   const note = page.getByText("A restart cut Pi off while it was working.");
 
