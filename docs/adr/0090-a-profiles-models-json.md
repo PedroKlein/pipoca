@@ -23,6 +23,7 @@ Pi reads `models.json` for endpoints it doesn't know, such as Ollama or a compan
 - The sealed keys are in `model-keys.json` in the Profile's folder on the server. It never shows on the Profile's page or in an export, and no machine gets it.
 - A key that already names a variable (`$NAME`) or runs a command (`!command`) stays as it is.
 - A machine gets the keys only when it starts a Session on the Profile, as variables of that Session, like an Environment's secrets. An Environment that sets a variable of the same name wins, so one Environment can use another key.
+- When a solo install offers to bring the person's `~/.pi/agent`, the browser gets each key in its `models.json` encrypted. The server opens it again when the import saves the file.
 - A copy of a Profile made on the server keeps its keys. An export doesn't: whoever imports it writes a key again or sets a variable of that name.
 - A `models.json` that isn't valid JSON is refused, since a key in it couldn't be found.
 

@@ -13,20 +13,25 @@ export type ModelKeys = Readonly<Record<string, string>>;
 const reference = /\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/g;
 const secretHeader = /auth|cookie|key|password|secret|token/i;
 
+// Marks a key sealed on its way through a browser, which imports it.
+const sealedMark = "pipoca-sealed:";
+
 // A models.json with a name in place of each key written in it, and those
 // keys by name. A key that is a command or names a variable already stays.
-export function withoutKeys(content: Buffer): {
+export function withoutKeys(
+  content: Buffer,
+  open: (sealed: string) => string,
+): {
   readonly content: Buffer;
   readonly keys: ModelKeys;
 } {
-  const file = parsed(content);
   const taken = new Set(namesIn(content));
   const keys: Record<string, string> = {};
 
-  const named = (value: string, about: readonly string[]): string => {
-    if (value.startsWith("!") || namesOf(value).length > 0) {
-      return value;
-    }
+  const changed = changedKeys(content, (written, about) => {
+    const value = written.startsWith(sealedMark)
+      ? open(written.slice(sealedMark.length))
+      : written;
 
     const wanted = ["model", "key", ...about]
       .join("_")
@@ -43,7 +48,32 @@ export function withoutKeys(content: Buffer): {
     keys[name] = value.replace(/\$([$!])/g, "$1");
 
     return `$${name}`;
+  });
+
+  return {
+    content: Object.keys(keys).length === 0 ? content : changed,
+    keys,
   };
+}
+
+// A models.json with each key written in it sealed, which withoutKeys opens.
+export function withSealedKeys(
+  content: Buffer,
+  seal: (key: string) => string,
+): Buffer {
+  return changedKeys(content, (key) => `${sealedMark}${seal(key)}`);
+}
+
+function changedKeys(
+  content: Buffer,
+  change: (key: string, about: readonly string[]) => string,
+): Buffer {
+  const file = parsed(content);
+
+  const changed = (value: string, about: readonly string[]): string =>
+    value.startsWith("!") || namesOf(value).length > 0
+      ? value
+      : change(value, about);
 
   // A provider, or one of its models, which may have headers of its own.
   const entry = (value: unknown, about: readonly string[]): unknown => {
@@ -55,11 +85,11 @@ export function withoutKeys(content: Buffer): {
 
     return {
       ...value,
-      ...(typeof apiKey === "string" && { apiKey: named(apiKey, about) }),
+      ...(typeof apiKey === "string" && { apiKey: changed(apiKey, about) }),
       ...(isRecord(headers) && {
         headers: mapped(headers, (header, name) =>
           typeof header === "string" && secretHeader.test(name)
-            ? named(header, [...about, name])
+            ? changed(header, [...about, name])
             : header,
         ),
       }),
@@ -85,13 +115,7 @@ export function withoutKeys(content: Buffer): {
     ? mapped(file["providers"], (provider, id) => entry(provider, [id]))
     : file["providers"];
 
-  return {
-    content:
-      Object.keys(keys).length === 0
-        ? content
-        : Buffer.from(`${JSON.stringify({ ...file, providers }, null, 2)}\n`),
-    keys,
-  };
+  return Buffer.from(`${JSON.stringify({ ...file, providers }, null, 2)}\n`);
 }
 
 // The variables a models.json names.

@@ -33,8 +33,10 @@ import { InvalidProfile } from "./invalid";
 import {
   type KeyBox,
   type ModelKeys,
+  modelsIn,
   namesIn,
   withoutKeys,
+  withSealedKeys,
 } from "./model-keys";
 import { isRecord } from "./record";
 
@@ -52,6 +54,9 @@ export const modelsFile = "models.json";
 // The keys written in models.json, sealed, by the names it has instead
 // (ADR 0090).
 const keysFile = "model-keys.json";
+
+// What the keys of a person's own Pi folder are sealed for.
+const piSetup = "pi-setup";
 
 const ids = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
@@ -234,6 +239,27 @@ export class ProfileFolders {
     );
   }
 
+  // A person's own Pi agent folder, for them to import. Keys in its
+  // models.json are sealed, and one that isn't valid JSON is left out.
+  piSetup(dir: string): ProfileFiles {
+    const found = folderFiles(dir, "in your Pi agent folder", "/");
+    const { [modelsFile]: models, ...files } = found.files;
+    const content = Buffer.from(models ?? "", "base64");
+
+    if (modelsIn(content) === undefined) {
+      return { ...found, files };
+    }
+
+    const sealed = withSealedKeys(content, (key) =>
+      this.#box.seal(key, piSetup),
+    );
+
+    return {
+      ...found,
+      files: { ...files, [modelsFile]: sealed.toString("base64") },
+    };
+  }
+
   // Seals the keys written in a models.json. Those sealed before stay while
   // the file still names them.
   #keepModelKeys(id: string, names: readonly string[], keys: ModelKeys): void {
@@ -366,7 +392,10 @@ export class ProfileFolders {
     }
 
     const models = files.get(modelsFile);
-    const unkeyed = models && withoutKeys(models);
+
+    const unkeyed =
+      models &&
+      withoutKeys(models, (sealed) => this.#box.open(sealed, piSetup));
 
     if (unkeyed) {
       mkdirSync(dir, { recursive: true });
