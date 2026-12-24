@@ -19,7 +19,12 @@ import {
 } from "@pipoca/ui";
 import { type ReactElement, useState } from "react";
 import { routines } from "../plugin";
+import { whenWords } from "../src/words";
+import { AlsoLine } from "./also";
+import { useEvents } from "./trigger";
+import { slugOf } from "./sentence";
 import type { Group } from "../src/group";
+import type { Routine } from "../src/routine";
 import type { GroupDetail, GroupView, Imported } from "../src/model";
 import {
   changes,
@@ -30,6 +35,27 @@ import {
   summaryOf,
   teams,
 } from "./common";
+
+// A group to make with its routines, from a setup repository.
+export interface NewGroup {
+  readonly group: Group;
+  readonly routines: Readonly<Record<string, Routine>>;
+}
+
+let handed: (NewGroup & { readonly prefix: string }) | undefined;
+
+export function openGroupForm(prefix: Scope["prefix"], made: NewGroup): void {
+  handed = { ...made, prefix };
+  location.hash = pageAt(`${prefix}${groupPage}new`);
+}
+
+function takeHanded(prefix: string): NewGroup | undefined {
+  const taken = handed?.prefix === prefix ? handed : undefined;
+
+  handed = undefined;
+
+  return taken;
+}
 
 interface Named {
   readonly id: string;
@@ -236,6 +262,11 @@ export function GroupPage({
   const [ask, asking] = useConfirm();
   const creating = name === "new";
   const [editing, setEditing] = useState(creating);
+
+  const [shared] = useState(() =>
+    creating ? takeHanded(scope.prefix) : undefined,
+  );
+
   const [failure, setFailure] = useState<string>();
   const path = `${scope.prefix}groups/${encodeURIComponent(name)}`;
 
@@ -352,7 +383,8 @@ export function GroupPage({
           api={api}
           scope={scope}
           name={creating ? undefined : name}
-          group={board?.group}
+          group={board?.group ?? shared?.group}
+          routines={shared?.routines}
           onSaved={(saved) => {
             setEditing(false);
 
@@ -528,20 +560,62 @@ function listOf(text: string): string[] {
     .filter((each) => each !== "");
 }
 
+// The routines a new group comes with, which nobody here has read yet.
+function SharedRoutines({
+  routines: members,
+}: {
+  readonly routines: NewGroup["routines"];
+}): ReactElement {
+  const events = useEvents() ?? [];
+  const titleOf = (name: string): string => members[name]?.title ?? name;
+
+  return (
+    <Section
+      title="Its routines"
+      description="Saved with the group. Each works in all the repositories you pick."
+    >
+      <ul aria-label="Its routines" className="flex flex-col gap-2">
+        {Object.entries(members).map(([name, routine]) => (
+          <li key={name}>
+            <details className="rounded-lg border border-line bg-bg px-4 py-2.5">
+              <summary className="cursor-pointer text-ui text-fg">
+                {routine.title}:{" "}
+                <span className="text-fg-dim">
+                  {whenWords(routine, titleOf, events)}
+                </span>
+              </summary>
+              <p className="mt-2 text-ui whitespace-pre-wrap text-fg">
+                {routine.do.prompt}
+              </p>
+              <AlsoLine routine={routine} titleOf={titleOf} events={events} />
+              <Code label="All of it" wrap>
+                {JSON.stringify(routine, null, 2)}
+              </Code>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
 function GroupForm({
   api,
   scope,
   name,
   group,
+  routines: members = {},
   onSaved,
 }: {
   readonly api: TypedClient;
   readonly scope: Scope;
   readonly name: string | undefined;
   readonly group: Group | undefined;
+  // Saved with a new group.
+  readonly routines?: NewGroup["routines"] | undefined;
   readonly onSaved: (name: string) => void;
 }): ReactElement {
-  const [newName, setNewName] = useState("");
+  const [newName, setNewName] = useState(slugOf(group?.title ?? ""));
   const [title, setTitle] = useState(group?.title ?? "");
 
   const [repositories, setRepositories] = useState<readonly string[]>(
@@ -600,7 +674,16 @@ function GroupForm({
       }),
     };
 
-    api.put(`${scope.prefix}groups/${encodeURIComponent(target)}`, value).then(
+    const saved =
+      name === undefined
+        ? api.post(`${scope.prefix}groups`, {
+            name: target,
+            group: value,
+            routines: members,
+          })
+        : api.put(`${scope.prefix}groups/${encodeURIComponent(name)}`, value);
+
+    saved.then(
       () => {
         onSaved(target);
       },
@@ -744,6 +827,7 @@ function GroupForm({
           />
         </Field>
       )}
+      {Object.keys(members).length > 0 && <SharedRoutines routines={members} />}
       <ErrorText size="inherit" className="text-ui">
         {failure}
       </ErrorText>

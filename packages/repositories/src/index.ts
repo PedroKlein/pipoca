@@ -8,7 +8,9 @@ export {
 } from "./fetch";
 export {
   InvalidRepository,
+  itemsIn,
   type ListedEntry,
+  type ListedItem,
   type ListedPlugin,
   listedIn,
   manifestFound,

@@ -56,6 +56,7 @@ export type {
   RunsCode,
   Setup,
   SetupFile,
+  SetupItem,
   SetupPlugin,
   SetupProfile,
   PluginContents,

@@ -3869,6 +3869,71 @@ test("shows what a setup holds and what in it runs code, then brings only what i
   }
 }, 30_000);
 
+test("sets up a routine and a group from a setup in their usual forms", async () => {
+  const routine = {
+    title: "Shared nightly check",
+    when: [{ kind: "schedule", cron: "0 2 * * 1-5", timeZone: "UTC" }],
+    do: {
+      kind: "session",
+      prompt: "Run the slow tests.",
+      workspace: { kind: "clone", repository: "https://github.com/acme/shop" },
+      profile: "profiles/night",
+    },
+    actions: { "git-hosts.comment": 1 },
+  };
+
+  await page.goto(server.url.href);
+  await openSettings("Import");
+
+  await chooseSetup({
+    "pipoca.json": JSON.stringify({
+      profiles: [{ name: "Night owl", path: "profiles/night" }],
+      items: [
+        { plugin: "routines", name: "Nightly", path: "routines/nightly" },
+        { plugin: "routines", name: "Shop crew", path: "routines/shop" },
+        { plugin: "boards", name: "Work", path: "boards/work" },
+      ],
+    }),
+    "profiles/night/AGENTS.md": "Work quietly.",
+    "routines/nightly/shared-nightly.json": JSON.stringify(routine),
+    "routines/shop/group.json": JSON.stringify({ title: "Shop crew" }),
+    "routines/shop/shop-tests.json": JSON.stringify({
+      ...routine,
+      title: "Shop tests",
+    }),
+    "boards/work/board.json": "{}",
+  });
+
+  const items = page.getByRole("list", { name: "Routines in the setup" });
+
+  const nightly = items.getByRole("listitem").filter({ hasText: "Nightly" });
+
+  await nightly.getByText("with Night owl").waitFor();
+  await nightly.getByText("You choose the repository.").waitFor();
+  await nightly.getByText("Import Night owl first").waitFor();
+  await page.getByText("They need the boards plugin").waitFor();
+
+  await page.getByRole("checkbox", { name: "Night owl" }).check();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByText("Imported", { exact: true }).waitFor();
+  expect(await nightly.getByText("Import Night owl first").count()).toBe(0);
+
+  await nightly.getByRole("button", { name: "Set up Nightly" }).click();
+  await page.getByText("Runs on the Profile Night owl").waitFor();
+  await page.getByText("Run the slow tests.").waitFor();
+  await page.getByText("It also may ask you to approve").waitFor();
+
+  await page.goBack();
+  await page.getByText("Imported", { exact: true }).waitFor();
+  await items.getByRole("button", { name: "Set up Shop crew" }).click();
+
+  const form = page.getByRole("form", { name: "Group" });
+
+  expect(await form.getByLabel("Name").inputValue()).toBe("shop-crew");
+  await form.getByText("Shop tests: Every weekday at 02:00").click();
+  await form.getByText("Run the slow tests.", { exact: true }).waitFor();
+}, 30_000);
+
 test("an admin installs a plugin a setup uses, and others get a note to send", async () => {
   await page.goto(server.url.href);
   await openSettings("Import");

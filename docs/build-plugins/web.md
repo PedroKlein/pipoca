@@ -91,6 +91,10 @@ A `session.panel` part draws a `SessionSection` (`name`, `order`, `label`, `icon
 
 `panels` are panels admins lay out on the team hub. `sessionPath` is where a Session the plugin owns opens, and `repositories` adds to what New session offers.
 
+## Setting up shared items
+
+`setUp(value, { team, profile })` opens the plugin's own form, filled in with what `provide.sharing` read. `profile(path)` gives the id of the Profile that was at that path in the setup, or undefined while the person doesn't have it.
+
 ## Hooks
 
 - `useApi(plugin)` calls the plugin's routes: `get`, `post`, `put`, `patch` and `delete` take JSON and return it, and `raw` returns the `Response`. A path that starts with `/`, such as `/api/environments`, goes to the server's own API.

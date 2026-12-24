@@ -25,12 +25,13 @@ import {
   OutcomeBadge,
   pageAt,
   type Scope,
+  shortTime,
   teams,
   yours,
 } from "./common";
 import { Groups, ImportGroup } from "./groups";
 import { starters } from "./starters";
-import { placeWords, shortTime, whenWords } from "./words";
+import { placeWords, whenWords } from "../src/words";
 
 const lede =
   "Work that starts by itself: on a schedule, when something happens, or after another routine.";

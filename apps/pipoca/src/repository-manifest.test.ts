@@ -668,7 +668,7 @@ async function importedFrom(
 ): Promise<Profile> {
   const { commit: at } = await setupAt(url);
 
-  const [made] = await json<readonly Profile[]>(
+  const [made] = await json<readonly { readonly profile: Profile }[]>(
     server.api("/api/setups", {
       body: { url, commit: at, profiles: [path], versions },
     }),
@@ -678,7 +678,7 @@ async function importedFrom(
     throw new Error("nothing was imported");
   }
 
-  return made;
+  return made.profile;
 }
 
 async function repository(

@@ -88,6 +88,10 @@ One plugin per server keeps the questions with `provide.questions`, which the As
 
 `provide.models`, `provide.runners`, `provide.runtime`, `provide.gitCredentials` and `provide.profile` give the kernel models, runners and logins. `provide.runners` returns what a runner provider needs: `unplaced`, `token` and `revoke`. Its `kind.choice`, such as "A pod for each person", is how Where Sessions run in server setup offers a template whose runners it starts.
 
+## Sharing in setup repositories
+
+`provide.sharing({ read })` is how what people make in the plugin is shared in [setup repositories](../adr/0091-setup-repositories.md). `read(files)` gets the text of every file in an item's folder by path and saves nothing. It returns a one-line `summary`, what it does `also`, so nothing in it goes unseen, whether it `runsCode`, what is `missing` for the person to fill in, the paths of the `profiles` it names, and the `value` the web part's `setUp` opens the plugin's form with. A stranger may have written the files, so leave out what fits only the server it came from, such as its people and machines, and what its author trusted. Throw a `BadRequest` to say why it can't be set up.
+
 ## Everything else
 
 - `urls.public(path)` is a route's address from outside, and `urls.browser` ties an OAuth state to the browser that started it.

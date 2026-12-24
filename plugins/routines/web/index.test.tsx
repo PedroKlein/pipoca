@@ -856,7 +856,7 @@ test("a new group's form saves its title, repositories, budget, on-call lists an
       fetch: async (url, init) => {
         const method = init?.method ?? "GET";
 
-        if (method === "PUT") {
+        if (method === "POST") {
           sent.push({
             url,
             method,
@@ -922,17 +922,21 @@ test("a new group's form saves its title, repositories, budget, on-call lists an
 
   expect(sent).toEqual([
     {
-      url: "/api/ext/routines/team/groups/shop",
-      method: "PUT",
+      url: "/api/ext/routines/team/groups",
+      method: "POST",
       body: {
-        title: "Shop",
-        repositories: [
-          "https://github.com/acme/shop",
-          "https://github.com/acme/api",
-        ],
-        budget: { dailySpend: 25 },
-        onCall: { triage: ["Ana", "Bo"], nights: ["Bo"] },
-        editors: ["Ana", "Bo"],
+        name: "shop",
+        group: {
+          title: "Shop",
+          repositories: [
+            "https://github.com/acme/shop",
+            "https://github.com/acme/api",
+          ],
+          budget: { dailySpend: 25 },
+          onCall: { triage: ["Ana", "Bo"], nights: ["Bo"] },
+          editors: ["Ana", "Bo"],
+        },
+        routines: {},
       },
     },
   ]);

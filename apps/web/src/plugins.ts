@@ -419,6 +419,13 @@ export function sessionHref(session: Session): string {
     : href("session", { id: session.id });
 }
 
+// How a plugin that is on sets up what a setup repository holds of it.
+export function setUpWith(name: string, team: boolean): WebPart["setUp"] {
+  return team && !inTeamWork.has(name)
+    ? undefined
+    : enabled.find(({ plugin }) => plugin.id === name)?.setUp;
+}
+
 export function pageFills(name: string, path: string): boolean {
   const found = pageAt(ownPages(name), path);
 

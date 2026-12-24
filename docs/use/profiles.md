@@ -97,6 +97,22 @@ Open it in Settings, **Import**, by its https or ssh URL, or choose a `.tar.gz` 
 
 An entry can name the Profile it builds on by its path, such as `"buildsOn": "profiles/house-rules"`, and that one is imported with it.
 
+It can also list what people made in plugins, such as routines and routine groups, each a folder that belongs to the plugin it names:
+
+```json
+{
+  "items": [
+    {
+      "plugin": "routines",
+      "name": "Nightly check",
+      "path": "routines/nightly-check"
+    }
+  ]
+}
+```
+
+**Set up** opens that plugin's usual form, filled in, and nothing exists until you save it. A routine comes without its repository, Environment, git user, people and where its results go, which you choose. Its runs ask you before each action they may take, and an event of a git host starts it only for members of the repository, whatever its author allowed. It keeps the Profile it names if you import that Profile first. An item whose plugin is off is listed with the plugin it needs.
+
 The server reads the repository with your own git login on a host you connected, and reaches a private address only there.
 
 A Profile keeps where it came from. Its page looks for a newer version in that repository and shows every changed file, marking one that runs new code. **Take the new version** puts it in place of yours. If you edited yours, choose: **Replace mine** loses your edits, and **Add as a second Profile** keeps both. Pipoca doesn't merge the two, and nothing reaches your Sessions until you take it ([ADR 0091](../adr/0091-setup-repositories.md)).

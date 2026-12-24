@@ -21,7 +21,7 @@ import type {
   RoutineView,
   Run,
 } from "../src/model";
-import { changes, OutcomeBadge, pageAt, type Scope } from "./common";
+import { changes, OutcomeBadge, pageAt, type Scope, shortTime } from "./common";
 import { RunResults } from "./extras";
 import {
   type Follower,
@@ -30,10 +30,9 @@ import {
   maxDepth,
   outputTypeWords,
   runEnded,
-  shortTime,
   thenOf,
   triggerWords,
-} from "./words";
+} from "../src/words";
 
 // The routines that follow this one, with their triggers, and the names of
 // the owner's routines to their titles.

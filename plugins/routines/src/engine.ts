@@ -110,7 +110,11 @@ import {
   workspaceOf,
 } from "./run-text";
 import { routineViews } from "./views";
-import { groupArchives } from "./group-archive";
+import {
+  type GroupArchives,
+  groupArchives,
+  type GroupFiles,
+} from "./group-archive";
 
 const failuresToPause = 3;
 const microsPerUnit = 1_000_000;
@@ -317,6 +321,7 @@ export interface Routines {
     value: unknown,
     by?: string,
   ) => void;
+  readonly createGroup: GroupArchives["createGroup"];
   readonly removeGroup: (owner: Owner, name: string, by?: string) => void;
   readonly resumeGroup: (owner: Owner, name: string) => void;
   readonly exportGroup: (
@@ -3016,7 +3021,37 @@ export function routinesEngine(context: RoutinesContext): Routines {
     return each?.group === undefined ? undefined : each;
   };
 
-  const { exportGroup, importGroup } = groupArchives(context, {
+  // An Error says why the routine can't be saved for the owner.
+  const fits: GroupFiles["fits"] = (owner, routine, group, among = {}) => {
+    checkRepository(routine);
+
+    checkEvents(
+      routine,
+      context.events.declared(),
+      (followed) =>
+        among[followed]?.output ??
+        loaded.get(idOf(owner, followed))?.raw?.output,
+    );
+
+    allowedOf(routine);
+    destinationsOf(routine, context.destinations.declared());
+    checkChecks(routine, context.checks.declared());
+
+    for (const each of routine.when) {
+      if (each.kind === "watch") {
+        checkWatch(each.url, context.network, owner);
+      }
+    }
+
+    withGroup(routine, group);
+
+    if (owner === "team" && routine.do.kind === "message") {
+      throw new Error("a team routine starts a Session of its own each time");
+    }
+  };
+
+  const { createGroup, exportGroup, importGroup } = groupArchives(context, {
+    fits,
     ownedGroup,
     membersOf,
     hasGroup: (owner, name) => groups.has(idOf(owner, name)),
@@ -3324,6 +3359,7 @@ export function routinesEngine(context: RoutinesContext): Routines {
       membersOf(owner, name).forEach(takeUp);
       changed();
     },
+    createGroup,
     exportGroup,
     importGroup,
     memory: (session) => {
@@ -3402,25 +3438,9 @@ export function routinesEngine(context: RoutinesContext): Routines {
 
       try {
         routine = routineOf(value);
-        checkRepository(routine);
 
-        checkEvents(
-          routine,
-          context.events.declared(),
-          (followed) => loaded.get(idOf(owner, followed))?.raw?.output,
-        );
-
-        allowedOf(routine);
-        destinationsOf(routine, context.destinations.declared());
-        checkChecks(routine, context.checks.declared());
-
-        for (const each of routine.when) {
-          if (each.kind === "watch") {
-            checkWatch(each.url, context.network, owner);
-          }
-        }
-
-        withGroup(
+        fits(
+          owner,
           routine,
           group === undefined
             ? undefined
@@ -3428,12 +3448,6 @@ export function routinesEngine(context: RoutinesContext): Routines {
         );
       } catch (error) {
         throw new BadRequest(messageOf(error));
-      }
-
-      if (owner === "team" && routine.do.kind === "message") {
-        throw new BadRequest(
-          "a team routine starts a Session of its own each time",
-        );
       }
 
       const coordinator =

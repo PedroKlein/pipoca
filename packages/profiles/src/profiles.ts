@@ -662,7 +662,7 @@ export class Profiles {
       readonly team?: boolean | undefined;
       readonly versions?: Readonly<Record<string, string>> | undefined;
     },
-  ): readonly Profile[] {
+  ): readonly { readonly path: string; readonly profile: Profile }[] {
     const made = new Map<string, Profile>();
 
     try {
@@ -702,13 +702,18 @@ export class Profiles {
     }
 
     const pickedFirst = new Set([
-      ...paths.flatMap((path) => made.get(path) ?? []),
-      ...made.values(),
+      ...paths.filter((path) => made.has(path)),
+      ...made.keys(),
     ]);
 
-    return [...pickedFirst].map(({ id }) =>
-      this.#view(userId, this.#folders.read(id) ?? never(id)),
-    );
+    return [...pickedFirst].map((path) => {
+      const id = made.get(path)?.id ?? never(path);
+
+      return {
+        path,
+        profile: this.#view(userId, this.#folders.read(id) ?? never(id)),
+      };
+    });
   }
 
   // What the repository a Profile came from holds now, next to its files.

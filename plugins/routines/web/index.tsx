@@ -40,16 +40,18 @@ import {
   groupPage,
   pageAt,
   type Scope,
+  shortTime,
   summaryOf,
   teams,
   yours,
 } from "./common";
 import { GroupPage, GroupPicker } from "./groups";
+import { setUpShared } from "./set-up";
 import { RoutineList, TeamRoutinesScreen } from "./list";
 import { ReachWarning } from "./reach";
 import { placeholderIn, starters } from "./starters";
 import { objectOf } from "./sentence";
-import { placeWords, shortTime, whenWords } from "./words";
+import { placeWords, whenWords } from "../src/words";
 
 // Routines, a Session's pending wake-ups above its composer, and the notice
 // each wake-up sends when it comes (ADR 0059).
@@ -84,6 +86,7 @@ export const web = defineWeb(routines, {
 
     return `${owner === "team" ? teams.prefix : ""}${name}/${session.id}`;
   },
+  setUp: setUpShared,
   panels: { routines: { title: "Routines", Panel: TeamRoutines } },
   slots: {
     "session.composer": PendingWakeUps,

@@ -15,6 +15,7 @@ import type {
   ProfileMcpServer,
   QuestionKeeper,
   ReplyPlace,
+  Sharing,
   RunnerSource,
   ServerContext,
   SignInApi,
@@ -128,6 +129,8 @@ export interface PluginHost {
   readonly checkUpdates: () => Promise<void>;
   // Tells plugins of something the kernel did.
   readonly publish: EventBus["publish"];
+  // How a plugin that is on shares what people make in it, if it does.
+  readonly sharing: (name: string) => Sharing | undefined;
   // Drops the tables of a plugin that failed because of them, makes them again and starts it, as it
   // starts after its schema changed (ADR 0068). Says why it couldn't, or
   // undefined when no plugin has the name.
@@ -390,6 +393,7 @@ export function startPlugins(
     log: deps.log,
   });
 
+  const sharings = new Map<string, Sharing>();
   const starters: (RunnerProvider & { readonly plugin: string })[] = [];
 
   const failures = new Map<string, string>(
@@ -843,6 +847,7 @@ export function startPlugins(
       signIn: undefined as SignInProvider | undefined,
       keeper: undefined as QuestionKeeper | undefined,
       replies: undefined as ReplyPlace | undefined,
+      sharing: undefined as Sharing | undefined,
     };
 
     try {
@@ -1062,6 +1067,10 @@ export function startPlugins(
               provided.add("replies");
               staged.replies = place;
             },
+            sharing: (sharing) => {
+              provided.add("sharing");
+              staged.sharing = sharing;
+            },
             profile: (key, { name: _name, ...content }, o) => {
               provided.add("profiles");
               const profileId = `${id}.${key}`;
@@ -1212,6 +1221,10 @@ export function startPlugins(
       asked.place(id, staged.replies);
     }
 
+    if (staged.sharing !== undefined) {
+      sharings.set(id, staged.sharing);
+    }
+
     scheduled.commit();
     schedules.wake();
     extRoutes.push(...declared.declared);
@@ -1349,6 +1362,7 @@ export function startPlugins(
       });
     },
     publish: deps.events.publish,
+    sharing: (name) => sharings.get(name),
     resetData: (name) => {
       const found = manifest(name);
 

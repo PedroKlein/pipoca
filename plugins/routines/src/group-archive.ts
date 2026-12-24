@@ -2,11 +2,15 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BadRequest, Forbidden, type Owner } from "@pipoca/plugins";
 import { ArchiveTooBig, unzipped } from "@pipoca/protocol";
-import { checkChecks } from "./checks";
-import { type Group, groupFile, groupOf, withGroup } from "./group";
+import { type Group, groupFile, groupOf } from "./group";
 import type { Imported } from "./model";
-import { destinationsOf } from "./results";
-import { checkEvents, type Routine, routineOf } from "./routine";
+import {
+  type Condition,
+  namePattern,
+  type Routine,
+  routineOf,
+  runEnded,
+} from "./routine";
 import type { Loaded, LoadedGroup, RoutinesContext } from "./rows";
 import { messageOf, omit, routineName } from "./run-text";
 
@@ -17,6 +21,15 @@ const builtInAgents = ["scout", "worker", "reviewer", "delegate"];
 const manifestFile = "pipoca-group.json";
 
 export interface GroupArchives {
+  // A new group with its routines by name, or nothing when one doesn't fit.
+  // One whose name is taken gets another.
+  readonly createGroup: (
+    owner: Owner,
+    name: string,
+    group: unknown,
+    routines: Readonly<Record<string, unknown>>,
+    personId: string,
+  ) => void;
   readonly exportGroup: (
     owner: Owner,
     name: string,
@@ -30,7 +43,14 @@ export interface GroupArchives {
   ) => Promise<Imported>;
 }
 
-interface GroupFiles {
+export interface GroupFiles {
+  readonly fits: (
+    owner: Owner,
+    routine: Routine,
+    group: Group | undefined,
+    // The routines saved with it, by name.
+    among?: Readonly<Record<string, Routine>>,
+  ) => void;
   readonly ownedGroup: (owner: Owner, name: string) => LoadedGroup;
   readonly membersOf: (owner: Owner, group: string) => readonly Loaded[];
   readonly hasGroup: (owner: Owner, name: string) => boolean;
@@ -42,11 +62,9 @@ interface GroupFiles {
 
 // Groups moving between servers as archives.
 export function groupArchives(
-  context: Pick<
-    RoutinesContext,
-    "checks" | "destinations" | "environments" | "events" | "log" | "profiles"
-  >,
+  context: Pick<RoutinesContext, "environments" | "log" | "profiles">,
   {
+    fits,
     ownedGroup,
     membersOf,
     hasGroup,
@@ -56,6 +74,150 @@ export function groupArchives(
     reload,
   }: GroupFiles,
 ): GroupArchives {
+  const checked = (
+    owner: Owner,
+    name: string,
+    group: Group,
+    members: Readonly<Record<string, Routine>>,
+  ): void => {
+    if (!namePattern.test(name)) {
+      throw new Error(
+        "a group's name is lower-case letters, digits and dashes",
+      );
+    }
+
+    if (hasGroup(owner, name)) {
+      throw new Error(`there is a group ${name} already`);
+    }
+
+    for (const [at, routine] of Object.entries(members)) {
+      if (!namePattern.test(at)) {
+        throw new Error(`${at} isn't a routine's name`);
+      }
+
+      if (hasRoutine(owner, at)) {
+        throw new Error(`there is a routine ${at} already`);
+      }
+
+      try {
+        fits(owner, routine, group, members);
+      } catch (error) {
+        throw new Error(`${at}: ${messageOf(error)}`, { cause: error });
+      }
+    }
+
+    if (
+      Object.values(members).filter(({ coordinator }) => coordinator === true)
+        .length > 1
+    ) {
+      throw new Error("a group has one coordinator");
+    }
+  };
+
+  // The routines under names the owner has free, with those that follow one
+  // another still doing so.
+  const underFreeNames = (
+    owner: Owner,
+    members: Readonly<Record<string, Routine>>,
+  ): Readonly<Record<string, Routine>> => {
+    const names = new Map<string, string>();
+
+    for (const name of Object.keys(members)) {
+      let free = name;
+
+      for (
+        let next = 2;
+        hasRoutine(owner, free) || (free !== name && free in members);
+        next += 1
+      ) {
+        free = `${name.slice(0, 58)}-${String(next)}`;
+      }
+
+      names.set(name, free);
+    }
+
+    const renamed = <T>(value: T): T | string =>
+      typeof value === "string" ? (names.get(value) ?? value) : value;
+
+    const following = (where: Condition): Condition => {
+      if (where.field !== "routine") {
+        return where;
+      }
+
+      if ("is" in where) {
+        return { ...where, is: renamed(where.is) };
+      }
+
+      return "oneOf" in where
+        ? { ...where, oneOf: where.oneOf.map(renamed) }
+        : where;
+    };
+
+    return Object.fromEntries(
+      Object.entries(members).map(([name, routine]) => [
+        names.get(name) ?? name,
+        {
+          ...routine,
+          when: routine.when.map((each) =>
+            each.kind === "event" &&
+            each.event === runEnded &&
+            each.where !== undefined
+              ? { ...each, where: each.where.map(following) }
+              : each,
+          ),
+        },
+      ]),
+    );
+  };
+
+  const write = (
+    owner: Owner,
+    name: string,
+    group: Group,
+    members: Readonly<Record<string, Routine>>,
+    personId: string,
+  ): void => {
+    const dir = groupDirOf(owner, name);
+
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, groupFile), `${JSON.stringify(group, null, 2)}\n`);
+
+    for (const [at, routine] of Object.entries(members)) {
+      writeFileSync(
+        join(dir, `${at}.json`),
+        `${JSON.stringify(routine, null, 2)}\n`,
+      );
+
+      created(owner, at, personId);
+    }
+
+    reload();
+  };
+
+  const createGroup: GroupArchives["createGroup"] = (
+    owner,
+    name,
+    given,
+    routines,
+    personId,
+  ) => {
+    try {
+      const group = groupOf(given);
+
+      const members = underFreeNames(
+        owner,
+        Object.fromEntries(
+          Object.entries(routines).map(([at, value]) => [at, routineOf(value)]),
+        ),
+      );
+
+      checked(owner, name, group, members);
+      write(owner, name, group, members, personId);
+    } catch (error) {
+      throw new BadRequest(messageOf(error));
+    }
+  };
+
   // A group as one .tar.gz: its folder, and the agent and workflow files
   // its routines start, from each routine's Profile. It holds no secrets:
   // webhook secrets and logins stay on the server.
@@ -151,16 +313,12 @@ export function groupArchives(
       throw new BadRequest(`the archive has no <group>/${groupFile}`);
     }
 
-    if (hasGroup(owner, name)) {
-      throw new BadRequest(`there is a group ${name} already`);
-    }
-
     const known = (environment: string | undefined) =>
       environment !== undefined &&
       context.environments.get(environment) !== undefined;
 
     let group: Group;
-    const routinesIn = new Map<string, Routine>();
+    const routinesIn: Record<string, Routine> = {};
 
     try {
       const given = groupOf(JSON.parse(texts.get(groupPath) ?? ""));
@@ -187,19 +345,9 @@ export function groupArchives(
           continue;
         }
 
-        if (hasRoutine(owner, routineAt)) {
-          throw new Error(`there is a routine ${routineAt} already`);
-        }
-
         const parsed = routineOf(JSON.parse(text));
 
-        if (owner === "team" && parsed.do.kind === "message") {
-          throw new Error(
-            `${routineAt}: a team routine starts a Session of its own each time`,
-          );
-        }
-
-        const routine: Routine =
+        routinesIn[routineAt] =
           parsed.do.kind === "message"
             ? parsed
             : {
@@ -211,13 +359,9 @@ export function groupArchives(
                   }),
                 },
               };
-
-        checkEvents(routine, context.events.declared());
-        destinationsOf(routine, context.destinations.declared());
-        checkChecks(routine, context.checks.declared());
-        withGroup(routine, group);
-        routinesIn.set(routineAt, routine);
       }
+
+      checked(owner, name, group, routinesIn);
     } catch (error) {
       throw new BadRequest(messageOf(error));
     }
@@ -246,38 +390,24 @@ export function groupArchives(
       }
     }
 
-    const dir = groupDirOf(owner, name);
-
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, groupFile), `${JSON.stringify(group, null, 2)}\n`);
-
-    for (const [routineAt, routine] of routinesIn) {
-      writeFileSync(
-        join(dir, `${routineAt}.json`),
-        `${JSON.stringify(routine, null, 2)}\n`,
-      );
-
-      created(owner, routineAt, personId);
-    }
+    write(owner, name, group, routinesIn, personId);
 
     context.log("routine group imported", {
       owner,
       name,
-      routines: routinesIn.size,
+      routines: Object.keys(routinesIn).length,
       added: Object.keys(added).length,
     });
 
-    reload();
-
     return {
       name,
-      routines: [...routinesIn.keys()].sort(),
+      routines: Object.keys(routinesIn).sort(),
       added: Object.keys(added),
       kept: shared.flatMap(([path]) => (path in added ? [] : [path])),
     };
   };
 
-  return { exportGroup, importGroup };
+  return { createGroup, exportGroup, importGroup };
 }
 
 // The agents and workflows a routine's runs start, by name.

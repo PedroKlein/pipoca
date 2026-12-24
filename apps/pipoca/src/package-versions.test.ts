@@ -210,11 +210,11 @@ test("writes down the version of a package a setup brings without one", async ()
     server.api(`/api/setups?url=${encodeURIComponent(url)}`),
   );
 
-  const [made] = await json<readonly Profile[]>(
+  const [made] = await json<readonly { readonly profile: Profile }[]>(
     server.api("/api/setups", { body: { url, commit, profiles: ["a"] } }),
   );
 
-  expect(made?.packages).toEqual(["npm:pi-lint@2.0.0"]);
+  expect(made?.profile.packages).toEqual(["npm:pi-lint@2.0.0"]);
 });
 
 test("keeps a package as written when nothing answers for it, or its name isn't one", async () => {
