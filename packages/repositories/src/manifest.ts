@@ -5,10 +5,16 @@ import type { ManifestEntry } from "@pipoca/protocol";
 // A repository, or what it holds, that the server won't take.
 export class InvalidRepository extends Error {}
 
+// A Profile can name the one it builds on, by its path (ADR 0091).
+export interface ListedEntry extends ManifestEntry {
+  readonly buildsOn?: string;
+}
+
 // The file at a repository's root that lists what it shares (ADR 0063).
 const manifestFile = "pipoca.json";
 
 const maxManifestBytes = 256 * 1024;
+const maxEntries = 100;
 
 // Whether a clone has a pipoca.json at its root.
 export function manifestFound(dir: string): boolean {
@@ -21,56 +27,75 @@ export function manifestFound(dir: string): boolean {
 export function listedIn(
   dir: string,
   kind: "profiles" | "templates",
-): readonly ManifestEntry[] {
-  const file = join(dir, manifestFile);
-  const info = lstatSync(file, { throwIfNoEntry: false });
+): readonly ListedEntry[] {
+  const listed = entriesIn(dir, kind).map((entry) => {
+    const { name, path, buildsOn } = entry;
 
-  if (info === undefined) {
-    return [];
-  }
-
-  if (!info.isFile() || info.size > maxManifestBytes) {
-    throw new InvalidRepository(`${manifestFile} must be a small file`);
-  }
-
-  let manifest: unknown;
-  try {
-    manifest = JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    throw new InvalidRepository(`${manifestFile} is not JSON`);
-  }
-
-  const entries = isRecord(manifest) ? manifest[kind] : undefined;
-
-  if (entries === undefined) {
-    return [];
-  }
-
-  if (!Array.isArray(entries)) {
-    throw new InvalidRepository(`${kind} in ${manifestFile} must be a list`);
-  }
-
-  return entries.map((entry: unknown) => {
     if (
-      !isRecord(entry) ||
-      typeof entry["name"] !== "string" ||
-      entry["name"].trim() === "" ||
-      typeof entry["path"] !== "string"
+      typeof name !== "string" ||
+      name.trim() === "" ||
+      typeof path !== "string"
     ) {
       throw new InvalidRepository(
         `each entry of ${kind} in ${manifestFile} needs a name and a path`,
       );
     }
 
-    return { name: entry["name"].trim(), path: insidePath(entry["path"]) };
+    return {
+      name: name.trim(),
+      path: insidePath(path),
+      ...(typeof buildsOn === "string" && { buildsOn: insidePath(buildsOn) }),
+    };
   });
+
+  if (new Set(listed.map(({ path }) => path)).size < listed.length) {
+    throw new InvalidRepository(
+      `${kind} in ${manifestFile} lists the same path twice`,
+    );
+  }
+
+  return listed;
+}
+
+function entriesIn(
+  dir: string,
+  kind: string,
+): readonly Readonly<Record<string, unknown>>[] {
+  if (!manifestFound(dir)) {
+    return [];
+  }
+
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(repositoryFile(dir, manifestFile));
+  } catch (error) {
+    throw error instanceof SyntaxError
+      ? new InvalidRepository(`${manifestFile} is not JSON`)
+      : error;
+  }
+
+  const entries = isRecord(manifest) ? (manifest[kind] ?? []) : [];
+
+  if (!Array.isArray(entries) || !entries.every(isRecord)) {
+    throw new InvalidRepository(
+      `${kind} in ${manifestFile} must be a list of objects`,
+    );
+  }
+
+  if (entries.length > maxEntries) {
+    throw new InvalidRepository(
+      `${kind} in ${manifestFile} lists more than ${String(maxEntries)}`,
+    );
+  }
+
+  return entries;
 }
 
 // The entries of the manifest the paths name, each of which it must list.
 export function picked(
-  listed: readonly ManifestEntry[],
+  listed: readonly ListedEntry[],
   paths: readonly string[],
-): readonly ManifestEntry[] {
+): readonly ListedEntry[] {
   return paths.map((path) => {
     const found = listed.find((each) => each.path === path);
 

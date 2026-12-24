@@ -1,5 +1,6 @@
 import { type TObject, type TProperties, Type } from "typebox";
 import { environmentRelays, privateHosts } from "./reach";
+import { importSetup, setup } from "./setups";
 import {
   newerVersion,
   takeNewer,
@@ -829,6 +830,37 @@ export const routes = {
     query: Type.Object({ url: Type.String() }),
     response: repositoryManifest,
     long: true,
+  },
+
+  // What a repository holds, to look at before taking anything. It runs
+  // nothing (ADR 0091).
+  "setups.read": {
+    method: "GET",
+    path: "/api/setups",
+    auth: "person",
+    query: Type.Object({ url: Type.String() }),
+    response: setup,
+    long: true,
+  },
+  "setups.import": {
+    method: "POST",
+    path: "/api/setups",
+    auth: "person",
+    body: importSetup,
+    response: Type.Array(profile),
+    status: 201,
+    changes: ["profiles"],
+    long: true,
+  },
+  // An export someone downloaded, which the server keeps for a while under
+  // the address it answers with.
+  "setups.uploads.create": {
+    method: "POST",
+    path: "/api/setups/uploads",
+    auth: "person",
+    body: "bytes",
+    response: Type.Object({ url: Type.String() }),
+    status: 201,
   },
 
   // The version a package's source installs now, and a newer one if there is

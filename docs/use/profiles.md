@@ -11,7 +11,7 @@ A Profile is a Pi agent folder, like your `~/.pi/agent`: packages, instructions,
 
 ## Make one
 
-- **Import** from a folder, such as your `~/.pi/agent` (logins and Session history stay behind, while [keys in `models.json`](#keys-in-modelsjson) come along), from an exported `.tar.gz`, or from a git repository that holds a Profile folder.
+- **Import** from a folder, such as your `~/.pi/agent` (logins and Session history stay behind, while [keys in `models.json`](#keys-in-modelsjson) come along), from an exported `.tar.gz`, or from a [git repository](#profiles-from-a-repository).
 - **New Profile** starts empty: plain Pi.
 - **Ask the assistant** to build one. A thread builds it as a folder in its workspace and installs it once you allow it ([The assistant](assistant.md)).
 
@@ -93,10 +93,12 @@ A repository can share Profiles with a `pipoca.json` at its root that lists them
 }
 ```
 
-Import a Profile from that repository's https or ssh URL on the Profiles page, pick the ones to bring, and each becomes a Profile of yours to edit. The server reads it with your own git login on a host you connected, and reaches a private address only there.
+Open it in Settings, **Import**, by its https or ssh URL, or choose a `.tar.gz` of it that you downloaded. Looking inside runs nothing. You see the README, every file of each Profile, and what in the ones you pick would run in your Sessions: packages, extensions, scripts, MCP servers and commands. A package or MCP server without an exact version is marked, and **Set a version** shows and keeps the one that installs now. Import does the same for a package you leave without one. Files no page can show are listed too, and invisible characters are spelled out. Each Profile you import becomes one of yours to edit. Admins import for the team in Team setup, **Import**.
+
+An entry can name the Profile it builds on by its path, such as `"buildsOn": "profiles/house-rules"`, and that one is imported with it.
+
+The server reads the repository with your own git login on a host you connected, and reaches a private address only there.
 
 A Profile keeps where it came from. Its page looks for a newer version in that repository and shows every changed file, marking one that runs new code. **Take the new version** puts it in place of yours. If you edited yours, choose: **Replace mine** loses your edits, and **Add as a second Profile** keeps both. Pipoca doesn't merge the two, and nothing reaches your Sessions until you take it ([ADR 0091](../adr/0091-setup-repositories.md)).
-
-A repository without `pipoca.json` imports as one Profile from its root folder.
 
 This `pipoca.json` is a different file from the server's config file of the same name. It can also list [Environment templates](../admin/environments.md#templates-from-a-repository).

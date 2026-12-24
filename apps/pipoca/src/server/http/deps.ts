@@ -1,3 +1,4 @@
+import type { Setups } from "../../setups";
 import type { PluginHost } from "@pipoca/pluginhost";
 import type { Clock, Log, RouteKey, ServerUse } from "@pipoca/protocol";
 import type { Profiles } from "@pipoca/profiles";
@@ -47,6 +48,7 @@ export interface ApiDeps {
   readonly environments: Environments;
   readonly profiles: Profiles;
   readonly plugins: PluginHost;
+  readonly setups: Setups;
   readonly changes: Changes;
   readonly callers: Callers;
   readonly clock: Clock;

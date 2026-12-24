@@ -1,6 +1,6 @@
 import { HttpError, NotFound, Type } from "@pipoca/plugins";
 import { checkBody, isObject } from "@pipoca/plugins/host";
-import { type Owner, type Profile, repositoryImport } from "@pipoca/protocol";
+import type { Owner, Profile } from "@pipoca/protocol";
 import type { Layer, Profiles } from "@pipoca/profiles";
 import type { ApiDeps, Group } from "../deps";
 import { type PackageVersions, packageVersions } from "../package-versions";
@@ -37,10 +37,9 @@ function ok<T>(result: Result<T>): T {
 }
 
 // Where a new Profile comes from, when not from its content: a copy of
-// another, a repository, or an exported Profile file.
+// another, or an exported Profile file.
 const origin = Type.Object({
   from: Type.Optional(Type.String({ minLength: 1 })),
-  ...Type.Partial(repositoryImport).properties,
   pipocaProfile: Type.Optional(Type.Unknown()),
 });
 
@@ -81,12 +80,11 @@ export function profileRoutes({
     body: unknown,
     caller: PersonCaller,
   ): Promise<Profile> => {
-    const { from, source, pipocaProfile } = isObject(body)
+    const { from, pipocaProfile } = isObject(body)
       ? checkBody(body, origin)
       : {};
 
-    const copies =
-      from !== undefined || source !== undefined || pipocaProfile !== undefined;
+    const copies = from !== undefined || pipocaProfile !== undefined;
 
     if (caller.team && copies) {
       throw new HttpError(
@@ -101,28 +99,6 @@ export function profileRoutes({
       log("profile copied", { profileId: copied.id, from });
 
       return copied;
-    }
-
-    if (source !== undefined) {
-      const clone = await checkFetchable(source.url, ownerOf(caller), plugins);
-
-      const [imported] =
-        source.path === undefined
-          ? [await profiles.importFromGit(caller.id, source.url, clone)]
-          : await profiles.importListed(
-              caller.id,
-              source.url,
-              [source.path],
-              clone,
-            );
-
-      if (imported === undefined) {
-        throw new NotFound("The repository lists no Profile there.");
-      }
-
-      log("profile imported", { profileId: imported.id });
-
-      return imported;
     }
 
     if (pipocaProfile !== undefined) {

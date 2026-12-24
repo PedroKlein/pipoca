@@ -25,14 +25,14 @@ export async function readNewer<T>(
 
 // Reads the repository only at the commit the person looked at.
 export async function readAt<T>(
-  source: RepositorySource,
+  source: Pick<RepositorySource, "url">,
   commit: string,
-  read: (clone: Clone) => T,
+  read: (clone: Clone) => Promise<T> | T,
   options: CloneOptions = {},
 ): Promise<T> {
   return withClone(
     source.url,
-    (clone) => {
+    async (clone) => {
       if (clone.commit !== commit) {
         throw new RepositoryChanged();
       }
@@ -65,18 +65,47 @@ export function changedFiles(
 
       return was !== undefined && is?.equals(was) === true
         ? []
-        : [{ path, before: textOf(was), after: textOf(is) }];
+        : [
+            {
+              path,
+              before: was === undefined ? null : shownText(was),
+              after: is === undefined ? null : shownText(is),
+            },
+          ];
     });
 }
 
 const maxText = 200_000;
 
-function textOf(content: Buffer | undefined): string | null {
-  if (content === undefined) {
-    return null;
+// Characters that take no space or turn text around, so what a person reads
+// isn't what Pi reads.
+const invisible =
+  /[\0\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u{E0000}-\u{E007F}]/gu;
+
+// A file as a page shows it before someone takes it.
+export function shownText(content: Buffer): string {
+  return (
+    readable(content) ??
+    `Not shown: ${String(content.length)} bytes, SHA-256 ${filesHash(new Map([["", content]]))}`
+  );
+}
+
+// The text of a file with what is invisible spelled out, or undefined for one
+// that isn't text or is too long to read.
+export function readable(content: Buffer): string | undefined {
+  if (content.length > maxText) {
+    return undefined;
   }
 
-  return content.length > maxText || content.includes(0)
-    ? `Not shown: ${String(content.length)} bytes, SHA-256 ${filesHash(new Map([["", content]]))}`
-    : content.toString("utf8");
+  try {
+    return new TextDecoder("utf-8", { fatal: true })
+      .decode(content)
+      .replace(
+        invisible,
+        (char) =>
+          `[U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}]`,
+      );
+  } catch {
+    return undefined;
+  }
 }

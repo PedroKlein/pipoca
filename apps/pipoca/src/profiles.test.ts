@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import {
   mkdir,
   mkdtemp,
@@ -25,6 +24,7 @@ import {
 import { protocolVersion, versionHeader } from "@pipoca/protocol";
 import { runnerCredentials } from "./testdata/runners";
 import { json, testServer, type TestServer } from "./testdata/harness";
+import { secondUserCookie } from "./testdata/sign-in";
 
 const run = promisify(execFile);
 
@@ -48,27 +48,6 @@ afterEach(async () => {
   await server.close();
   await rm(root, { recursive: true, force: true });
 });
-
-// Signs in a second user, who isn't an admin, and returns their cookie.
-async function secondUser(): Promise<string> {
-  await server.signedIn();
-
-  const db = new DatabaseSync(join(root, "server.db"));
-
-  db.prepare(
-    "insert into users (id, name, password_hash, created_at, admin) values (?, 'ana', ?, ?, 0)",
-  ).run(randomUUID(), await Bun.password.hash("battery staple"), Date.now());
-
-  db.close();
-
-  const response = await fetch(new URL("/api/auth/session", server.url), {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name: "ana", password: "battery staple" }),
-  });
-
-  return response.headers.get("set-cookie")?.split(";")[0] ?? "";
-}
 
 async function poll(
   models: Pick<WorkPoll, "models" | "registeredModels"> = { models: [] },
@@ -200,7 +179,7 @@ test("keeps a one-line description of what a Profile is for", async () => {
 });
 
 test("each user picks their own default and keeps their Profiles to themselves", async () => {
-  const ana = await secondUser();
+  const ana = await secondUserCookie(server, join(root, "server.db"));
   const workspace = { kind: "folder", path: root };
 
   const work = await json<Profile>(
@@ -632,22 +611,12 @@ test("imports from git only over https or ssh", async () => {
   await run("git", ["init", "--quiet", repository]);
 
   for (const url of [repository, `file://${repository}`, "-u", "http://x/y"]) {
-    const response = await server.api("/api/profiles", {
-      body: { source: { url } },
-    });
+    const response = await server.api(
+      `/api/setups?url=${encodeURIComponent(url)}`,
+    );
 
     expect({ url, status: response.status }).toEqual({ url, status: 400 });
   }
-
-  const notText = await server.api("/api/profiles", {
-    body: { source: { url: 5 } },
-  });
-
-  expect(await notText.json()).toEqual({
-    error: "invalid",
-    message: "source.url must be string",
-    field: "source.url",
-  });
 });
 
 test("a Session whose Profile was deleted can't come back", async () => {
@@ -868,7 +837,7 @@ test("only admins make and change team Profiles, which every user sees apart", a
 
   expect([copy.name, copy.ownerId]).toEqual(["Team work copy", "team"]);
 
-  const ana = await secondUser();
+  const ana = await secondUserCookie(server, join(root, "server.db"));
   const theirs = await json<Profile[]>(server.as(ana)("/api/profiles"));
 
   const teams = await json<Profile[]>(
@@ -1659,7 +1628,7 @@ test("an admin shares a Profile and makes it theirs again while nobody else uses
 
   expect(shared.ownerId).toBeNull();
 
-  const ana = await secondUser();
+  const ana = await secondUserCookie(server, join(root, "server.db"));
 
   const anas = await json<Profile>(
     server.api("/api/profiles", {
@@ -1762,7 +1731,7 @@ test("shows the folder a runner would get for a Profile, layers and all", async 
     await json<unknown>(server.api(`/api/profiles/${team.id}/stacked`)),
   ).toEqual({ "AGENTS.md": "Team.\n\nTeam work." });
 
-  const ana = await secondUser();
+  const ana = await secondUserCookie(server, join(root, "server.db"));
 
   const hidden = await server.api(`/api/profiles/${work.id}/stacked`, {
     headers: { cookie: ana },

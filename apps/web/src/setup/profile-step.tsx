@@ -5,14 +5,12 @@ import {
   FileButton,
   Icon,
   plural,
-  TextInput,
 } from "@pipoca/ui";
 import { useLayerNames } from "@pipoca/plugins/web";
-import type { ListedProfile, RepositoryManifest } from "@pipoca/protocol";
 import { type ReactElement, useState } from "react";
 import { request } from "../data/client";
 import { seed, useAction } from "../data/hooks";
-import { NothingListed } from "../settings/profiles/nothing-listed";
+import { ImportSetup } from "../settings/setups/import";
 import { StepFooter } from "./footer";
 import {
   chosenFiles,
@@ -26,11 +24,6 @@ import {
 } from "./profile-import";
 
 type Choice = "team" | "folder" | "git" | "clean";
-
-interface Found {
-  readonly url: string;
-  readonly manifest: RepositoryManifest;
-}
 
 // Starts the person's own setup from a team Profile, an existing Pi setup
 // item by item into their own layer, or a repository (ADR 0063). Pi's defaults is an
@@ -51,9 +44,6 @@ export function ProfileStep({
   const into = useLayerNames().defaults;
   const [picked, setPicked] = useState(own);
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
-  const [url, setUrl] = useState("");
-  const [found, setFound] = useState<Found>();
-  const [path, setPath] = useState<string>();
   const [done, setDone] = useState<string>();
 
   const toggle = (id: string): void => {
@@ -222,63 +212,21 @@ export function ProfileStep({
           "git",
           "Start from a git repository",
           "A repository with a pipoca.json at its root that says where its Pi config is.",
-          <div className="flex flex-col gap-3">
-            <form
-              className="flex flex-wrap gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const looked = url.trim();
-
-                run(async () => {
-                  setFound(undefined);
-
-                  const manifest = await request("repositories.manifest", {
-                    query: { url: looked },
-                  });
-
-                  setFound({ url: looked, manifest });
-                  setPath(manifest.profiles[0]?.path);
-
-                  return "";
-                });
-              }}
-            >
-              <TextInput
-                aria-label="Repository address"
-                required
-                value={url}
-                placeholder="https://git.example.com/you/dotfiles.git"
-                onChange={(event) => {
-                  setUrl(event.target.value);
-                }}
-                className="min-w-60 flex-1"
-              />
-              <Button type="submit">Look</Button>
-            </form>
-            {found !== undefined && found.manifest.profiles.length > 0 && (
-              <Listed
-                found={found}
-                path={path}
-                onPath={setPath}
-                onPick={(entry) => {
+          <div>
+            <ImportSetup
+              onImported={([first]) => {
+                if (first !== undefined) {
                   run(async () => {
-                    const made = await request("profiles.create", {
-                      body: { source: { url: found.url, path: entry.path } },
-                    });
-
                     await request("profiles.update", {
-                      params: { id: made.id },
+                      params: { id: first.id },
                       body: { isDefault: true },
                     });
 
-                    return `Made ${made.name} your default Profile.`;
+                    return `Made ${first.name} your default Profile.`;
                   });
-                }}
-              />
-            )}
-            {found?.manifest.profiles.length === 0 && (
-              <NothingListed found={found.manifest.found} />
-            )}
+                }
+              }}
+            />
           </div>,
         )}
         {option(
@@ -327,96 +275,4 @@ async function providersThere(): Promise<Existing["providers"]> {
   const saved = await request("me.profileDefaults.file", { params: { path } });
 
   return savedProviders(await saved.text());
-}
-
-function holdings({ path, holds }: ListedProfile): string {
-  if (holds === undefined) {
-    return `${path} · not in the repository`;
-  }
-
-  const parts = [
-    holds.skills > 0 && plural(holds.skills, "skill"),
-    holds.packages > 0 && plural(holds.packages, "package"),
-    holds.agentsMd && "AGENTS.md",
-  ].filter((part) => part !== false);
-
-  return [path, parts.length === 0 ? "empty" : parts.join(", ")].join(" · ");
-}
-
-// The Profiles a repository's pipoca.json lists, one to make the default.
-function Listed({
-  found: { url, manifest },
-  path,
-  onPath,
-  onPick,
-}: {
-  readonly found: Found;
-  readonly path: string | undefined;
-  readonly onPath: (path: string) => void;
-  readonly onPick: (entry: ListedProfile) => void;
-}): ReactElement {
-  const count = manifest.profiles.length;
-  const picked = manifest.profiles.find((entry) => entry.path === path);
-
-  const repository =
-    url
-      .replace(/\.git$/, "")
-      .split("/")
-      .at(-1) ?? url;
-
-  return (
-    <div
-      role="group"
-      aria-label="Profiles in the repository"
-      className="flex flex-col gap-3 rounded-lg border border-line bg-bg p-4"
-    >
-      <span className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="text-ui font-medium text-fg-strong">
-          pipoca.json lists {plural(count, "Profile")}
-        </span>
-        <span className="font-mono text-mono-sm text-fg-dim">
-          {repository} @ {manifest.commit.slice(0, 7)}
-        </span>
-      </span>
-      <ul className="flex flex-col gap-1.5">
-        {manifest.profiles.map((entry) => (
-          <li key={entry.path}>
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-md px-2 py-1.5 hover:bg-hover">
-              <input
-                type="radio"
-                name="listed-profile"
-                className="mt-1"
-                checked={entry.path === path}
-                onChange={() => {
-                  onPath(entry.path);
-                }}
-              />
-              <span className="flex flex-col">
-                <span className="text-label font-medium text-fg">
-                  {entry.name}
-                </span>
-                <span className="font-mono text-mono-sm text-fg-dim">
-                  {holdings(entry)}
-                </span>
-              </span>
-            </label>
-          </li>
-        ))}
-      </ul>
-      <span className="text-caption text-fg-dim">
-        It stays in sync: pushes to the repository update the Profile.
-      </span>
-      {picked !== undefined && (
-        <Button
-          variant="primary"
-          className="self-start"
-          onClick={() => {
-            onPick(picked);
-          }}
-        >
-          Make “{picked.name}” my default Profile
-        </Button>
-      )}
-    </div>
-  );
 }

@@ -3,6 +3,7 @@ import type { ReactElement, ReactNode } from "react";
 import { EnvironmentsPage } from "../settings/environments/environments";
 import { PluginBoundary } from "../plugin-boundary";
 import { enabledPlugins } from "../plugins";
+import { ImportPage } from "../settings/setups/import";
 import { ProfilesPage } from "../settings/profiles/profiles";
 import { href } from "../router";
 import { HubLayout, TeamNaming, TeamPlugins } from "./setup-parts";
@@ -49,6 +50,7 @@ export function TeamSetup({
     { section: "environments", label: "Environments" },
     ...plugins.filter(({ group }) => group === "runs-on"),
     { section: "plugins", label: "Plugins" },
+    { section: "import", label: "Import" },
     ...plugins.filter(({ group }) => group === "rules"),
     { section: "layout", label: "Hub layout" },
     { section: "name", label: "Name" },
@@ -58,6 +60,8 @@ export function TeamSetup({
     switch (section) {
       case "environments":
         return <EnvironmentsPage team selected={rest} />;
+      case "import":
+        return <ImportPage team />;
       case "plugins":
         return <TeamPlugins />;
       case "layout":

@@ -21,10 +21,8 @@ export {
   type JoinInfo,
   type JoinItem,
   type ListedTemplate,
-  type ListedProfile,
   type ManifestEntry,
   type ModelChoices,
-  type RepositoryManifest,
   moveToTeam,
   type MoveToTeam,
   type Newcomers,
@@ -53,6 +51,13 @@ export {
   templateEntry,
   type User,
 } from "./browser";
+export type {
+  ImportSetup,
+  RunsCode,
+  Setup,
+  SetupFile,
+  SetupProfile,
+} from "./setups";
 export { type DiffLine, diffSteps, lineDiff } from "./line-diff";
 export {
   hasExactVersion,

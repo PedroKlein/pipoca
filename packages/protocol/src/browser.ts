@@ -303,32 +303,12 @@ const manifestEntry = Type.Object({
 
 export type ManifestEntry = Wire<typeof manifestEntry>;
 
-// What a listed Profile's folder holds, to tell them apart before picking.
-const listedProfile = Type.Object({
-  ...manifestEntry.properties,
-  holds: Type.Optional(
-    Type.Object({
-      skills: Type.Number(),
-      packages: Type.Number(),
-      agentsMd: Type.Boolean(),
-    }),
-  ),
-});
-
-export type ListedProfile = Wire<typeof listedProfile>;
-
-// What a repository's pipoca.json lists, by kind, at the commit read.
+// The Environment templates a repository's pipoca.json lists.
 export const repositoryManifest = Type.Object({
-  found: Type.Boolean({ description: "Whether it has a pipoca.json" }),
-  commit: Type.String(),
-  profiles: Type.Array(listedProfile),
   templates: Type.Array(manifestEntry),
 });
 
-export type RepositoryManifest = Wire<typeof repositoryManifest>;
-
-// Where a Profile or template comes from: a folder a repository's
-// pipoca.json lists, or for a Profile the repository's root.
+// Where a template comes from: a file a repository's pipoca.json lists.
 export const repositoryImport = Type.Object({
   source: Type.Object({
     url: Type.String(),

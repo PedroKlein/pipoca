@@ -7,6 +7,7 @@ export {
 } from "./fetch";
 export {
   InvalidRepository,
+  type ListedEntry,
   listedIn,
   manifestFound,
   picked,
@@ -19,4 +20,6 @@ export {
   readAt,
   readNewer,
   RepositoryChanged,
+  readable,
+  shownText,
 } from "./newer";
