@@ -74,7 +74,7 @@ A Profile, or My defaults, can turn off any item it inherits, for itself only: a
 ## Shared and team Profiles
 
 - A Profile is yours or shared with everyone from the moment it's made. A shared one is changed only by admins, and an admin can switch a Profile of their own between the two from its page.
-- A team Profile belongs to the team and runs team Sessions. Admins manage it, and the server base sits under it, never anyone's My defaults ([Team work](team.md)).
+- A team Profile belongs to the team and runs team Sessions. Admins manage it, and the Server base sits under it, never anyone's My defaults ([Team work](team.md)).
 
 ## Profiles from a repository
 

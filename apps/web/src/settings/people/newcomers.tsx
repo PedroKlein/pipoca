@@ -47,8 +47,8 @@ export function NewcomersCard({
   const chips = [
     ...(summary.template === undefined ? [] : [summary.template]),
     summary.profiles.length === 0
-      ? "Base Profile"
-      : `Base Profile + ${summary.profiles.join(", ")}`,
+      ? "Server base"
+      : `Server base + ${summary.profiles.join(", ")}`,
     ...summary.required.map((title) => `Must do: ${title}`),
   ];
 
@@ -107,7 +107,7 @@ export function TheirSetup({
 
   const ready = [
     ...(summary.template === undefined ? [] : [summary.template]),
-    "the base Profile",
+    "the Server base",
   ];
 
   return (

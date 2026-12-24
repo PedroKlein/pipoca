@@ -203,7 +203,7 @@ function joining(
       ? []
       : [
           {
-            title: "Team base Profile",
+            title: "Server base",
             summary: sentence(baseParts.join(", ")),
             optional: false,
           },

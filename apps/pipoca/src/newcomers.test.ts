@@ -117,7 +117,7 @@ test("an invite shows what the team set up and what's left to the newcomer", asy
         summary: "You get your own Environment from it",
       },
       {
-        title: "Team base Profile",
+        title: "Server base",
         summary: "Instructions, 1 package, linear",
       },
       { title: "Profiles to pick from", summary: "Backend" },

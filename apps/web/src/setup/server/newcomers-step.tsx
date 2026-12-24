@@ -86,7 +86,7 @@ function Preselected({
         />
         <Row
           leading={<Badge state="done">Always</Badge>}
-          title="Server default Profile"
+          title="Server base"
           description={
             packages.length === 0 ? "Pi's defaults" : packages.join(", ")
           }
@@ -108,7 +108,7 @@ function TheirSteps({
   );
 
   // Where Pi works shows on the left, as what the team picked for them.
-  const theirs = personSteps().filter(({ id }) => id !== "where");
+  const theirs = personSteps(true).filter(({ id }) => id !== "where");
 
   const toggled = (list: readonly string[], id: string): readonly string[] =>
     list.includes(id) ? list.filter((each) => each !== id) : [...list, id];

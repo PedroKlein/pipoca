@@ -190,8 +190,7 @@ export function ProfileStep({
                   Goes into <span className="font-medium text-fg">{into}</span>,
                   yours alone, under every Profile of yours. Packages, MCP
                   servers and models are added to what's there. An MCP server or
-                  model provider with the same name is replaced. The server's
-                  shared Default stays as it is.
+                  model provider with the same name is replaced.
                 </p>
                 <Button
                   variant="primary"

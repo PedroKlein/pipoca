@@ -19,9 +19,9 @@ interface TeamKey {
   readonly proxied: boolean;
 }
 
-// The API keys an admin puts on the server base for the providers the server
+// The API keys an admin puts on the Server base for the providers the server
 // pays for (ADR 0066, ADR 0072). Any provider Pi knows, or a package of the
-// server default Profile adds, may be one, and none is an answer too.
+// Server base adds, may be one, and none is an answer too.
 export function SharedKeysStep(): ReactElement | null {
   const api = useApi(logins);
 
@@ -170,10 +170,10 @@ export function SharedKeysStep(): ReactElement | null {
           </Picker>
         )}
         <p className="text-caption text-fg-dim">
-          Every provider Pi knows, plus any the server default Profile&apos;s
-          packages add. The server lists those itself, a moment after you add a
-          package. Missing one? Add its package to the server default Profile,
-          the step before this one.
+          Every provider Pi knows, plus any the Server base&apos;s packages add.
+          The server lists those itself, a moment after you add a package.
+          Missing one? Add its package to the Server base, the step before this
+          one.
         </p>
       </div>
     </div>

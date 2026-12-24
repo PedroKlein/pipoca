@@ -260,7 +260,7 @@ export function NewSessionForm({
   readonly onStarted?: () => void;
   readonly children?: ReactNode;
 }): ReactElement {
-  const { admin } = useMe();
+  const { admin, team: hasTeam } = useMe();
   const scope = team ? { query: { scope: "team" } as const } : undefined;
   const listed = useQuery("environments.list", scope).data;
   const environments = listed ?? [];
@@ -375,7 +375,7 @@ export function NewSessionForm({
   });
 
   // Runners that haven't been heard from may have models of their own.
-  const steps = team ? [] : personSteps();
+  const steps = team ? [] : personSteps(hasTeam);
 
   const modelStep = steps.find(({ step }) => step.connectsModel === true);
 

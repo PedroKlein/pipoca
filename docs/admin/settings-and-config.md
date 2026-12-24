@@ -57,4 +57,4 @@ A secret in the file is either `{ "sealed": "…" }`, as Settings saves it, or `
 
 ## What else is in the config folder
 
-Folders in the config folder hold the server base Profile (`base/`), Profiles (`profiles/<id>/`), each person's My defaults (`people/<id>/`) and routines (`routines/<owner>/`). They are plain files you can back up, read and edit.
+Folders in the config folder hold the Server base (`base/`), Profiles (`profiles/<id>/`), each person's My defaults (`people/<id>/`) and routines (`routines/<owner>/`). They are plain files you can back up, read and edit.

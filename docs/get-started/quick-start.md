@@ -57,7 +57,7 @@ There is no runner to start by hand: the server starts one on this machine when 
 
 Pi needs a model to answer. Unless this machine already has one, choose **Connect a model** in the message box, and sign in to a provider with your account or paste its key.
 
-The rest is optional and waits under **Finish setting up** on the home screen: what your default Profile starts from (your own `~/.pi/agent`, a git repository, or Pi's defaults) and the code hosts Pi clones from and pushes to. Dismiss what you don't need, and change any of it later in Settings.
+The rest is optional and waits under **Finish setting up** on the home screen: what your Pi setup starts from (your own `~/.pi/agent`, a git repository, or Pi's defaults) and the code hosts Pi clones from and pushes to. Dismiss what you don't need, and change any of it later in Settings.
 
 ## 4. Start a Session
 

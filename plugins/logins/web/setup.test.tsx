@@ -178,7 +178,7 @@ const rowsOf = (page: HTMLElement, label: string): readonly string[] =>
     each.textContent.trim(),
   );
 
-test("the server's step comes after the server default Profile, and none is an answer", async () => {
+test("the server's step comes after the Server base, and none is an answer", async () => {
   const step = stepFor("server");
 
   expect(step.audience === "server" && step.after).toBe("default-profile");
@@ -187,7 +187,7 @@ test("the server's step comes after the server default Profile, and none is an a
   const { page } = await drawn(step);
 
   expect(rowsOf(page, "Shared model keys")[0]).toContain("No shared key yet");
-  expect(page.textContent).toContain("server default Profile");
+  expect(page.textContent).toContain("Server base");
 });
 
 test("an admin picks any provider with an API key to share, from Pi and from packages", async () => {
@@ -325,7 +325,7 @@ test("a person sees the shared providers as ready, and can still sign in to any 
   ]);
 });
 
-test("a person finds a provider by name, and adds a package for one Pi doesn't know to their default Profile", async () => {
+test("a person finds a provider by name, and adds a package for one Pi doesn't know to My defaults", async () => {
   const { page, sent } = await drawn(stepFor("person"));
 
   const search = page.querySelector<HTMLInputElement>(

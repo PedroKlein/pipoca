@@ -4,6 +4,7 @@ import {
   type SetupStepProps,
   useLoaded,
   useApi,
+  useLayerNames,
 } from "@pipoca/plugins/web";
 import type { TypedClient } from "@pipoca/plugins";
 import {
@@ -332,10 +333,11 @@ function ProviderRow({
 }
 
 // A provider Pi doesn't know comes from a package. It goes into the
-// person's default Profile (ADR 0063), and its runners list the provider
+// person's My defaults (ADR 0063), and its runners list the provider
 // once they install it.
 function AddPackage(): ReactElement {
   const api = useApi(logins);
+  const into = useLayerNames().defaults;
   const [open, setOpen] = useState(false);
   const [source, setSource] = useState("");
   const [added, setAdded] = useState<string>();
@@ -376,7 +378,7 @@ function AddPackage(): ReactElement {
         <Row
           initials="Pk"
           title="A provider Pi doesn't know"
-          description="Add its package (npm or git). It goes to your default Profile, and its sign-in shows up in this list once a runner installs it."
+          description={`Add its package (npm or git). It goes into ${into}, and its sign-in shows up in this list once a runner installs it.`}
         >
           {!open && (
             <Button
@@ -427,8 +429,8 @@ function AddPackage(): ReactElement {
       )}
       {added !== undefined && (
         <Notice tone="done" role="status">
-          Added {added} to your default Profile. Its provider shows up here once
-          a runner installs it, with your next Session.
+          Added {added} to {into}. Its provider shows up here once a runner
+          installs it, with your next Session.
         </Notice>
       )}
     </div>

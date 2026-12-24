@@ -50,7 +50,7 @@ const comingParts = [
   },
   {
     title: "Your own setup",
-    summary: "A model, where Pi works and your default Profile",
+    summary: "A model, where Pi works and your Pi setup",
   },
 ];
 
