@@ -4420,10 +4420,12 @@ test("keeps a key typed in a Profile's models.json out of the page, and offers i
   expect(await file.inputValue()).not.toContain("sk-typed");
 
   await page.goto(server.url.href);
+
   await page
     .getByRole("button", { name: /^Model: / })
     .first()
     .click();
+
   await page.getByRole("combobox", { name: "Model" }).fill("bench");
   await page.getByRole("option", { name: "Bench 7B" }).waitFor();
   await page.keyboard.press("Escape");

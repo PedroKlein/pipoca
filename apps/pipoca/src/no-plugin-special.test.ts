@@ -33,6 +33,7 @@ const meansOther: Readonly<Record<string, readonly string[]>> = {
   "packages/runner/src/host.ts": ["models"],
   "packages/runner/src/models.ts": ["models"],
   "packages/protocol/src/events.ts": ["files"],
+  "packages/profiles/src/model-keys.ts": ["models"],
   "packages/runner/src/session-process.ts": ["models"],
   "packages/sessionhost/src/host.ts": ["files"],
   "packages/sessionhost/src/profile.ts": ["files"],
