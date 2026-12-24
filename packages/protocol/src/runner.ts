@@ -129,6 +129,10 @@ const assignment = Type.Object({
   // required too, so a runner from before them doesn't start the Session.
   installedParts: Type.Optional(textMap),
   environment: sessionEnvironment,
+  // The keys sealed out of its Profile's models.json, by variable (ADR 0090),
+  // apart from the Environment's, which its setup script gets. Older servers
+  // leave it out.
+  modelKeys: Type.Optional(textMap),
   // The git hosts the Session's owner connected (ADR 0043). Older servers
   // leave it out.
   gitLogins: Type.Optional(Type.Array(gitLogin)),
