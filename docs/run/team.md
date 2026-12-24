@@ -47,7 +47,7 @@ Then comes your own setup, which everyone does: your code hosts, your models and
 
 ## Add people
 
-- **Invite them** from Settings > People: an invite link for each email address, or one link anyone can join with, each with an expiry.
+- **Invite them** from Settings > People: an invite link for each email address, or one link anyone can join with, each with an expiry. It works while the admin who made it is still an admin with access.
 - **Sign them in with single sign-on** through any OpenID Connect provider, letting in the groups or emails you choose. See [Single sign-on](../admin/single-sign-on.md).
 
 A browser stays signed in for 30 days. Ten wrong passwords for a name from one address lock that name there until 15 minutes after the first of them, and 50 wrong passwords from one address, for any names, lock that address.

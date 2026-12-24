@@ -583,6 +583,48 @@ test("lets an email invite in once, and not after an admin revokes it", async ()
   expect(await json(server.as(pedros)("/api/invites"))).toEqual([]);
 });
 
+test("an invite works only while whoever made it is an admin with access", async () => {
+  const anas = await ana();
+  await server.signedIn();
+
+  const id =
+    (await json<Person[]>(server.api("/api/people"))).find(
+      ({ name }) => name === "ana",
+    )?.id ?? "";
+
+  const change = async (body: {
+    readonly admin?: boolean;
+    readonly access?: boolean;
+  }): Promise<Response> =>
+    server.api(`/api/people/${id}`, { method: "PATCH", body });
+
+  await change({ admin: true });
+
+  const [link] = await json<(Invite & { token: string })[]>(
+    server.as(anas)("/api/invites", { body: { admin: true } }),
+  );
+
+  const token = link?.token ?? "";
+
+  const listed = async (): Promise<number> =>
+    (await json<Invite[]>(server.api("/api/invites"))).length;
+
+  await change({ access: false });
+  const withoutAccess = [(await joinWith(token, "bea")).status, await listed()];
+
+  await change({ access: true });
+  const withAccess = [(await joinWith(token, "bea")).status, await listed()];
+
+  await change({ admin: false });
+  const asMember = [(await joinWith(token, "cid")).status, await listed()];
+
+  expect({ withoutAccess, withAccess, asMember }).toEqual({
+    withoutAccess: [404, 0],
+    withAccess: [201, 1],
+    asMember: [404, 0],
+  });
+});
+
 test("lets an email invite in once when it is accepted several times at once", async () => {
   await ana();
   const pedros = await server.signedIn();
