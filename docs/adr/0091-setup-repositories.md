@@ -109,7 +109,7 @@ A server's config file mixes ways of working with facts about one company. Each 
 
 - People, roles, invites, logins, access tokens, machines, Sessions and usage live in the database, not in the config, and are in neither.
 - A shared setup says what kind of thing it needs instead, such as a git host or a Slack bot, and the page lists that as a step for the admin.
-- Only Team setup offers server settings. Each one shows its value now and the new one, and nothing is picked at first.
+- Only Team setup offers server settings. Each one shows its value now and the new one, and nothing is picked at first. A plugin's switch is only shown, since an admin turns each plugin on.
 - A setting that decides who gets in or what the server may reach is never taken from a shared setup, even if someone writes it in the file by hand. From the admin's own tracked repository it goes through the review, marked as changing access.
 - A key set by the locked config file stays as it is, and the page says so.
 
