@@ -171,6 +171,22 @@ test("shows a failed assistant turn", () => {
   ).toEqual([{ role: "error", text: "rate limited" }]);
 });
 
+test("shows what a provider said, not the JSON it came in", () => {
+  const shown = (errorMessage: string) =>
+    chatItems(line({ role: "assistant", content: [], errorMessage }))[0];
+
+  expect(
+    shown('401 {"type":"error","error":{"type":"auth","message":"bad key"}}'),
+  ).toEqual({ role: "error", text: "401 bad key" });
+
+  expect(shown('{"message":"slow down"}')).toEqual({
+    role: "error",
+    text: "slow down",
+  });
+
+  expect(shown("500 {oops")).toEqual({ role: "error", text: "500 {oops" });
+});
+
 test("says a stopped turn was stopped, not that something failed", () => {
   expect(
     chatItems(
