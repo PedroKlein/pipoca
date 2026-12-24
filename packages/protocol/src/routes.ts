@@ -79,6 +79,7 @@ import {
   pluginInfo,
   type PluginInfo,
   pluginInstall,
+  pluginNewer,
   pluginUpdate,
   toolSpec,
 } from "./plugins";
@@ -571,6 +572,16 @@ export const routes = {
     response: pluginInfo,
     changes: ["plugins"],
     long: true,
+  },
+  // What the source of an installed plugin holds now (ADR 0091).
+  "plugins.newer": {
+    method: "GET",
+    path: "/api/plugins/:plugin/newer",
+    auth: "admin",
+    response: pluginNewer,
+    long: true,
+    // One that is at the newest version already stops offering an update.
+    changes: ["plugins"],
   },
   "plugins.remove": {
     method: "DELETE",

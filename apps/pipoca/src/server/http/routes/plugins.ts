@@ -20,7 +20,16 @@ export function pluginRoutes({
     }
   };
 
+  const loginFor = (plugin: string, caller: PersonCaller) =>
+    credentialsFor(
+      plugins.list().find(({ id }) => id === plugin)?.installedFrom?.url ?? "",
+      `person:${caller.id}`,
+      plugins,
+    );
+
   return {
+    "plugins.newer": async ({ params: { plugin }, caller }) =>
+      changed(await plugins.newer(plugin, loginFor(plugin, caller))),
     "plugins.list": () => plugins.list(),
     "plugins.install": async ({ body: { url } }) =>
       changed(await plugins.install(url)),
@@ -31,24 +40,15 @@ export function pluginRoutes({
         return changed(plugins.setTeamWork(plugin, teamWork));
       }
 
-      const found = plugins.list().find(({ id }) => id === plugin);
-
-      if (update === true) {
+      if (update !== undefined) {
         return changed(
-          await plugins.update(
-            plugin,
-            credentialsFor(
-              found?.installedFrom?.url ?? "",
-              `person:${caller.id}`,
-              plugins,
-            ),
-          ),
+          await plugins.update(plugin, update, loginFor(plugin, caller)),
         );
       }
 
       return changed(
         enabled === undefined
-          ? found
+          ? plugins.list().find(({ id }) => id === plugin)
           : await plugins.turnOn(plugin, enabled, digest),
       );
     },

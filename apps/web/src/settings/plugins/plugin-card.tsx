@@ -1,11 +1,19 @@
-import { type PluginInfo, switchingWith } from "@pipoca/protocol";
+import {
+  type PluginInfo,
+  type PluginNewer,
+  switchingWith,
+} from "@pipoca/protocol";
 import {
   Badge,
   Button,
   cardClass,
   cn,
   type ConfirmOptions,
+  Dialog,
+  DialogBody,
+  DialogFoot,
   ErrorText,
+  Rows,
   Switch,
   useConfirm,
 } from "@pipoca/ui";
@@ -13,6 +21,7 @@ import { type ReactElement, useState } from "react";
 import { request } from "../../data/client";
 import { useAction } from "../../data/hooks";
 import { webPartError } from "../../plugins";
+import { FileDiff } from "../file-diff";
 import { switchesAtRestart } from "./restart";
 
 export function PluginCard({
@@ -24,6 +33,7 @@ export function PluginCard({
 }): ReactElement {
   const failure = webPartError(plugin.id);
   const [note, setNote] = useState<string>();
+  const [newer, setNewer] = useState<PluginNewer>();
   const installed = plugin.source === "installed";
   const [ask, asking] = useConfirm();
 
@@ -45,23 +55,33 @@ export function PluginCard({
     });
   };
 
-  const update = (): void => {
+  const look = (): void => {
     run(async () => {
-      const next = await request("plugins.update", {
+      const found = await request("plugins.newer", {
         params: { plugin: plugin.id },
-        body: { update: true },
       });
 
-      if (next.installedFrom?.pinned === plugin.installedFrom?.pinned) {
+      if (found.files.length === 0) {
         return "It already has the newest version.";
       }
 
-      const added = (next.parts ?? []).filter(
-        (part) => !(plugin.parts ?? []).includes(part),
-      );
+      setNewer(found);
+
+      return undefined;
+    });
+  };
+
+  const update = (version: string): void => {
+    setNewer(undefined);
+
+    run(async () => {
+      const next = await request("plugins.update", {
+        params: { plugin: plugin.id },
+        body: { update: version },
+      });
 
       return plugin.turnedOn && !next.turnedOn
-        ? `Its newest version runs in more places${added.length > 0 ? `, its ${added.join(" and ")} part` : ""}, so it stays off until you turn it on again.`
+        ? "This version runs in more places, so it stays off until you turn it on again."
         : undefined;
     });
   };
@@ -159,7 +179,7 @@ export function PluginCard({
         {installed && (
           <span className="ml-auto flex gap-1">
             {plugin.installedFrom !== undefined && (
-              <Button variant="ghost" onClick={update}>
+              <Button variant="ghost" disabled={change.pending} onClick={look}>
                 Update
               </Button>
             )}
@@ -199,9 +219,54 @@ export function PluginCard({
           Its web part didn&apos;t load: {failure}
         </p>
       )}
+      <Dialog
+        open={newer !== undefined}
+        onClose={() => {
+          setNewer(undefined);
+        }}
+        title={`Update ${plugin.title}?`}
+        description={newer !== undefined && updateNote(newer, plugin.turnedOn)}
+        size="lg"
+      >
+        <DialogBody>
+          <Rows label="What changes" className="overflow-hidden">
+            {newer?.files.map((file) => (
+              <FileDiff key={file.path} file={file} />
+            ))}
+          </Rows>
+        </DialogBody>
+        <DialogFoot>
+          <Button
+            onClick={() => {
+              setNewer(undefined);
+            }}
+          >
+            Not now
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => {
+              if (newer !== undefined) {
+                update(newer.version);
+              }
+            }}
+          >
+            Update
+          </Button>
+        </DialogFoot>
+      </Dialog>
       {asking}
     </li>
   );
+}
+
+function updateNote({ version, adds }: PluginNewer, on: boolean): string {
+  const added =
+    adds.length === 0
+      ? ""
+      : ` It adds its ${adds.join(" and ")} part${on ? ", so it turns off until you turn it on again" : ""}.`;
+
+  return `To ${shortPin(version)}. It runs with the server’s own access from the next restart.${added}`;
 }
 
 function shortPin(pinned: string): string {

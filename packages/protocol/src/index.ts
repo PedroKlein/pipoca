@@ -136,6 +136,7 @@ export {
   type DeclaredDestination,
   type DeclaredEvent,
   type PluginInfo,
+  type PluginNewer,
   type PluginManifest,
   switchingWith,
   type ToolSpec,

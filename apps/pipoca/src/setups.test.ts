@@ -24,6 +24,7 @@ import type {
   ImportSetup,
   PluginContents,
   PluginInfo,
+  PluginNewer,
   Profile,
   Setup,
 } from "@pipoca/protocol";
@@ -409,10 +410,20 @@ test("installs a plugin from a folder of a repository, turned off, and updates i
 
   await push({ "plugins/board/src/server.ts": "export const server = 2;" });
 
+  const newer = await json<PluginNewer>(server.api("/api/plugins/board/newer"));
+
+  expect(newer.files).toEqual([
+    {
+      path: "src/server.ts",
+      before: "export const server = 1;",
+      after: "export const server = 2;",
+    },
+  ]);
+
   const updated = await json<PluginInfo>(
     server.api("/api/plugins/board", {
       method: "PATCH",
-      body: { update: true },
+      body: { update: newer.version },
     }),
   );
 
@@ -493,11 +504,37 @@ test("a link elsewhere in the repository doesn't stop a plugin's update", async 
 
   await push({ "plugins/board/src/server.ts": "export const server = 2;" });
 
+  const { version } = await json<PluginNewer>(
+    server.api("/api/plugins/board/newer"),
+  );
+
   await json(
     server.api("/api/plugins/board", {
       method: "PATCH",
-      body: { update: true },
+      body: { update: version },
     }),
+  );
+});
+
+test("a commit that leaves a plugin's folder alone is no update of it", async () => {
+  const url = await repository(withPlugin);
+
+  await json(
+    server.api("/api/setups/plugins", {
+      body: { ...(await looked(url)), path: "plugins/board" },
+    }),
+  );
+
+  await push({ "README.md": "New." });
+
+  const newer = await json<PluginNewer>(server.api("/api/plugins/board/newer"));
+
+  expect(newer.files).toEqual([]);
+
+  const plugins = await json<PluginInfo[]>(server.api("/api/plugins"));
+
+  expect(plugins.find(({ id }) => id === "board")?.installedFrom?.pinned).toBe(
+    (await looked(url)).commit,
   );
 });
 

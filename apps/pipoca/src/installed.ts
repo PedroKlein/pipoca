@@ -14,7 +14,12 @@ import {
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { PluginDefinition } from "@pipoca/plugins";
 import type { ServerPart } from "@pipoca/plugins/host";
-import type { Log, PluginContents, PluginManifest } from "@pipoca/protocol";
+import type {
+  Log,
+  PluginContents,
+  PluginManifest,
+  PluginNewer,
+} from "@pipoca/protocol";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import { bundlePlugin, importedDefinition, type PluginParts } from "./bundle";
@@ -26,6 +31,7 @@ import {
 import { builtInPlugins, definedManifest } from "./built-in";
 import { definedParts, type Part } from "./parts";
 import {
+  changedFiles,
   fetchSnapshot,
   InvalidRepository,
   refuseLinks,
@@ -188,29 +194,62 @@ export async function install(
   });
 }
 
-// Fetches the newest version from where the plugin was installed from, to
-// run when the server restarts. Undefined when it already has it. It may stay
-// on unless it asks for more than the version turned on.
-export async function update(
+// What is where the plugin was installed from now, next to its files here.
+// When they are the same, it is at the newest version from now on.
+export async function newerThan(
   root: string,
   id: string,
   credentials?: Readonly<Record<string, string>>,
-): Promise<InstalledPlugin | undefined> {
+): Promise<PluginNewer> {
   return oneAtATime(async () => {
     const folder = join(root, id);
-    const installed = await sourceOf(folder);
+    const installed = await sourceToUpdate(root, id);
+    const staging = join(root, `.install-${randomUUID()}`);
 
-    if (installed === undefined) {
-      throw new Error(`${id} wasn't installed from a URL, so it can't update`);
+    try {
+      const source = await fetched(installed, staging, credentials);
+      const [here, there] = [await partsOf(folder), await partsOf(staging)];
+
+      const files = changedFiles(
+        await contentsOf(folder),
+        await contentsOf(staging),
+      );
+
+      if (files.length === 0) {
+        await writeSource(folder, source);
+      }
+
+      return {
+        version: source.pinned,
+        adds: there.filter((part) => !here.includes(part)),
+        files: [...files],
+      };
+    } finally {
+      await rm(staging, { recursive: true, force: true });
     }
+  });
+}
 
+// Puts the version the admin looked at in place, to run when the server
+// restarts. It may stay on unless it asks for more than the version turned on.
+export async function update(
+  root: string,
+  id: string,
+  version: string,
+  credentials?: Readonly<Record<string, string>>,
+): Promise<InstalledPlugin> {
+  return oneAtATime(async () => {
+    const folder = join(root, id);
+    const installed = await sourceToUpdate(root, id);
     const staging = join(root, `.install-${randomUUID()}`);
 
     try {
       const source = await fetched(installed, staging, credentials);
 
-      if (source.pinned === installed.pinned) {
-        return undefined;
+      if (source.pinned !== version) {
+        throw new Error(
+          "it changed since you looked. Look at the changes again",
+        );
       }
 
       const manifest = await stagedManifest(staging);
@@ -258,6 +297,38 @@ export async function update(
       await rm(staging, { recursive: true, force: true });
     }
   });
+}
+
+async function sourceToUpdate(root: string, id: string): Promise<PluginSource> {
+  const source = await sourceOf(join(root, id));
+
+  if (source === undefined) {
+    throw new Error(`${id} wasn't installed from a URL, so it can't update`);
+  }
+
+  return source;
+}
+
+// None for a folder whose manifest is broken, which an update can fix.
+async function partsOf(folder: string): Promise<readonly Part[]> {
+  return stagedManifest(folder).then(
+    ({ parts = [] }) => parts,
+    () => [],
+  );
+}
+
+async function contentsOf(
+  folder: string,
+): Promise<ReadonlyMap<string, Buffer>> {
+  const paths = await filesIn(folder);
+
+  return new Map(
+    await Promise.all(
+      paths.map(
+        async (path) => [path, await readFile(join(folder, path))] as const,
+      ),
+    ),
+  );
 }
 
 // Fills the staging folder with the plugin's files as they are now where it
