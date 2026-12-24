@@ -133,6 +133,28 @@ test("finds the checkouts under a root", async () => {
   expect(await findCheckouts([root])).toEqual([nested, repository]);
 });
 
+test("leaves the home folder's own Library and media folders alone", async () => {
+  const elsewhere = join(root, "code", "Library");
+
+  for (const path of [join(root, "Library", "app"), elsewhere]) {
+    await mkdir(path, { recursive: true });
+    await run("git", ["init", path]);
+  }
+
+  // A process reads its home folder once.
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    [
+      "-e",
+      `const { findCheckouts } = await import(${JSON.stringify(join(import.meta.dir, "workspace.ts"))});
+       console.log(JSON.stringify(await findCheckouts([process.env.HOME])));`,
+    ],
+    { env: { ...process.env, HOME: root } },
+  );
+
+  expect(JSON.parse(stdout)).toEqual([elsewhere, repository].sort());
+});
+
 test("still lists what looks like a checkout while the machine has no git", async () => {
   await mkdir(join(root, "notes"));
   const path = process.env["PATH"];

@@ -760,6 +760,10 @@ function inside(root: string, folder: string): boolean {
 const checkoutDepth = 4;
 const skipped = new Set(["node_modules"]);
 
+// A Mac asks the person before an app reads these in their home folder, and
+// nobody keeps code there.
+const skippedAtHome = new Set(["Library", "Movies", "Music", "Pictures"]);
+
 // The git checkouts in and under the listed roots, a few levels deep. A
 // checkout's own subfolders aren't searched, but those of a folder whose .git
 // is a bare repository are, since its worktrees sit there. Without git, every
@@ -793,7 +797,8 @@ export async function findCheckouts(
           (entry) =>
             entry.isDirectory() &&
             !entry.name.startsWith(".") &&
-            !skipped.has(entry.name),
+            !skipped.has(entry.name) &&
+            !(dir === homedir() && skippedAtHome.has(entry.name)),
         )
         .map(async ({ name }) => search(join(dir, name), depth - 1)),
     );
