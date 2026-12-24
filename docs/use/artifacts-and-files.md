@@ -2,7 +2,7 @@
 title: Artifacts and files
 description: Pages Pi publishes with versions and comments, and the files a Session keeps on the server.
 sidebar:
-  order: 8
+  order: 9
 ---
 
 ![A design doc open in the viewer, with a thread where Pi suggests an edit that someone who steers the Session can accept or reject](../images/artifacts-light.png)

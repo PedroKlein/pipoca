@@ -2,7 +2,7 @@
 title: Subagents
 description: Let Pi split work across helpers, script longer flows as workflows, and track missions.
 sidebar:
-  order: 6
+  order: 7
 ---
 
 When Pi delegates to subagents (the `subagents` plugin, [ADR 0057](../adr/0057-pipocas-own-subagents.md), [ADR 0058](../adr/0058-subagents-v2.md)), each run shows as a card in the chat with its agents, progress and time. Open an agent to see its steps and output, and use **Steer** or **Stop** while it runs. The header's **Subagents** button opens every run of the Session in a side panel.

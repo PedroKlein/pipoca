@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
 const manifestDocs =
-  "https://pipoca.dev/docs/use/profiles/#profiles-from-a-repository";
+  "https://pipoca.dev/docs/use/sharing-setups/#write-one-by-hand";
 
 const manifestExample = `{ "profiles": [ { "name": "My Pi", "path": ".pi/agent" } ] }`;
 

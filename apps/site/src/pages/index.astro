@@ -146,7 +146,7 @@ const modes = [
     id: "vm",
     label: "VM",
     title: "An always-on server, your laptop as a runner",
-    body: "pipoca connect holds an SSH tunnel to the VM, installs Pipoca there if it's missing, signs you in and shares your folder as a runner.",
+    body: "pipoca connect holds an SSH tunnel to the VM, installs Pipoca there if it's missing, signs you in and shares your folder as a runner. New releases install from Settings.",
     cmd: "cd ~/code && pipoca connect me@my-vm",
     href: docs("run/vm/"),
     nodes: [
@@ -627,7 +627,9 @@ const icons = {
                 <div class="point"><span class="strong">Layers add up</span><span class="dim">Admins set a Server base for everyone, you keep your own defaults, and each Profile adds what it needs.</span></div>
                 <div class="point"><span class="strong">See exactly what Pi gets</span><span class="dim">Every inherited item shows where it came from, with a switch to turn it off for this Profile.</span></div>
                 <div class="point"><span class="strong">Logins stay on the server</span><span class="dim">Model and MCP logins are sealed on the server and reach a runner only for the Sessions that use them.</span></div>
+                <div class="point"><span class="strong">Share how you work</span><span class="dim">Put your Profiles, routines and plugins in a git repository. Whoever takes them sees every file, and what in it runs code, before anything comes in.</span></div>
                 <a class="link" href={docs("use/profiles/")}>More about Profiles</a>
+                <a class="link" href={docs("use/sharing-setups/")}>Sharing setups</a>
               </div>
             </div>
           </div>

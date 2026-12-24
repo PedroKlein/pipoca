@@ -2,7 +2,7 @@
 title: Routines
 description: Run a prompt on a schedule, on an event or from a webhook, with guards on what each run may do.
 sidebar:
-  order: 7
+  order: 8
 ---
 
 A routine runs a prompt by itself: on a schedule, when something happens, such as a new pull request or a Slack message, or when something calls its webhook (the `routines` plugin, [ADR 0059](../adr/0059-routines-and-wake-ups.md), [ADR 0075](../adr/0075-routines-groups-coordinators-and-agents.md), [ADR 0076](../adr/0076-routine-runs-questions-actions-and-guards.md)). Each time it fires, a run starts a new Session of its own or sends a message to one of yours. Routines need the `subagents` plugin on.
@@ -147,7 +147,7 @@ In a group, a condition `{ "field": "repository", "inGroup": true }` holds for t
 
 The group's page is its board: its routines, what waits on someone, its runs by piece of work, what each routine spent today and how often its runs succeeded.
 
-A [setup repository](profiles.md#profiles-from-a-repository) can share a routine or a group too. A routine's folder holds its file, such as `nightly-check.json`. A group's holds its `group.json` and its routines' files, which then work in the repositories you pick for the group. Export yours in Settings, **Import and export**, with the Profile whose agents and workflows they start.
+A [setup repository](sharing-setups.md) can share a routine or a group too. A routine's folder holds its file, such as `nightly-check.json`. A group's holds its `group.json` and its routines' files, which then work in the repositories you pick for the group. Export yours in Settings, **Import and export**, with the Profile whose agents and workflows they start.
 
 ## Chains and coordinators
 
