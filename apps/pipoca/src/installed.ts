@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  cp,
   mkdir,
   readdir,
   readFile,
@@ -13,21 +14,26 @@ import {
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { PluginDefinition } from "@pipoca/plugins";
 import type { ServerPart } from "@pipoca/plugins/host";
-import type { Log, PluginManifest } from "@pipoca/protocol";
+import type { Log, PluginContents, PluginManifest } from "@pipoca/protocol";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import { bundlePlugin, importedDefinition, type PluginParts } from "./bundle";
-import { kernelKeys } from "@pipoca/pluginhost";
+import {
+  type FetchedPlugin,
+  kernelKeys,
+  type PluginSource,
+} from "@pipoca/pluginhost";
 import { builtInPlugins, definedManifest } from "./built-in";
 import { definedParts, type Part } from "./parts";
-import { fetchSnapshot } from "@pipoca/repositories";
-
-// Where an installed plugin came from, and the exact version fetched: a git
-// commit, or a tarball's SHA-256 (ADR 0022).
-interface PluginSource {
-  readonly url: string;
-  readonly pinned: string;
-}
+import {
+  fetchSnapshot,
+  InvalidRepository,
+  refuseLinks,
+  repositoryFolder,
+  readable,
+  shownText,
+  withClone,
+} from "@pipoca/repositories";
 
 // A plugin installed into the plugins folder, one folder each, named by its
 // id (ADR 0022). Only the ones turned on are built and imported, since that
@@ -144,7 +150,7 @@ async function oneAtATime<T>(change: () => Promise<T>): Promise<T> {
 // (ADR 0022).
 export async function install(
   root: string,
-  url: string,
+  from: string | FetchedPlugin,
   taken: (id: string) => boolean,
 ): Promise<InstalledPlugin> {
   return oneAtATime(async () => {
@@ -153,20 +159,27 @@ export async function install(
     const staging = join(root, `.install-${randomUUID()}`);
 
     try {
-      const source = { url, pinned: await fetchSnapshot(url, staging) };
+      const source =
+        typeof from === "string"
+          ? await fetched({ url: from }, staging)
+          : await copied(from, staging);
+
       const manifest = await stagedManifest(staging);
 
       if (taken(manifest.id) || (await isFolder(join(root, manifest.id)))) {
         throw new Error(`a plugin with the id ${manifest.id} is already here`);
       }
 
-      await writeSource(staging, source);
+      if (source !== undefined) {
+        await writeSource(staging, source);
+      }
+
       await rename(staging, join(root, manifest.id));
 
       return {
         manifest,
         on: false,
-        source,
+        ...(source && { source }),
         digest: await digestOf(join(root, manifest.id)),
       };
     } finally {
@@ -181,6 +194,7 @@ export async function install(
 export async function update(
   root: string,
   id: string,
+  credentials?: Readonly<Record<string, string>>,
 ): Promise<InstalledPlugin | undefined> {
   return oneAtATime(async () => {
     const folder = join(root, id);
@@ -193,10 +207,7 @@ export async function update(
     const staging = join(root, `.install-${randomUUID()}`);
 
     try {
-      const source = {
-        url: installed.url,
-        pinned: await fetchSnapshot(installed.url, staging),
-      };
+      const source = await fetched(installed, staging, credentials);
 
       if (source.pinned === installed.pinned) {
         return undefined;
@@ -211,10 +222,6 @@ export async function update(
       const trusted = await stagedManifest(folder).catch(() => undefined);
 
       await writeSource(staging, source);
-
-      for (const kept of [".build", "node_modules"]) {
-        await rm(join(staging, kept), { recursive: true, force: true });
-      }
 
       const old = join(root, `.old-${randomUUID()}`);
 
@@ -253,6 +260,120 @@ export async function update(
   });
 }
 
+// Fills the staging folder with the plugin's files as they are now where it
+// comes from.
+async function fetched(
+  { url, path }: Omit<PluginSource, "pinned">,
+  staging: string,
+  credentials?: Readonly<Record<string, string>>,
+): Promise<PluginSource> {
+  const options = credentials && { credentials };
+
+  if (path === undefined) {
+    const pinned = await fetchSnapshot(url, staging, options);
+    await withoutReserved(staging);
+
+    return { url, pinned };
+  }
+
+  const pinned = await withClone(
+    url,
+    async ({ dir, commit }) => {
+      await copied({ folder: repositoryFolder(dir, path) }, staging);
+
+      return commit;
+    },
+    { local: true, ...options },
+  );
+
+  return { url, path, pinned };
+}
+
+async function copied(
+  { folder, source }: FetchedPlugin,
+  staging: string,
+): Promise<PluginSource | undefined> {
+  await cp(folder, staging, { recursive: true, verbatimSymlinks: true });
+  await withoutReserved(staging);
+  await refuseLinks(staging);
+
+  return source;
+}
+
+// What a repository puts where the server keeps its own files is never what a
+// person looked at.
+async function withoutReserved(folder: string): Promise<void> {
+  const names = await readdir(folder);
+
+  await Promise.all(
+    names
+      .filter(isReserved)
+      .map(async (name) =>
+        rm(join(folder, name), { recursive: true, force: true }),
+      ),
+  );
+}
+
+type PluginSummary = Pick<PluginManifest, "id" | "description" | "parts">;
+
+// What a folder says of the plugin in it, without running any of its code.
+export async function pluginIn(folder: string): Promise<PluginSummary> {
+  await refuseLinks(folder);
+
+  return stagedManifest(folder).catch((error: unknown) => {
+    throw new InvalidRepository(messageOf(error));
+  });
+}
+
+const maxPluginBytes = 20 * 1024 * 1024;
+
+// Every file an install would bring from the folder, to look at first.
+export async function pluginTexts(
+  folder: string,
+): Promise<Omit<PluginContents, "commit" | keyof PluginSummary>> {
+  await refuseLinks(folder);
+
+  const paths = await filesIn(folder);
+
+  const sizes = await Promise.all(
+    paths.map(async (path) => (await stat(join(folder, path))).size),
+  );
+
+  if (sizes.reduce((sum, size) => sum + size, 0) > maxPluginBytes) {
+    throw new InvalidRepository("The plugin is over 20 MB.");
+  }
+
+  const contents = await Promise.all(
+    paths.map(
+      async (path) => [path, await readFile(join(folder, path))] as const,
+    ),
+  );
+
+  return {
+    files: contents.map(([path, content]) => ({
+      path,
+      text: shownText(content),
+    })),
+    unseen: contents.flatMap(([path, content]) =>
+      readable(content) === undefined ? [path] : [],
+    ),
+  };
+}
+
+// Every file but what the server keeps.
+async function filesIn(folder: string): Promise<readonly string[]> {
+  const entries = await readdir(folder, {
+    recursive: true,
+    withFileTypes: true,
+  }).catch(() => []);
+
+  return entries
+    .filter((entry) => entry.isFile() || entry.isSymbolicLink())
+    .map((entry) => relative(folder, join(entry.parentPath, entry.name)))
+    .filter((path) => !isReserved(path.split(sep)[0] ?? ""))
+    .sort();
+}
+
 // Turning a plugin on trusted where its parts ran then.
 function asksForMore(trusted: PluginManifest, next: PluginManifest): boolean {
   return (next.parts ?? []).some(
@@ -272,11 +393,18 @@ const identified = Type.Object({
 });
 
 async function stagedManifest(folder: string): Promise<PluginManifest> {
-  const packageJson: unknown = JSON.parse(
-    await readFile(join(folder, "package.json"), "utf8").catch(() => {
+  const text = await readFile(join(folder, "package.json"), "utf8").catch(
+    () => {
       throw new Error("it has no package.json at its top");
-    }),
+    },
   );
+
+  let packageJson: unknown;
+  try {
+    packageJson = JSON.parse(text);
+  } catch {
+    throw new Error("its package.json is not JSON");
+  }
 
   if (!Value.Check(identified, packageJson)) {
     throw new Error("its package.json has no pipoca.id");
@@ -294,6 +422,7 @@ async function stagedManifest(folder: string): Promise<PluginManifest> {
 
 const recordedSource = Type.Object({
   url: Type.String(),
+  path: Type.Optional(Type.String()),
   pinned: Type.String(),
 });
 
@@ -306,9 +435,13 @@ export async function sourceOf(
       await readFile(join(folder, sourceFile), "utf8"),
     );
 
-    return Value.Check(recordedSource, source)
-      ? { url: source.url, pinned: source.pinned }
-      : undefined;
+    if (!Value.Check(recordedSource, source)) {
+      return undefined;
+    }
+
+    const { url, path, pinned } = source;
+
+    return { url, ...(path !== undefined && { path }), pinned };
   } catch {
     return undefined;
   }
@@ -401,23 +534,12 @@ export async function reread(
   };
 }
 
-// Every file but what the server keeps, so code changed after the user
+// Of every file but what the server keeps, so code changed after the user
 // looked shows as a change, not only a changed manifest.
 async function digestOf(folder: string): Promise<string> {
   const hash = new Bun.CryptoHasher("sha256");
 
-  const entries = await readdir(folder, {
-    recursive: true,
-    withFileTypes: true,
-  }).catch(() => []);
-
-  const files = entries
-    .filter((entry) => entry.isFile() || entry.isSymbolicLink())
-    .map((entry) => relative(folder, join(entry.parentPath, entry.name)))
-    .filter((path) => !isReserved(path.split(sep)[0] ?? ""))
-    .sort();
-
-  for (const path of files) {
+  for (const path of await filesIn(folder)) {
     const at = join(folder, path);
 
     const content = await readFile(at).catch(async () =>

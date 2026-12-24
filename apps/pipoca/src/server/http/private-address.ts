@@ -23,16 +23,10 @@ export async function checkFetchable(
     return { anonymous: true };
   }
 
-  const logins = plugins.gitLogins(owner, {
-    actsAs: null,
-    proposes: false,
-    workspace: { kind: "clone", repository: url, branch: "" },
-  });
+  const credentials = credentialsFor(url, owner, plugins);
 
-  const own = logins.filter(({ host }) => host === parsed.host);
-
-  if (own.length > 0) {
-    return { anonymous: true, credentials: gitCredentials(own, process.env) };
+  if (credentials !== undefined) {
+    return { anonymous: true, credentials };
   }
 
   const found = await addressOf(parsed);
@@ -53,6 +47,23 @@ export async function checkFetchable(
       resolve: `${parsed.hostname}:${parsed.port || "443"}:${found.address}`,
     }),
   };
+}
+
+// What git signs in with for the URL's host, when the owner has a login there.
+export function credentialsFor(
+  url: string,
+  owner: Owner,
+  plugins: Pick<PluginHost, "gitLogins">,
+): Readonly<Record<string, string>> | undefined {
+  const own = plugins
+    .gitLogins(owner, {
+      actsAs: null,
+      proposes: false,
+      workspace: { kind: "clone", repository: url, branch: "" },
+    })
+    .filter(({ host }) => host === URL.parse(url)?.host);
+
+  return own.length > 0 ? gitCredentials(own, process.env) : undefined;
 }
 
 export function changedSince(error: unknown): never {

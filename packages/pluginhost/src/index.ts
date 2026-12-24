@@ -1,6 +1,8 @@
 export {
+  type FetchedPlugin,
   type OnBehalf,
   type PluginHost,
+  type PluginSource,
   startPlugins,
   type UserActor,
   userIdOf,

@@ -1,4 +1,5 @@
 import { Type } from "typebox";
+import { pluginPart } from "./plugins";
 import type { Wire } from "./wire";
 
 // Something in a Profile's files that runs on the machine of a Session.
@@ -40,12 +41,48 @@ const setupProfile = Type.Object({
 
 export type SetupProfile = Wire<typeof setupProfile>;
 
+// A Pipoca plugin a setup uses: a folder of it, or a repository of its own,
+// which nothing is known of until someone looks inside it.
+const setupPlugin = Type.Object({
+  path: Type.Union([Type.String(), Type.Null()]),
+  url: Type.Union([Type.String(), Type.Null()]),
+  id: Type.Union([Type.String(), Type.Null()]),
+  description: Type.String(),
+  parts: Type.Array(pluginPart),
+  // Why it can't be installed, if it can't.
+  problem: Type.Union([Type.String(), Type.Null()]),
+});
+
+export type SetupPlugin = Wire<typeof setupPlugin>;
+
+// A plugin with every file of it, read without running any.
+export const pluginContents = Type.Object({
+  id: Type.String(),
+  description: Type.String(),
+  parts: Type.Array(pluginPart),
+  files: Type.Array(setupFile),
+  // The files too long to show, or not text.
+  unseen: Type.Array(Type.String()),
+  commit: Type.String(),
+});
+
+export type PluginContents = Wire<typeof pluginContents>;
+
+// The plugin in a folder of a repository, or at its top without a path, at
+// the commit the person looked at.
+export const pluginAt = Type.Object({
+  url: Type.String(),
+  commit: Type.String(),
+  path: Type.Optional(Type.String()),
+});
+
 // What a repository, or an export someone downloaded, holds (ADR 0091).
 export const setup = Type.Object({
   commit: Type.String(),
   found: Type.Boolean({ description: "Whether it has a pipoca.json" }),
   readme: Type.Union([Type.String(), Type.Null()]),
   profiles: Type.Array(setupProfile),
+  plugins: Type.Array(setupPlugin),
 });
 
 export type Setup = Wire<typeof setup>;

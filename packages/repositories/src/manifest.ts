@@ -57,6 +57,40 @@ export function listedIn(
   return listed;
 }
 
+// A plugin pipoca.json lists: a folder of the repository, or a repository of
+// its own (ADR 0091).
+export type ListedPlugin =
+  | { readonly path: string; readonly url: null }
+  | { readonly path: null; readonly url: string };
+
+export function pluginsIn(dir: string): readonly ListedPlugin[] {
+  const listed = entriesIn(dir, "plugins").map(
+    ({ path, url }): ListedPlugin => {
+      if (typeof path === "string" && url === undefined) {
+        return { path: insidePath(path), url: null };
+      }
+
+      if (typeof url === "string" && path === undefined) {
+        return { path: null, url: url.trim() };
+      }
+
+      throw new InvalidRepository(
+        `each entry of plugins in ${manifestFile} needs a path or a url`,
+      );
+    },
+  );
+
+  if (
+    new Set(listed.map(({ path, url }) => path ?? url)).size < listed.length
+  ) {
+    throw new InvalidRepository(
+      `plugins in ${manifestFile} lists the same one twice`,
+    );
+  }
+
+  return listed;
+}
+
 function entriesIn(
   dir: string,
   kind: string,

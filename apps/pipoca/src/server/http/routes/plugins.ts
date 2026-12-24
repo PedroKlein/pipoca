@@ -1,7 +1,6 @@
 import { BadRequest, HttpError, NotFound } from "@pipoca/plugins";
-import type { PluginHost } from "@pipoca/pluginhost";
-import type { PluginInfo } from "@pipoca/protocol";
 import type { ApiDeps, Group } from "../deps";
+import { credentialsFor } from "../private-address";
 import { type Handlers, type PersonCaller, restOf } from "../router";
 
 // Plugins run code inside the server, so only admins change them.
@@ -25,19 +24,32 @@ export function pluginRoutes({
     "plugins.list": () => plugins.list(),
     "plugins.install": async ({ body: { url } }) =>
       changed(await plugins.install(url)),
-    "plugins.update": async ({ params: { plugin }, body }) => {
+    "plugins.update": async ({ params: { plugin }, body, caller }) => {
       const { enabled, update, digest, teamWork } = body;
 
       if (teamWork !== undefined) {
         return changed(plugins.setTeamWork(plugin, teamWork));
       }
 
+      const found = plugins.list().find(({ id }) => id === plugin);
+
+      if (update === true) {
+        return changed(
+          await plugins.update(
+            plugin,
+            credentialsFor(
+              found?.installedFrom?.url ?? "",
+              `person:${caller.id}`,
+              plugins,
+            ),
+          ),
+        );
+      }
+
       return changed(
-        await pluginChange(plugins, plugin, {
-          enabled,
-          update: update === true,
-          ...(digest !== undefined && { digest }),
-        }),
+        enabled === undefined
+          ? found
+          : await plugins.turnOn(plugin, enabled, digest),
       );
     },
     "plugins.remove": async ({ params: { plugin } }) => {
@@ -96,7 +108,7 @@ export function pluginRoutes({
 }
 
 // A refusal is a string, and undefined a plugin that isn't there.
-function changed<T>(result: T | string | undefined): T {
+export function changed<T>(result: T | string | undefined): T {
   if (typeof result === "string") {
     throw new BadRequest(result);
   }
@@ -106,24 +118,6 @@ function changed<T>(result: T | string | undefined): T {
   }
 
   return result;
-}
-
-async function pluginChange(
-  plugins: PluginHost,
-  name: string,
-  change: {
-    readonly enabled: boolean | undefined;
-    readonly update: boolean;
-    readonly digest?: string;
-  },
-): Promise<PluginInfo | string | undefined> {
-  if (change.update) {
-    return plugins.update(name);
-  }
-
-  return change.enabled === undefined
-    ? plugins.list().find(({ id }) => id === name)
-    : plugins.turnOn(name, change.enabled, change.digest);
 }
 
 // What an in-place plugin's change can't do is the caller's to fix.

@@ -515,8 +515,8 @@ export function serve(options: ServeOptions): {
     ...(folder && {
       installed: {
         plugins: installed,
-        install: async (url, taken) => install(folder.root, url, taken),
-        update: async (id) => update(folder.root, id),
+        install: async (from, taken) => install(folder.root, from, taken),
+        update: async (id, credentials) => update(folder.root, id, credentials),
         latest: latestCommit,
         remove: async (id) => remove(folder.root, id),
         reread: async (id) => reread(folder.root, id),

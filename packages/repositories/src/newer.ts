@@ -80,7 +80,7 @@ const maxText = 200_000;
 // Characters that take no space or turn text around, so what a person reads
 // isn't what Pi reads.
 const invisible =
-  /[\0\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u{E0000}-\u{E007F}]/gu;
+  /[\0\uFEFF\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u{E0000}-\u{E007F}]/gu;
 
 // A file as a page shows it before someone takes it.
 export function shownText(content: Buffer): string {
@@ -98,7 +98,7 @@ export function readable(content: Buffer): string | undefined {
   }
 
   try {
-    return new TextDecoder("utf-8", { fatal: true })
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
       .decode(content)
       .replace(
         invisible,
