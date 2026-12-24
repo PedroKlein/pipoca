@@ -66,6 +66,7 @@ test("logs a Session's start without its messages, settings or URL credentials",
       setupScript: "",
       variables: { TOKEN: "secret" },
     },
+    modelKeys: { MODEL_KEY_PROXY: "secret" },
     gitLogins: [{ host: "example.com", token: "secret" }],
     token: "secret",
   };

@@ -236,7 +236,10 @@ async function prepare(
   // gh prefers GH_TOKEN to its config, which a refresh keeps fresh.
   const github = logins.some(({ host }) => host === "github.com");
 
+  // The Environment's own variable wins, so one Environment can use another
+  // key than the Profile's.
   const variables = {
+    ...assignment.modelKeys,
     ...Object.fromEntries(
       Object.entries(own).filter(([name]) => !github || name !== "GH_TOKEN"),
     ),
