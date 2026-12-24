@@ -33,6 +33,8 @@ interface Exchange {
   readonly answer: (response: Response) => void;
   // Stops waiting for the Session.
   readonly reached: () => void;
+  // Stops following whether the person may still open the preview.
+  readonly left: () => void;
   host?: ServerWebSocket<PreviewData>;
   response?: ReadableStreamDefaultController<Uint8Array>;
   // A WebSocket's browser end, and its frames until the app's end is open.
@@ -147,18 +149,44 @@ export function previewBroker(options: {
     });
   };
 
-  const forward = async (
-    request: Request,
-    target: Target,
-    userId: string,
-  ): Promise<Response> => {
+  const allowed = (visit: Visit): boolean =>
+    auth.signIn.userOfSession(visit.browserSession)?.id === visit.userId &&
+    canSteer(
+      { id: visit.userId, admin: false },
+      sessions.owned(visit.sessionId),
+    );
+
+  const finish = (connectionId: string): Exchange | undefined => {
+    const exchange = exchanges.get(connectionId);
+    exchanges.delete(connectionId);
+    exchange?.reached();
+    exchange?.left();
+
+    return exchange;
+  };
+
+  const follow = (connectionId: string, visit: Visit): (() => void) =>
+    auth.people.connected(
+      visit.userId,
+      () => {
+        const exchange = finish(connectionId);
+        exchange?.answer(refused());
+        exchange?.response?.error(new Error("access ended"));
+        exchange?.browser?.close(1000, "access ended");
+        exchange?.host?.close(1000, "access ended");
+      },
+      () => allowed(visit),
+    );
+
+  const forward = async (request: Request, visit: Visit): Promise<Response> => {
+    const { sessionId, port, userId } = visit;
     const connectionId = randomUUID();
 
-    const sent = sessions.send(target.sessionId, {
+    const sent = sessions.send(sessionId, {
       actor: `user:${userId}`,
       type: "preview",
       connectionId,
-      port: target.port,
+      port,
     });
 
     if (!sent.ok) {
@@ -175,26 +203,28 @@ export function previewBroker(options: {
 
     const body = await request.arrayBuffer();
 
+    if (!allowed(visit)) {
+      return refused();
+    }
+
     request.signal.addEventListener("abort", () => {
-      const exchange = exchanges.get(connectionId);
-      exchanges.delete(connectionId);
-      exchange?.reached();
-      exchange?.host?.close(1000, "browser went away");
+      finish(connectionId)?.host?.close(1000, "browser went away");
     });
 
     return new Promise((answer) => {
       exchanges.set(connectionId, {
-        sessionId: target.sessionId,
+        sessionId,
         head,
         requestBody: body,
         answer,
         reached: timer.after(hostTimeoutMs, async () => {
-          exchanges.delete(connectionId);
-          log("preview not answered", { ...target, connectionId });
+          finish(connectionId);
+          log("preview not answered", { sessionId, port, connectionId });
           answer(new Response("The Session didn't answer.", { status: 504 }));
 
           return Promise.resolve();
         }),
+        left: follow(connectionId, visit),
       });
     });
   };
@@ -202,16 +232,16 @@ export function previewBroker(options: {
   const tunnel = (
     request: Request,
     server: SocketServer,
-    target: Target,
-    userId: string,
+    visit: Visit,
   ): Response | "upgraded" => {
+    const { sessionId, port, userId } = visit;
     const connectionId = randomUUID();
 
-    const sent = sessions.send(target.sessionId, {
+    const sent = sessions.send(sessionId, {
       actor: `user:${userId}`,
       type: "preview",
       connectionId,
-      port: target.port,
+      port,
     });
 
     if (!sent.ok) {
@@ -221,7 +251,7 @@ export function previewBroker(options: {
     const url = new URL(request.url);
 
     exchanges.set(connectionId, {
-      sessionId: target.sessionId,
+      sessionId,
       head: {
         method: "GET",
         path: `${url.pathname}${url.search}`,
@@ -232,14 +262,14 @@ export function previewBroker(options: {
       answer: () => undefined,
       pending: [],
       reached: timer.after(hostTimeoutMs, async () => {
-        const exchange = exchanges.get(connectionId);
-        exchanges.delete(connectionId);
-        log("preview not answered", { ...target, connectionId });
+        const exchange = finish(connectionId);
+        log("preview not answered", { sessionId, port, connectionId });
         exchange?.host?.close(1011, "the Session didn't answer");
         exchange?.browser?.close(1011, "the Session didn't answer");
 
         return Promise.resolve();
       }),
+      left: follow(connectionId, visit),
     });
 
     // The browser refuses a WebSocket that doesn't agree to one of its
@@ -257,8 +287,7 @@ export function previewBroker(options: {
     });
 
     if (!upgraded) {
-      exchanges.get(connectionId)?.reached();
-      exchanges.delete(connectionId);
+      finish(connectionId);
 
       return new Response("expected a websocket", { status: 400 });
     }
@@ -284,23 +313,19 @@ export function previewBroker(options: {
         visit === undefined ||
         visit.expiresAt <= Date.now() ||
         !same(visit, target) ||
-        auth.signIn.userOfSession(visit.browserSession)?.id !== visit.userId ||
-        !canSteer(
-          { id: visit.userId, admin: false },
-          sessions.owned(target.sessionId),
-        )
+        !allowed(visit)
       ) {
         return refused();
       }
 
       if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
-        return tunnel(request, server, target, visit.userId);
+        return tunnel(request, server, visit);
       }
 
       // A previewed app may hold a request open, as server-sent events do.
       server.timeout(request, 0);
 
-      return forward(request, target, visit.userId);
+      return forward(request, visit);
     },
     open: (request) => {
       const match = openPath.exec(new URL(request.url).pathname);
@@ -482,7 +507,7 @@ export function previewBroker(options: {
             exchange.response = controller;
           },
           cancel: () => {
-            exchanges.delete(ws.data.connectionId);
+            finish(ws.data.connectionId);
             ws.close(1000, "browser went away");
           },
         });
@@ -496,8 +521,7 @@ export function previewBroker(options: {
         }
 
         if (ws.data.role === "browser") {
-          exchanges.delete(ws.data.connectionId);
-          exchange.reached();
+          finish(ws.data.connectionId);
           exchange.host?.close(1000, "browser went away");
 
           return;
@@ -507,8 +531,7 @@ export function previewBroker(options: {
           return;
         }
 
-        exchanges.delete(ws.data.connectionId);
-        exchange.reached();
+        finish(ws.data.connectionId);
 
         if (exchange.head.websocket === true) {
           exchange.browser?.close(

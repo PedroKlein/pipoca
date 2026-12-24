@@ -359,10 +359,10 @@ export class SignIn {
     }).serialize();
   }
 
-  // Ends every browser session and access token of the user, and gives the
-  // Set-Cookie value that clears this browser's.
+  // Signs the user out everywhere, and gives the Set-Cookie value that clears
+  // this browser's session.
   endEverySession(userId: string, request: Request): string {
-    this.#store.deleteSignIns(userId);
+    this.#people.endSignIns(userId);
 
     return this.endSession(request);
   }

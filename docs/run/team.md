@@ -54,7 +54,7 @@ A browser stays signed in for 30 days. Ten wrong passwords for a name from one a
 
 ### Turn off someone's access
 
-When someone leaves, open **···** on their row in Settings > People and pick **Turn off access**. They are signed out everywhere, their access tokens are deleted, their machines are let go, their own Sessions stop and their routines pause. They get no more notifications. Everything they made stays, and so does their name on it. Team work they started goes on.
+When someone leaves, open **···** on their row in Settings > People and pick **Turn off access**. They are signed out everywhere, whatever they have open closes, terminals and previews included, their access tokens are deleted, their machines are let go, their own Sessions stop and their routines pause. They get no more notifications. Everything they made stays, and so does their name on it. Team work they started goes on.
 
 **Turn on access** in the same place lets them in again. Their machines can join again with the same key, a Session that was busy goes on where it stopped, and routines wait for their next time. They need new access tokens.
 

@@ -48,6 +48,16 @@ export function sessionRoutes({
     }
   };
 
+  // A stream of a Session's, for as long as they may see it.
+  const watching = (
+    id: string,
+    caller: PersonCaller,
+    end: () => void,
+  ): (() => void) =>
+    people.connected(caller.id, end, () =>
+      canSee(viewerOf(caller, false), ownedFor(id, caller)),
+    );
+
   const reached = (
     id: string,
     caller: PersonCaller,
@@ -129,6 +139,7 @@ export function sessionRoutes({
     }
 
     ok(sessions.limit(id, access, { person: caller.id, admin: caller.admin }));
+    people.endDisallowed();
     log("session access changed", { sessionId: id, access: access.kind });
   };
 
@@ -240,7 +251,7 @@ export function sessionRoutes({
       );
 
       return sseResponse((s, end) => {
-        const closed = people.connected(caller.id, end);
+        const closed = watching(id, caller, end);
 
         send = (event) => {
           s(event, event.type === "entry" ? String(event.line) : undefined);
@@ -337,10 +348,10 @@ export function sessionRoutes({
       seen(id, caller);
 
       return sseResponse((send, end) => {
-        const closed = people.connected(caller.id, end);
+        const closed = watching(id, caller, end);
 
-        const leave = present.join(id, caller.id, (watching) => {
-          send(watching);
+        const leave = present.join(id, caller.id, (here) => {
+          send(here);
         });
 
         return () => {

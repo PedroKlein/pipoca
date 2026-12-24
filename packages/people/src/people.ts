@@ -107,6 +107,12 @@ export interface PeopleStore {
 
 type PersonalSetup = Omit<SetupState, "serverPending">;
 
+// Something a person holds open, such as an event stream or a terminal.
+interface Connection {
+  readonly allowed: () => boolean;
+  readonly end: () => void;
+}
+
 export class InvalidCredentials extends Error {}
 
 export const maxNameLength = 64;
@@ -125,7 +131,7 @@ export class People {
   readonly #clock: Clock;
   readonly #lastActive = new Map<string, number>();
   readonly #seen = new Map<string, number>();
-  readonly #connections = new Map<string, Set<() => void>>();
+  readonly #connections = new Map<string, Set<Connection>>();
   // The one user of a solo install (ADR 0053).
   readonly #soloUser: User | undefined;
 
@@ -324,7 +330,7 @@ export class People {
     this.#store.setAccess(id, on);
 
     if (!on) {
-      this.#endSignIns(id);
+      this.endSignIns(id);
     }
 
     return (
@@ -337,7 +343,7 @@ export class People {
   refuse(id: string): void {
     if (this.#hasOtherAdmin(id)) {
       this.#store.setAdmin(id, false);
-      this.#endSignIns(id);
+      this.endSignIns(id);
     }
   }
 
@@ -350,26 +356,46 @@ export class People {
       );
   }
 
-  #endSignIns(id: string): void {
+  // Ends every browser session and access token of theirs, and closes what
+  // they have open.
+  endSignIns(id: string): void {
     this.#store.deleteSignIns(id);
     this.#seen.delete(id);
 
-    this.#connections.get(id)?.forEach((end) => {
+    this.#connections.get(id)?.forEach(({ end }) => {
       end();
     });
   }
 
-  // Calls end if the person's access is turned off while a connection of
-  // theirs is open. The returned function is for when it closes before.
-  connected(id: string, end: () => void): () => void {
+  // Closes what people have open and may no longer reach, once who may
+  // changed.
+  endDisallowed(): void {
+    for (const open of this.#connections.values()) {
+      for (const { allowed, end } of open) {
+        if (!allowed()) {
+          end();
+        }
+      }
+    }
+  }
+
+  // Calls end once the person's sign-ins end or they are no longer allowed
+  // while a connection of theirs is open. The returned function is for when
+  // it closes before.
+  connected(
+    id: string,
+    end: () => void,
+    allowed: () => boolean = () => true,
+  ): () => void {
+    const connection = { allowed, end };
     const open = this.#connections.get(id) ?? new Set();
     this.#connections.set(id, open);
-    open.add(end);
+    open.add(connection);
 
     return () => {
-      open.delete(end);
+      open.delete(connection);
 
-      if (open.size === 0) {
+      if (open.size === 0 && this.#connections.get(id) === open) {
         this.#connections.delete(id);
       }
     };
