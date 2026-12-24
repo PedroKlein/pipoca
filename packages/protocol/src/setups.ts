@@ -23,12 +23,16 @@ const runsCode = Type.Object({
 
 export type RunsCode = Wire<typeof runsCode>;
 
+const setupFile = Type.Object({ path: Type.String(), text: Type.String() });
+
+export type SetupFile = Wire<typeof setupFile>;
+
 const setupProfile = Type.Object({
   name: Type.String(),
   path: Type.String(),
   // The path of the Profile it builds on, which comes with it.
   buildsOn: Type.Union([Type.String(), Type.Null()]),
-  files: Type.Array(Type.Object({ path: Type.String(), text: Type.String() })),
+  files: Type.Array(setupFile),
   runs: Type.Array(runsCode),
   // Why it can't be imported, if it can't.
   problem: Type.Union([Type.String(), Type.Null()]),

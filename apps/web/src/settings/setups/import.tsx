@@ -6,6 +6,7 @@ import {
   type Profile,
   type RunsCode,
   type Setup,
+  type SetupFile,
   type SetupProfile,
 } from "@pipoca/protocol";
 import {
@@ -50,7 +51,7 @@ interface Looked {
 
 interface Reading {
   readonly title: string;
-  readonly files?: SetupProfile["files"];
+  readonly files?: readonly SetupFile[];
   readonly markdown?: string;
 }
 
@@ -544,7 +545,7 @@ function RunRow({
 function Files({
   files,
 }: {
-  readonly files: SetupProfile["files"];
+  readonly files: readonly SetupFile[];
 }): ReactElement {
   return (
     <div className="flex flex-col gap-3">

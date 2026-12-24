@@ -51,7 +51,13 @@ export {
   templateEntry,
   type User,
 } from "./browser";
-export type { ImportSetup, RunsCode, Setup, SetupProfile } from "./setups";
+export type {
+  ImportSetup,
+  RunsCode,
+  Setup,
+  SetupFile,
+  SetupProfile,
+} from "./setups";
 export { type DiffLine, diffSteps, lineDiff } from "./line-diff";
 export {
   hasExactVersion,
