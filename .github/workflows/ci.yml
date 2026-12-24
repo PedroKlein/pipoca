@@ -79,6 +79,14 @@ jobs:
           out=$(helm template pipoca deploy/helm/pipoca --set-json 'lockedConfig={"oidc":{"providers":[]}}')
           grep -q -- "--locked-config" <<<"$out"
           grep -q "pipoca-locked-config" <<<"$out"
+      - name: The server's pod fits a namespace that enforces the restricted level
+        run: |
+          kubectl create namespace restricted
+          kubectl label namespace restricted pod-security.kubernetes.io/enforce=restricted
+          kubectl wait --for=create serviceaccount/default --namespace restricted --timeout=30s
+          helm template pipoca deploy/helm/pipoca --namespace restricted --show-only templates/deployment.yaml |
+            bun -e 'const { spec } = Bun.YAML.parse(await Bun.stdin.text()); delete spec.template.spec.serviceAccountName; console.log(JSON.stringify({ apiVersion: "v1", kind: "Pod", metadata: { name: "server" }, spec: spec.template.spec }))' |
+            kubectl apply --namespace restricted --dry-run=server -f -
       - name: The plain chart has no Istio or Kyma resources, and an Ingress only when asked
         run: |
           ! helm template pipoca deploy/helm/pipoca | grep -iE 'istio|kyma|APIRule'
