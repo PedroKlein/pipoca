@@ -27,7 +27,7 @@ test("adds a mailbox step to a team server's setup after Where, and none to a pe
   expect(step).toMatchObject({
     audience: "server",
     after: "where",
-    teamOnly: true,
+    only: "team",
     optional: true,
   });
 

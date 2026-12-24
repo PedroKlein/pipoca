@@ -51,7 +51,7 @@ export const web = defineWeb(greeter, {
 
 - `after` names the kernel step it follows: `who`, `plugins`, `default-profile`, `where` or `newcomers` in the server's setup (after `plugins` when left out), and `welcome`, `where` or `profile` in a person's (after `welcome`). Steps after the same kernel step go in the order the plugins load.
 - To go right after another plugin's step, `after` is `{ plugin, or }`, such as `{ plugin: "oidc", or: "plugins" }` for code hosts after sign-in: when that plugin's step isn't shown, or itself goes after another plugin's, the step goes after the kernel step `or`.
-- `Step` gets `{ solo }`. On a server just for its person, a plugin with both steps shows only its personal one, with `solo` true, so it sets up both on one screen. A server step with `teamOnly: true`, such as sign-in or a Slack bot, is left out there too.
+- `Step` gets `{ solo }`. On a server just for its person, a plugin with both steps shows only its personal one, with `solo` true, so it sets up both on one screen. A step with `only: "team"`, such as sign-in or a Slack bot, is left out there too, and one with `only: "solo"` shows nowhere else.
 - A personal step with `optional: true` can be skipped, unless an admin made it required for new people. One that isn't done stays on home as a reminder.
 
 ## Slots

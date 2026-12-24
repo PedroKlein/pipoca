@@ -42,7 +42,7 @@ test("adds a bot step to a team server's setup after Where, and none to a person
   expect(step).toMatchObject({
     audience: "server",
     after: "where",
-    teamOnly: true,
+    only: "team",
     optional: true,
   });
 

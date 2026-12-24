@@ -60,7 +60,7 @@ const manifest = {
 const botStep: SetupStep = {
   audience: "server",
   after: "where",
-  teamOnly: true,
+  only: "team",
   title: "Slack",
   summary: "A bot for routines and Sessions",
   heading: "Add a Slack bot",

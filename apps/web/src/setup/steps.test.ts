@@ -1,14 +1,19 @@
 import { expect, test } from "bun:test";
-import type { SetupStep, WebPart } from "@pipoca/plugins/web";
+import type { Scoped, SetupStep, WebPart } from "@pipoca/plugins/web";
 import { serverSteps } from "./steps";
 
-const part = (id: string, after: SetupStep["after"]): WebPart =>
+const part = (
+  id: string,
+  after: SetupStep["after"],
+  scope: Scoped = {},
+): WebPart =>
   ({
     plugin: { id },
     setup: [
       {
         audience: "server",
         after,
+        ...scope,
         title: id,
         summary: "",
         heading: id,
@@ -20,7 +25,7 @@ const part = (id: string, after: SetupStep["after"]): WebPart =>
   }) as unknown as WebPart;
 
 const order = (parts: readonly WebPart[]): readonly string[] =>
-  serverSteps({ solo: false, install: false, parts }).map(({ id }) => id);
+  serverSteps(true, parts).map(({ id }) => id);
 
 test("puts a step right after another plugin's, and after its kernel step when that plugin is off", () => {
   const codeHosts = part("git-hosts", { plugin: "oidc", or: "plugins" });
@@ -61,5 +66,30 @@ test("follows only a plugin step that goes after a kernel step, so steps naming 
     "where",
     "one",
     "newcomers",
+  ]);
+});
+
+test("leaves out what is only for a team on a server just for its person", () => {
+  const bot = part("slack", "plugins", { only: "team" });
+  const machine = part("local", "plugins", { only: "solo" });
+  const hosts = part("git-hosts", "plugins");
+  const parts = [bot, machine, hosts];
+
+  expect(order(parts)).toEqual([
+    "who",
+    "plugins",
+    "slack",
+    "git-hosts",
+    "default-profile",
+    "where",
+    "newcomers",
+  ]);
+
+  expect(serverSteps(false, parts).map(({ id }) => id)).toEqual([
+    "who",
+    "plugins",
+    "local",
+    "git-hosts",
+    "default-profile",
   ]);
 });

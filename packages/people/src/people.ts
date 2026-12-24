@@ -507,6 +507,7 @@ export class People {
     return {
       ...this.#store.setup(userId),
       serverPending:
+        this.#soloUser === undefined &&
         this.#store.userById(userId)?.admin === true &&
         !this.#store.serverSetupFinished(),
     };

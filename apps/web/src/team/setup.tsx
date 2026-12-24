@@ -49,9 +49,9 @@ export function TeamSetup({
   readonly section: string;
   readonly rest: string;
 }): ReactElement {
-  const { admin, team } = useMe();
+  const { team } = useMe();
   const plugins = screens();
-  const server = serverPages(admin && team);
+  const server = serverPages(team);
   const section = given === "" ? "profiles" : given;
 
   const entries: readonly Entry[] = [
