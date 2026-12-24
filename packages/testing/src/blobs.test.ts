@@ -1,5 +1,5 @@
-import { afterEach, expect, test } from "bun:test";
-import { createHash, randomBytes } from "node:crypto";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,6 +24,8 @@ const keeper = definePlugin({
 
 const server = defineServer(keeper, ({ blobs, config, routes }) => {
   blobs.acceptUploads({ maxBytes: () => config.get().maxMb * 1024 * 1024 });
+
+  routes.get("used", { auth: "session" }, async () => blobs.space());
 
   routes.get("kept/:hash", { auth: "session" }, async ({ params }) => {
     const stream = await blobs.read(params.hash);
@@ -54,6 +56,7 @@ const session = defineSession(keeper, (s) => {
 const tests: PluginTest[] = [];
 
 afterEach(async () => {
+  setSystemTime();
   await Promise.all(tests.splice(0).map(async (each) => each.close()));
 });
 
@@ -71,6 +74,9 @@ async function setUp(
 ): Promise<{
   readonly keep: (bytes: Uint8Array) => Promise<string>;
   readonly kept: (hash: string) => Promise<Uint8Array>;
+  // Sends a first chunk and no more, as a machine that then goes away.
+  readonly startUpload: (chunk: Uint8Array) => Promise<void>;
+  readonly used: () => Promise<number>;
   readonly sent: readonly Sent[];
 }> {
   const t = await testPlugin(server, {
@@ -113,6 +119,13 @@ async function setUp(
     },
     kept: async (hash) =>
       new Uint8Array(await (await host.api.raw(`kept/${hash}`)).arrayBuffer()),
+    startUpload: async (chunk) => {
+      await host.api.raw(`_blobs/uploads/${randomUUID()}?offset=0`, {
+        method: "PUT",
+        body: chunk,
+      });
+    },
+    used: async () => (await host.api.get<{ used: number }>("used")).used,
     sent,
   };
 }
@@ -154,6 +167,22 @@ test("an upload cut off mid-file carries on from what the server has", async () 
     "offset=8388608",
     "offset=8388608",
   ]);
+});
+
+test("an upload nobody finished within a day makes room for the next one", async () => {
+  const { keep, startUpload, used } = await setUp();
+
+  await startUpload(new Uint8Array(randomBytes(2048)));
+
+  expect(await used()).toBe(2048);
+
+  setSystemTime(Date.now() + 25 * 60 * 60_000);
+
+  const small = new Uint8Array(randomBytes(1024));
+
+  await keep(small);
+
+  expect(await used()).toBe(small.length);
 });
 
 test("a file the server already has isn't sent again", async () => {
