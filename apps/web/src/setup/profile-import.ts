@@ -162,8 +162,8 @@ export async function pickedOf(
   }
 
   for (const name of Object.keys(providers)) {
-    items.set(`models/${name}`, {
-      id: `models/${name}`,
+    items.set(`provider/${name}`, {
+      id: `provider/${name}`,
       group: "Models",
       label: name,
     });
@@ -253,7 +253,7 @@ export async function filesToImport(
     files["mcp.json"] = encode(JSON.stringify({ mcpServers }, null, 2));
   }
 
-  const added = keptOf(picked.providers, "models");
+  const added = keptOf(picked.providers, "provider");
 
   if (Object.keys(added).length > 0) {
     files["models.json"] = encode(
