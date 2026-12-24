@@ -1,15 +1,8 @@
-import { Button, Icon, type IconName } from "@pipoca/ui";
-import { type ReactElement, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 const choices = ["system", "light", "dark"] as const;
 
-type ThemeChoice = (typeof choices)[number];
-
-const icons: Readonly<Record<ThemeChoice, IconName>> = {
-  system: "monitor",
-  light: "sun",
-  dark: "moon",
-};
+export type ThemeChoice = (typeof choices)[number];
 
 const storageKey = "pipoca.theme";
 
@@ -70,24 +63,4 @@ export function useTheme(): readonly [
   };
 
   return [choice, choose];
-}
-
-export function ThemeSwitch(): ReactElement {
-  const [choice, choose] = useTheme();
-  const next = choices[(choices.indexOf(choice) + 1) % choices.length];
-
-  return (
-    <Button
-      variant="ghost"
-      size="xs"
-      iconOnly
-      title={`Theme: ${choice}`}
-      aria-label={`Theme: ${choice}. Switch to ${next ?? "system"}`}
-      onClick={() => {
-        choose(next ?? "system");
-      }}
-    >
-      <Icon name={icons[choice]} className="size-3.5" />
-    </Button>
-  );
 }

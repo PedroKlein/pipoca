@@ -40,8 +40,8 @@ export function TeamMark({
       aria-hidden="true"
       className={
         size === "md"
-          ? "grid size-8 shrink-0 place-items-center rounded-md bg-butter text-label font-semibold text-on-butter"
-          : "grid size-6 shrink-0 place-items-center rounded-md bg-butter text-caption font-semibold text-on-butter"
+          ? "grid size-8 shrink-0 place-items-center rounded-md bg-fg-strong text-label font-semibold text-bg"
+          : "grid size-6 shrink-0 place-items-center rounded-md bg-fg-strong text-caption font-semibold text-bg"
       }
     >
       {Array.from(name)[0]?.toUpperCase()}

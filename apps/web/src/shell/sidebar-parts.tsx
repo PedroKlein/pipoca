@@ -1,5 +1,4 @@
 import { inDesktopApp } from "../desktop-app";
-import { ThemeSwitch } from "../theme";
 import {
   availability,
   type Environment,
@@ -360,7 +359,6 @@ export function EnvironmentStatus({
           </li>
         ))}
       </ul>
-      <ThemeSwitch />
     </div>
   );
 }

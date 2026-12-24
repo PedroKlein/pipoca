@@ -251,7 +251,7 @@ function ActivitySettingsCard(): ReactElement {
           <li key={topic} className="flex items-center gap-3 text-ui text-fg">
             <span className="flex-1">{label}</span>
             <span className="text-caption text-fg-dim">
-              Here
+              Shown here
               <Slot name="activity.channel" topic={topic} />
             </span>
             <Switch

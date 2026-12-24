@@ -391,7 +391,7 @@ export function RepoPicker({
                   {title !== "" && (
                     <span
                       aria-hidden
-                      className="block px-2.5 pt-2.5 pb-1 text-caption tracking-wide text-fg-dim uppercase"
+                      className="block px-2.5 pt-2.5 pb-1 text-caption text-fg-dim"
                     >
                       {title}
                     </span>
