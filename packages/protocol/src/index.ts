@@ -38,6 +38,8 @@ export {
   profilePath,
   type RepositoryChoice,
   type RepositorySource,
+  type FileChange,
+  type NewerVersion,
   type RunnersFrom,
   type ServerSetup,
   type ServerUse,
@@ -51,6 +53,7 @@ export {
   templateEntry,
   type User,
 } from "./browser";
+export { type DiffLine, diffSteps, lineDiff } from "./line-diff";
 export {
   hasExactVersion,
   packageIdentity,

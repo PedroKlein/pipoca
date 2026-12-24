@@ -100,7 +100,7 @@ Anyone can then make an Environment from a template, by picking it next to New E
 
 ### Templates from a repository
 
-A repository's `pipoca.json` can list templates under `"templates"`, each a JSON file in the repository with the template's `isolation`, `image`, `setupScript`, `variables` and `aliases`, never secrets. A `kubernetes` key in the file is left out, since only admins set a template's pod settings. The `aliases` are a model alias config like the one on the Models page, and Environments made from the template use them unless an admin gives the Environment its own. On the Environments page, an admin uses **From a repository** under Templates to bring the ones they pick. They follow the repository, every `server.repositorySyncMinutes`, and change only there.
+A repository's `pipoca.json` can list templates under `"templates"`, each a JSON file in the repository with the template's `isolation`, `image`, `setupScript`, `variables` and `aliases`, never secrets. A `kubernetes` key in the file is left out, since only admins set a template's pod settings. The `aliases` are a model alias config like the one on the Models page, and Environments made from the template use them unless an admin gives the Environment its own. On the Environments page, an admin uses **From a repository** under Templates to bring the ones they pick. Each keeps where it came from. Open one to see what is newer in its repository and take it; nothing changes by itself.
 
 ## Runner pods
 

@@ -70,7 +70,7 @@ interface Meta {
   readonly owner?: string;
   // The Profile this one builds on (ADR 0063).
   readonly buildsOn?: string;
-  // The repository folder the Profile follows (ADR 0063).
+  // The repository folder the Profile came from (ADR 0091).
   readonly source?: RepositorySource;
   readonly createdAt: string;
   // What the Profile turned off of the layers below it (ADR 0074).
@@ -769,7 +769,15 @@ function sourceOf(value: unknown): RepositorySource | null {
     typeof value["url"] === "string" &&
     typeof value["path"] === "string" &&
     typeof value["commit"] === "string"
-    ? { url: value["url"], path: value["path"], commit: value["commit"] }
+    ? {
+        url: value["url"],
+        path: value["path"],
+        commit: value["commit"],
+        ...(typeof value["takenAt"] === "string" && {
+          takenAt: value["takenAt"],
+        }),
+        ...(typeof value["hash"] === "string" && { hash: value["hash"] }),
+      }
     : null;
 }
 

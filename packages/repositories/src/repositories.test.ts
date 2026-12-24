@@ -19,7 +19,6 @@ import {
   picked,
   repositoryFile,
   repositoryFolder,
-  syncFollowers,
   withClone,
 } from "./index";
 import { gitHost } from "./testdata/git-host";
@@ -158,64 +157,5 @@ test("fetches a snapshot at a ref, pinned to its commit, without history or link
 
   expect(fetchSnapshot(url, join(root, "linked"))).rejects.toThrow(
     "holds a link, sneaky",
-  );
-});
-
-test("syncs each follower whose repository moved on, one clone per repository", async () => {
-  const old = await commit({ "a.txt": "1" });
-  const head = await commit({ "a.txt": "2" });
-  const served = join(root, "served");
-  await mkdir(served);
-
-  execFileSync("git", [
-    "clone",
-    "-q",
-    "--bare",
-    repository,
-    join(served, "kit.git"),
-  ]);
-
-  const host = gitHost(served);
-  const logs: string[] = [];
-  const updates: string[] = [];
-
-  const follower = (id: string, commitOf: string, path = "a.txt") => ({
-    id,
-    source: { url: host.url("kit"), path, commit: commitOf },
-  });
-
-  try {
-    await syncFollowers(
-      [
-        follower("behind", old),
-        follower("current", head),
-        follower("broken", old, "missing.txt"),
-        { id: "own", source: null },
-        {
-          id: "gone",
-          source: { url: host.url("gone"), path: ".", commit: old },
-        },
-      ],
-      {
-        kind: "template",
-        log: (message, fields) => {
-          logs.push(`${message} ${JSON.stringify(fields)}`);
-        },
-        update: (each, { dir }, source) => {
-          updates.push(
-            `${each.id} ${repositoryFile(dir, source.path)} ${source.commit}`,
-          );
-        },
-      },
-    );
-  } finally {
-    await host.stop();
-  }
-
-  expect(updates).toEqual([`behind 2 ${head}`]);
-  expect(logs[0]).toBe('templates syncing {"templates":4,"repositories":2}');
-
-  expect(logs.at(-1)).toBe(
-    'templates synced {"checked":4,"changed":1,"failed":2}',
   );
 });

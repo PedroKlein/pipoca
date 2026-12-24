@@ -42,7 +42,7 @@ import {
   type Version,
 } from "./artifacts";
 import { activityLog } from "./activity";
-import { lineDiff } from "./diff";
+import { lineDiff } from "@pipoca/protocol";
 import { presences, presentations } from "./presence";
 import { remember } from "./remember";
 import { rendered } from "./render";

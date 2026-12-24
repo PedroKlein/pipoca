@@ -9,19 +9,18 @@ The server's `pipoca.json` lives in its config folder, `config/` next to the dat
 
 ## Kernel keys
 
-| Key                            | What it sets                                                                                                 | Default                                                                                      |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| `server.sessionDays`           | Days a browser stays signed in.                                                                              | `30`                                                                                         |
-| `server.runnerTokenDays`       | Days a runner token lasts without being used.                                                                | `30`                                                                                         |
-| `server.repositorySyncMinutes` | How often Profiles and templates that follow a repository sync.                                              | `15`                                                                                         |
-| `server.usedBy`                | Who the server is for, `me` or `team`, as server setup's first step answers it.                              |                                                                                              |
-| `team.name`                    | The team's name, shown in the hub.                                                                           |                                                                                              |
-| `team.messagesRead`            | How many of the team's messages since its last turn Pi reads.                                                | `40`                                                                                         |
-| `plugins.<id>.personal`        | Whether the plugin is on.                                                                                    | Built-in on, but `slack` and `email` off, `local` solo only, `oidc` team only; installed off |
-| `plugins.<id>.team`            | Whether the plugin is on in team work.                                                                       | Built-in on, installed off                                                                   |
-| `hub.pages`                    | The team hub's pages and the panels on each.                                                                 | Every panel on Home                                                                          |
-| `newcomers`                    | What new people get and which setup steps they must do.                                                      |                                                                                              |
-| `templates`                    | Environment templates, each with an `id`, a `name`, its settings and a key per plugin, such as `kubernetes`. | `[]`                                                                                         |
+| Key                      | What it sets                                                                                                 | Default                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `server.sessionDays`     | Days a browser stays signed in.                                                                              | `30`                                                                                         |
+| `server.runnerTokenDays` | Days a runner token lasts without being used.                                                                | `30`                                                                                         |
+| `server.usedBy`          | Who the server is for, `me` or `team`, as server setup's first step answers it.                              |                                                                                              |
+| `team.name`              | The team's name, shown in the hub.                                                                           |                                                                                              |
+| `team.messagesRead`      | How many of the team's messages since its last turn Pi reads.                                                | `40`                                                                                         |
+| `plugins.<id>.personal`  | Whether the plugin is on.                                                                                    | Built-in on, but `slack` and `email` off, `local` solo only, `oidc` team only; installed off |
+| `plugins.<id>.team`      | Whether the plugin is on in team work.                                                                       | Built-in on, installed off                                                                   |
+| `hub.pages`              | The team hub's pages and the panels on each.                                                                 | Every panel on Home                                                                          |
+| `newcomers`              | What new people get and which setup steps they must do.                                                      |                                                                                              |
+| `templates`              | Environment templates, each with an `id`, a `name`, its settings and a key per plugin, such as `kubernetes`. | `[]`                                                                                         |
 
 ## Plugin keys
 

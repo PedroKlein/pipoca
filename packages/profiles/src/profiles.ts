@@ -8,10 +8,10 @@ import {
   type Profile,
   type ProfileContent,
   type ProfileFiles,
+  type NewerVersion,
   type RepositorySource,
   emptyProfile,
   profilePath,
-  type Log,
   unzipped,
 } from "@pipoca/protocol";
 import {
@@ -25,13 +25,17 @@ import {
 import { InvalidProfile } from "./invalid";
 import { modelsListed } from "./model-keys";
 import { isRecord } from "./record";
+import { runsNewCode } from "./runs-code";
 import {
+  changedFiles,
   type CloneOptions,
+  filesHash,
   listedIn,
   manifestFound,
   picked,
   repositoryFolder,
-  syncFollowers,
+  readAt,
+  readNewer,
   withClone,
 } from "@pipoca/repositories";
 import { readFileSync } from "node:fs";
@@ -59,13 +63,7 @@ export interface TeamDefault {
 export type Layer = "base" | "defaults";
 
 type Rejection =
-  | "not_found"
-  | "default"
-  | "in_use"
-  | "admin_only"
-  | "synced"
-  | "team"
-  | "used_by_others";
+  "not_found" | "default" | "in_use" | "admin_only" | "team" | "used_by_others";
 
 interface ProfileEntry {
   readonly path: string;
@@ -199,10 +197,6 @@ export class Profiles {
     const profile = this.#visible(userId, id);
     if (!profile) {
       return { ok: false, reason: "not_found" };
-    }
-
-    if (profile.source) {
-      return { ok: false, reason: "synced" };
     }
 
     if (!mine(profile, userId) && !admin) {
@@ -644,8 +638,8 @@ export class Profiles {
     );
   }
 
-  // Each picked folder becomes a Profile of the importer's that follows the
-  // repository and can't be edited.
+  // Each picked folder becomes a Profile of the importer's, which keeps where
+  // it came from.
   async importListed(
     userId: string,
     url: string,
@@ -666,39 +660,123 @@ export class Profiles {
     );
   }
 
-  // Brings every synced Profile, or those from one repository, up to the
-  // repository's latest commit.
-  async sync(log: Log, url?: string): Promise<void> {
-    await syncFollowers(
-      this.#folders.ids().flatMap((id) => this.#folders.read(id) ?? []),
-      {
-        kind: "profile",
-        url,
-        log,
-        update: (profile, { dir }, source) => {
-          this.#folders.replaceFiles(profile.id, folderFiles(dir, source.path));
-          this.#folders.write(profile.id, { ...profile, source }, {});
-        },
-      },
-    );
-  }
-
-  async syncOne(
-    log: Log,
+  // What the repository a Profile came from holds now, next to its files.
+  async newer(
     userId: string,
     id: string,
-  ): Promise<Result<Profile>> {
-    const profile = this.#visible(userId, id);
-    if (!profile?.source) {
-      return { ok: false, reason: "not_found" };
+    admin: boolean,
+    clone: CloneOptions = {},
+  ): Promise<Result<NewerVersion>> {
+    const denied = this.#denied(userId, id, admin);
+    const source = this.#folders.read(id)?.source;
+
+    if (denied || !source) {
+      return denied ?? { ok: false, reason: "not_found" };
     }
 
-    await this.sync(log, profile.source.url);
+    const own = this.#contents(id);
+
+    const found = await readNewer(
+      source,
+      ({ dir, commit }) => {
+        const files = folderFiles(dir, source.path);
+
+        return {
+          commit,
+          runsCode: runsNewCode(own, files),
+          files: changedFiles(own, files),
+        };
+      },
+      clone,
+    );
 
     return {
       ok: true,
-      value: this.#view(userId, this.#folders.read(id) ?? profile),
+      value: {
+        edited: filesHash(own) !== source.hash,
+        ...(found ?? { commit: source.commit, runsCode: false, files: [] }),
+      },
     };
+  }
+
+  // Puts the version at the commit in place of the Profile's files, or next
+  // to it as a second Profile. Throws RepositoryChanged for another commit.
+  async takeNewer(
+    userId: string,
+    id: string,
+    { commit, second }: { readonly commit: string; readonly second: boolean },
+    admin: boolean,
+    clone: CloneOptions = {},
+  ): Promise<Result<Profile>> {
+    const denied = this.#denied(userId, id, admin);
+    const profile = this.#folders.read(id);
+    const source = profile?.source;
+
+    if (denied || !source) {
+      return denied ?? { ok: false, reason: "not_found" };
+    }
+
+    return readAt(
+      source,
+      commit,
+      ({ dir }) => {
+        const files = folderFiles(dir, source.path);
+        const { url, path } = source;
+
+        if (second) {
+          const team = profile.ownerId === teamOwner;
+
+          return {
+            ok: true,
+            value: this.#createWith(
+              userId,
+              profile.name,
+              files,
+              { url, path, commit },
+              team,
+            ),
+          };
+        }
+
+        this.#folders.replaceFiles(id, files);
+        this.#cameFrom(id, { url, path, commit });
+
+        return {
+          ok: true,
+          value: this.#view(userId, this.#folders.read(id) ?? profile),
+        };
+      },
+      clone,
+    );
+  }
+
+  #contents(id: string): ReadonlyMap<string, Buffer> {
+    return new Map(
+      this.#folders.entries(id).flatMap(({ path }) => {
+        const content = this.#folders.file(id, path);
+
+        return content ? [[path, content] as const] : [];
+      }),
+    );
+  }
+
+  #cameFrom(id: string, source: RepositorySource): void {
+    const profile = this.#folders.read(id);
+
+    if (profile) {
+      this.#folders.write(
+        id,
+        {
+          ...profile,
+          source: {
+            ...source,
+            takenAt: new Date().toISOString(),
+            hash: filesHash(this.#contents(id)),
+          },
+        },
+        {},
+      );
+    }
   }
 
   // A Profile of the person's own with the same files, which they can edit.
@@ -715,18 +793,10 @@ export class Profiles {
       return { ok: false, reason: "admin_only" };
     }
 
-    const files = new Map(
-      this.#folders.entries(id).flatMap(({ path }) => {
-        const content = this.#folders.file(id, path);
-
-        return content ? [[path, content] as const] : [];
-      }),
-    );
-
     const made = this.#createWith(
       userId,
       `${profile.name} copy`,
-      files,
+      this.#contents(id),
       undefined,
       team,
     );
@@ -759,7 +829,7 @@ export class Profiles {
       this.#folders.writeFiles(created.value.id, files);
 
       if (source) {
-        this.#folders.write(created.value.id, { ...created.value, source }, {});
+        this.#cameFrom(created.value.id, source);
       }
     } catch (error) {
       this.#folders.remove(created.value.id);
@@ -780,10 +850,6 @@ export class Profiles {
     const profile = this.#visible(userId, id);
     if (!profile) {
       return { ok: false, reason: "not_found" };
-    }
-
-    if (profile.source) {
-      return { ok: false, reason: "synced" };
     }
 
     return !mine(profile, userId) && !admin

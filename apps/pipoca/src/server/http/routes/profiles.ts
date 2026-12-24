@@ -4,7 +4,8 @@ import { type Owner, type Profile, repositoryImport } from "@pipoca/protocol";
 import type { Layer, Profiles } from "@pipoca/profiles";
 import type { ApiDeps, Group } from "../deps";
 import { type PackageVersions, packageVersions } from "../package-versions";
-import { checkFetchable } from "../private-address";
+import type { CloneOptions } from "@pipoca/repositories";
+import { changedSince, checkFetchable } from "../private-address";
 import { type Handlers, type PersonCaller, restOf } from "../router";
 
 const rejections = {
@@ -16,10 +17,6 @@ const rejections = {
   used_by_others: [
     409,
     "Other people build on this Profile or use it as their default.",
-  ],
-  synced: [
-    409,
-    "This Profile follows its repository. Make a copy to change it.",
   ],
 } as const;
 
@@ -69,6 +66,16 @@ export function profileRoutes({
 
     return id;
   };
+
+  const cloneOf = async (
+    id: string,
+    caller: PersonCaller,
+  ): Promise<CloneOptions> =>
+    checkFetchable(
+      profiles.get(caller.id, id)?.source?.url ?? "",
+      ownerOf(caller),
+      plugins,
+    );
 
   const created = async (
     body: unknown,
@@ -195,8 +202,36 @@ export function profileRoutes({
 
       return undefined;
     },
-    "profiles.syncs.create": async ({ params: { id }, caller }) =>
-      ok(await profiles.syncOne(log, caller.id, reached(id, caller))),
+    "profiles.newer": async ({ params: { id }, caller }) =>
+      ok(
+        await profiles.newer(
+          caller.id,
+          reached(id, caller),
+          caller.admin,
+          await cloneOf(id, caller),
+        ),
+      ),
+    "profiles.newer.take": async ({
+      params: { id },
+      body: { commit, second = false },
+      caller,
+    }) => {
+      const taken = ok(
+        await profiles
+          .takeNewer(
+            caller.id,
+            reached(id, caller),
+            { commit, second },
+            caller.admin,
+            await cloneOf(id, caller),
+          )
+          .catch(changedSince),
+      );
+
+      log("profile updated", { profileId: taken.id, commit });
+
+      return taken;
+    },
     "profiles.archive": async ({ params: { id }, query, caller }) => {
       const archive = found(
         await profiles.archive(

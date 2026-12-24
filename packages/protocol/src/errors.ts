@@ -60,7 +60,7 @@ export const errorCodes = [
   "default",
   "in_use",
   "team",
-  "synced",
+  "repository_changed",
   "solo_install",
 ] as const;
 

@@ -22,6 +22,7 @@ export {
   DialogHead,
   useConfirm,
 } from "./dialog";
+export { DiffLines } from "./diff-lines";
 export { EmptyState, ErrorText, Notice, Spinner } from "./feedback";
 export { Field } from "./field";
 export { FileButton } from "./file-button";

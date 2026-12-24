@@ -12,8 +12,8 @@ import {
   ViewerTitle,
 } from "@pipoca/plugins/web";
 import {
+  DiffLines,
   Button,
-  cn,
   ErrorText,
   Icon,
   Menu,
@@ -36,7 +36,8 @@ import {
   kindLabel,
   saveName,
 } from "../src/artifacts";
-import { type DiffLine, lineDiff, type Span, textChanges } from "../src/diff";
+import { type DiffLine, lineDiff } from "@pipoca/protocol";
+import { type Span, textChanges } from "../src/diff";
 import { audienceLabel, byline, versionChoices } from "./chrome";
 import { SystemCompare } from "./systems";
 import type { CanvasView } from "../src/canvas";
@@ -383,12 +384,6 @@ function escapes(event: KeyboardEvent<HTMLDivElement>): boolean {
   return true;
 }
 
-const signs: Readonly<Record<DiffLine["kind"], string>> = {
-  added: "+",
-  removed: "-",
-  same: " ",
-};
-
 // What a diff says when it can't show its lines, and what it's called.
 interface DiffWords {
   readonly label: string;
@@ -424,22 +419,7 @@ export function DiffView({
       className="min-h-0 flex-1 overflow-auto bg-panel p-4 font-mono text-mono"
     >
       {lines === undefined && <span className="text-fg-dim">Loading…</span>}
-      {(lines ?? []).map((line, at) => (
-        <div
-          key={at}
-          className={cn(
-            "whitespace-pre-wrap",
-            line.kind === "added" && "bg-done/15",
-            line.kind === "removed" && "bg-failed/15 text-fg-dim line-through",
-          )}
-        >
-          <span aria-hidden>{`${signs[line.kind]} `}</span>
-          {line.kind !== "same" && (
-            <span className="sr-only">{`${line.kind}: `}</span>
-          )}
-          {line.text}
-        </div>
-      ))}
+      <DiffLines lines={lines ?? []} />
     </pre>
   );
 }

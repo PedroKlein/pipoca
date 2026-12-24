@@ -16,6 +16,7 @@ import { promisify } from "node:util";
 import type {
   EnvironmentTemplate,
   ManifestEntry,
+  NewerVersion,
   Profile,
   RepositoryManifest,
 } from "@pipoca/protocol";
@@ -227,7 +228,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-test("imports the Profiles a repository's pipoca.json lists and follows the repository", async () => {
+test("imports the Profiles a repository's pipoca.json lists, and takes a newer version only when asked", async () => {
   const url = await repository({
     "pipoca.json": JSON.stringify({
       profiles: [
@@ -275,30 +276,79 @@ test("imports the Profiles a repository's pipoca.json lists and follows the repo
 
   const id = review.id;
 
-  const edited = await server.api(`/api/profiles/${id}`, {
-    method: "PATCH",
-    body: { agentsMd: "Mine now." },
-  });
+  const path = `/api/profiles/${id}`;
+  const newer = async () => json<NewerVersion>(server.api(`${path}/newer`));
 
-  expect(edited.status).toBe(409);
+  expect(await newer()).toMatchObject({ edited: false, files: [] });
 
   await change(url, {
     "profiles/review/AGENTS.md": "Review twice.",
     "profiles/review/skills/lint/SKILL.md": null,
+    "profiles/review/skills/lint/run.sh": "make lint",
   });
 
-  const synced = await json<Profile>(
-    server.api(`/api/profiles/${id}/syncs`, { body: {} }),
+  const found = await newer();
+
+  expect(found).toEqual({
+    commit: expect.not.stringMatching(review.source?.commit ?? "") as string,
+    edited: false,
+    runsCode: true,
+    files: [
+      {
+        path: "AGENTS.md",
+        before: "Review carefully.",
+        after: "Review twice.",
+      },
+      {
+        path: "skills/lint/SKILL.md",
+        before: "Run the linter.",
+        after: null,
+      },
+      { path: "skills/lint/run.sh", before: null, after: "make lint" },
+    ],
+  });
+
+  expect((await json<Profile>(server.api(path))).agentsMd).toBe(
+    "Review carefully.",
   );
 
-  expect(synced.agentsMd).toBe("Review twice.");
-  expect(synced.source?.commit).not.toBe(review.source?.commit);
+  const take = async (at: string, second = false) =>
+    server.api(`${path}/newer`, { body: { commit: at, second } });
 
-  expect(
-    (
-      await json<{ path: string }[]>(server.api(`/api/profiles/${id}/files`))
-    ).map(({ path }) => path),
-  ).not.toContain("skills/lint/SKILL.md");
+  await change(url, { "profiles/review/AGENTS.md": "Review three times." });
+  expect((await take(found.commit)).status).toBe(409);
+
+  const taken = await json<Profile>(take((await newer()).commit));
+  expect(taken.agentsMd).toBe("Review three times.");
+  expect(await newer()).toMatchObject({ edited: false, files: [] });
+
+  const paths = await json<{ path: string }[]>(server.api(`${path}/files`));
+
+  expect(paths.map((file) => file.path)).toEqual([
+    "AGENTS.md",
+    "skills/lint/run.sh",
+  ]);
+
+  const edited = await server.api(path, {
+    method: "PATCH",
+    body: { agentsMd: "Mine now." },
+  });
+
+  expect(edited.status).toBe(200);
+  await change(url, { "profiles/review/AGENTS.md": "Review again." });
+
+  const conflict = await newer();
+  expect(conflict).toMatchObject({ edited: true, runsCode: false });
+
+  const second = await json<Profile>(take(conflict.commit, true));
+
+  expect([second.name, second.agentsMd]).toEqual([
+    "Team review",
+    "Review again.",
+  ]);
+
+  expect(second.id).not.toBe(id);
+  expect((await json<Profile>(server.api(path))).agentsMd).toBe("Mine now.");
 
   const copy = await json<Profile>(
     server.api("/api/profiles", { body: { from: id } }),
@@ -306,18 +356,28 @@ test("imports the Profiles a repository's pipoca.json lists and follows the repo
 
   expect([copy.name, copy.agentsMd, copy.source]).toEqual([
     "Team review copy",
-    "Review twice.",
+    "Mine now.",
     null,
   ]);
+});
 
-  expect(
-    (
-      await server.api(`/api/profiles/${copy.id}`, {
-        method: "PATCH",
-        body: { agentsMd: "Mine now." },
-      })
-    ).status,
-  ).toBe(200);
+test("only who may edit a Profile sees and takes its newer version", async () => {
+  const url = await repository({
+    "pipoca.json": JSON.stringify({ profiles: [{ name: "One", path: "one" }] }),
+    "one/AGENTS.md": "One.",
+  });
+
+  const { id } = await json<Profile>(
+    server.api("/api/profiles", { body: { source: { url, path: "one" } } }),
+  );
+
+  const own = await json<Profile>(
+    server.api("/api/profiles", { body: { name: "Own" } }),
+  );
+
+  expect((await server.api(`/api/profiles/${own.id}/newer`)).status).toBe(404);
+
+  expect((await server.as()(`/api/profiles/${id}/newer`)).status).toBe(401);
 });
 
 test("refuses a folder the manifest doesn't list or that leaves the repository", async () => {
@@ -351,7 +411,7 @@ test("refuses a folder the manifest doesn't list or that leaves the repository",
   expect(unlisted.status).toBe(400);
 });
 
-test("imports the templates a repository's pipoca.json lists and follows the repository", async () => {
+test("imports the templates a repository's pipoca.json lists, and takes a newer version only when asked", async () => {
   const url = await repository(
     {
       "pipoca.json": JSON.stringify({
@@ -391,12 +451,10 @@ test("imports the templates a repository's pipoca.json lists and follows the rep
     source: { url, path: "environments/go.json" },
   });
 
-  const edited = await server.api("/api/environment-templates/go-services", {
-    method: "PATCH",
-    body: { image: "golang:1.26" },
-  });
+  const path = "/api/environment-templates/go-services";
+  const newer = async () => json<NewerVersion>(server.api(`${path}/newer`));
 
-  expect(edited.status).toBe(409);
+  expect(await newer()).toMatchObject({ edited: false, files: [] });
 
   await change(url, {
     "environments/go.json": JSON.stringify({
@@ -405,17 +463,39 @@ test("imports the templates a repository's pipoca.json lists and follows the rep
     }),
   });
 
-  const synced = await json<EnvironmentTemplate>(
-    server.api("/api/environment-templates/go-services/syncs", { body: {} }),
+  const found = await newer();
+  expect(found).toMatchObject({ edited: false, runsCode: false });
+  expect(found.files[0]?.before).toContain("golang:1.25");
+  expect(found.files[0]?.after).toContain("golang:1.26");
+
+  const taken = await json<EnvironmentTemplate>(
+    server.api(`${path}/newer`, { body: { commit: found.commit } }),
   );
 
-  expect([synced.image, synced.variables, synced.setupScript]).toEqual([
+  expect([taken.image, taken.variables, taken.setupScript]).toEqual([
     "golang:1.26",
     {},
     "",
   ]);
 
-  expect(synced.source?.commit).not.toBe(go.source?.commit);
+  await json(
+    server.api(path, { method: "PATCH", body: { image: "golang:tip" } }),
+  );
+
+  await change(url, {
+    "environments/go.json": JSON.stringify({ setupScript: "make tools" }),
+  });
+
+  const conflict = await newer();
+  expect(conflict).toMatchObject({ edited: true, runsCode: true });
+
+  const second = await json<EnvironmentTemplate>(
+    server.api(`${path}/newer`, {
+      body: { commit: conflict.commit, second: true },
+    }),
+  );
+
+  expect(second).toMatchObject({ id: "go-services-2", name: "Go services" });
 });
 
 test("refuses a template file that holds secrets", async () => {
@@ -480,11 +560,11 @@ test("keeps a template's pod settings out of its repository's hands", async () =
     }),
   });
 
-  await json(
-    server.api(`/api/environment-templates/${pods.id}/syncs`, {
-      body: {},
-    }),
-  );
+  const newer = `/api/environment-templates/${pods.id}/newer`;
+  const found = await json<NewerVersion>(server.api(newer));
+  expect(found.files).toEqual([]);
+
+  await json(server.api(newer, { body: { commit: found.commit } }));
 
   const synced = await json<{ settings: unknown }>(server.api(path));
 
